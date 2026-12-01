@@ -17,9 +17,6 @@ declare namespace Cloudflare {
     // services/botHitIngest.ts). Unbound where unconfigured.
     BOT_HITS_RATE_LIMIT?: RateLimit;
 
-    // Durable Object backing the SAM in-app agent (see wrangler.jsonc).
-    SAM_CHAT: DurableObjectNamespace;
-
     // Durable Object holding per-audit crawl scratch state (frontier, link
     // edges, page mirror). Bound ONLY in the open-seo-audit aux worker;
     // untyped here — getAuditScratchpad narrows the stub.
@@ -119,18 +116,6 @@ declare namespace Cloudflare {
     DATAFORSEO_API_KEY: string;
     // Alternative to DATAFORSEO_API_KEY: buy DataForSEO calls through treg.to.
     TREG_API_TOKEN?: string;
-    LOCAL_RANK_WORKFLOW: Workflow<
-      Parameters<
-        // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
-        import("./server").LocalRankWorkflow["run"]
-      >[0]["payload"]
-    >;
-    GROWTH_JOB_WORKFLOW: Workflow<
-      Parameters<
-        // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
-        import("./server").GrowthJobWorkflow["run"]
-      >[0]["payload"]
-    >;
     AI_VISIBILITY_WORKFLOW: Workflow<
       (
         | { runId: string }

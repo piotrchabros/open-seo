@@ -66,6 +66,7 @@ function run() {
   return workflow.run(
     {
       instanceId: "audit",
+      workflowName: "site-audit",
       timestamp: new Date(),
       payload: {
         auditId: "audit",

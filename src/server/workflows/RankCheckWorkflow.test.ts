@@ -119,6 +119,7 @@ function runWorkflow(
   return workflow.run(
     {
       instanceId: "run_1",
+      workflowName: "rank-check",
       timestamp: new Date(),
       payload: { ...payload, ...overrides },
     },
