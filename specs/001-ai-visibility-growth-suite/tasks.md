@@ -331,35 +331,35 @@ These rules come from plan.md and the review guidelines:
 
 ### Implementation for User Story 5
 
-- [ ] T092 [P] [US5] Create the tables in `src/db/brand-analysis.schema.ts` and `src/db/pg/brand-analysis.schema.ts`:
+- [x] T092 [P] [US5] Create the tables in `src/db/brand-analysis.schema.ts` and `src/db/pg/brand-analysis.schema.ts`:
   - `brand_analysis_runs`: `status` enum `queued | running | completed | failed`, `window_start`, `window_end`, `answers_analysed` null, `created_by`, timestamps, and a partial unique index "one active run (`queued` or `running`) per project".
   - `brand_analysis_topics`: `topic`, `prompt_count`, `leader_name`, `leader_domain`, `leader_engines`, `engines_total`, `leader_avg_position` null, `gap_pct` "0–100", `why_leader_wins`, `why_we_miss`.
   - `brand_analysis_evidence`: PK `(topic_id, observation_id)`, with the observation FK cascading.
   - `brand_analysis_statements`: `observation_id` FK, `statement`, `conflicts_with` (the section key), `explanation`.
 
   Generate both migrations.
-- [ ] T093 [P] [US5] Add Zod schemas in `src/types/schemas/brandAnalysis.ts`: `startBrandAnalysisSchema` (`projectId, from?, to?`), `getBrandAnalysisSchema` (`runId?`), and `topicIdSchema`.
-- [ ] T094 [US5] Implement `src/server/features/brand-analysis/repositories/BrandAnalysisRepository.ts`: `createRun` (insert-first; a violation of the active-run index maps to `CONFLICT` "analysis already running"), `saveTopics` with evidence in one `runBatch` (idempotent by deleting the run's children first), `saveStatements`, `completeRun`, `listRuns`, `getRun` and `getEvidence`.
-- [ ] T095 [US5] Implement the `brandAnalysis` handler in `src/server/features/brand-analysis/services/brandAnalysisJob.ts`:
+- [x] T093 [P] [US5] Add Zod schemas in `src/types/schemas/brandAnalysis.ts`: `startBrandAnalysisSchema` (`projectId, from?, to?`), `getBrandAnalysisSchema` (`runId?`), and `topicIdSchema`.
+- [x] T094 [US5] Implement `src/server/features/brand-analysis/repositories/BrandAnalysisRepository.ts`: `createRun` (insert-first; a violation of the active-run index maps to `CONFLICT` "analysis already running"), `saveTopics` with evidence in one `runBatch` (idempotent by deleting the run's children first), `saveStatements`, `completeRun`, `listRuns`, `getRun` and `getEvidence`.
+- [x] T095 [US5] Implement the `brandAnalysis` handler in `src/server/features/brand-analysis/services/brandAnalysisJob.ts`:
   - **Step 1 (free)** groups observations in the window by topic and computes, per topic, the leading tracked brand (engine coverage, average position via `summarizeAiBrands`) and `gap_pct` = leader visibility − own visibility.
   - **Step 2 (paid, single attempt)**: one structured LLM call per topic for `why_leader_wins` and `why_we_miss`. Inputs are sampled answers (by observation id), the profile and the matching knowledge excerpts. The output must cite observation ids, and ids not in the input are dropped.
   - **Step 3 (paid)**: the consistency audit compares own-brand mention sentences with the project context sections and returns contradictions with an observation id and a section key.
   - All paid steps are billed as `brand_analysis`.
 
   Register the handler in `GrowthJobWorkflow.ts`.
-- [ ] T096 [US5] Implement `src/server/features/brand-analysis/services/BrandAnalysisService.ts`:
+- [x] T096 [US5] Implement `src/server/features/brand-analysis/services/BrandAnalysisService.ts`:
   - `estimate` returns credits and seconds from the answer count.
   - `start` checks the credits with `getUsageCreditsRemaining` on hosted, plus `claimAllowance('brand_analysis')`, then calls `createRun` and `startGrowthJob`.
   - `get` returns the runs, a sentiment trend (daily share of `ai_match_assessments` for own matches from US1), gaps by severity (<33 low, 33–66 moderate, >66 critical), counts (topics, unique leaders, gaps), topics and statements.
   - `getEvidence`.
   - `createRecommendationFromGap` writes to `content_recommendations` once US7 exists. Until then, gate it behind the table's existence and add it in T110.
-- [ ] T097 [US5] Add one invariant test in `src/server/features/brand-analysis/services/BrandAnalysisService.test.ts`: a second `start` while a run is active returns `CONFLICT`, and evidence ids the model invents (not among the inputs) are not persisted. Mock only the LLM call.
+- [x] T097 [US5] Add one invariant test in `src/server/features/brand-analysis/services/BrandAnalysisService.test.ts`: a second `start` while a run is active returns `CONFLICT`, and evidence ids the model invents (not among the inputs) are not persisted. Mock only the LLM call.
 - [ ] T098 [US5] Add the server functions in `src/serverFunctions/brandAnalysis.ts`: `estimateBrandAnalysis`, `startBrandAnalysis`, `getBrandAnalysis` and `getBrandGapEvidence`.
 - [ ] T099 [P] [US5] Add the route `src/routes/_app/p/$projectId/brand-analysis.tsx`, wrapped in `OpenRouterKeyGate` and `AiResearchSetupGate`, with a nav entry under "AI Visibility".
 - [ ] T100 [P] [US5] Build `src/client/features/brand-analysis/BrandAnalysisHeader.tsx` (last run timestamp, Run analysis button with the estimated time, plan-limit banner on `INSUFFICIENT_CREDITS` or `ALLOWANCE_EXHAUSTED`) and `src/client/features/brand-analysis/AnalysisHistory.tsx` (a timeline of runs; selecting one loads it).
 - [ ] T101 [P] [US5] Build `src/client/features/brand-analysis/SentimentTrendChart.tsx` (positive, negative and neutral lines), `src/client/features/brand-analysis/GapSeverityChart.tsx` (stacked critical, moderate, low per run) and the cards for brand sentiment, consistency audit, topics detected, unique leaders and context gaps. Show explanatory empty states when there is no data.
 - [ ] T102 [P] [US5] Build `src/client/features/brand-analysis/ContextGapTable.tsx`: topic with its grouped-prompt count; leader chip with "x/y models, avg pos"; gap % bar coloured by severity; why the leader wins; why we're missing. Row click opens an evidence drawer listing the supporting answers. Add `DataTableToolbar` search over topic and leader, sortable gap % and leader columns, and `ExportMenu` (FR-004).
-- [ ] T103 [US5] Add the MCP tools `run_brand_analysis` and `get_brand_analysis` in `src/server/mcp/tools/brand-analysis-tools.ts`, register them, and bump the plugin versions.
+- [x] T103 [US5] Add the MCP tools `run_brand_analysis` and `get_brand_analysis` in `src/server/mcp/tools/brand-analysis-tools.ts`, register them, and bump the plugin versions.
 
 **Checkpoint**: US5 works on its own.
 
@@ -656,3 +656,6 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [ ] T290 [US9] Check one real DataForSEO `google/organic` and `google/ai_mode` payload for the `paid`, `shopping` and `ai_overview_shopping` item fields (`url`, `domain`, `source`, `seller`) that `parseSponsored` reads in `src/server/features/ai-visibility/providers/dataforseoSponsored.ts`; no fixture in the repo has `paid` or `shopping` items, and AI Mode shopping cards may only link to google.com, so AI Mode may record "collected, none found".
 - [x] T291 [US9] Point the "Show free prompts" links in `src/client/features/ai-ads/AiAdsPage.tsx` at Prompt Intelligence filtered to those prompts, via a `promptIds` search param on `src/routes/_app/p/$projectId/prompt-intelligence.tsx`.
 - [ ] T292 [US9] Re-check whether DataForSEO exposes ad blocks for ChatGPT, Gemini or Perplexity answers (research R17), and extend `AI_AD_ENGINES` in `src/shared/ai-visibility.ts` and `parseSponsored` if so.
+- [ ] T260 [US5] Feed knowledge-base excerpts into the gap explanations once US6 merges: replace the `loadKnowledgeExcerpts` stub (returns `[]`) in `src/server/features/brand-analysis/services/brandAnalysisJob.ts` with a call to the knowledge service in `src/server/features/knowledge/`, matching excerpts to the topic.
+- [ ] T261 [US5] A brand analysis whose workflow dies before its `fail` step leaves a `queued`/`running` row that blocks new runs through the one-active-run index. Add a stale-run takeover in `BrandAnalysisService.start` (like the stale blocker retry in `src/server/features/ai-visibility/services/aiVisibilityRuns.ts`), in `src/server/features/brand-analysis/services/BrandAnalysisService.ts`.
+- [ ] T262 [US5] Decide whether `run_brand_analysis` and `get_brand_analysis` belong in the in-app chat tool subset (`src/server/features/sam/samChatTools.ts`) and in `deploy/chatgpt-app-submission.json`, and add them if so.

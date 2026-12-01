@@ -31,6 +31,7 @@ import {
   projects,
   rankCheckRuns,
   readinessAudits,
+  brandAnalysisRuns,
   reportTemplates,
   growthJobs,
   reports,
@@ -370,6 +371,10 @@ async function eraseUser(input: {
       .update(readinessAudits)
       .set({ createdBy: DELETED_USER_ID })
       .where(eq(readinessAudits.createdBy, userId)),
+    tx
+      .update(brandAnalysisRuns)
+      .set({ createdBy: DELETED_USER_ID })
+      .where(eq(brandAnalysisRuns.createdBy, userId)),
     // A public link on a report they created is revoked with the
     // attribution: it was published from their work and must not outlive
     // them.
