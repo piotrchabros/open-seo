@@ -13,6 +13,7 @@ import {
   ListChecks,
   MapPin,
   Megaphone,
+  Radar,
   MessageSquare,
   ScanSearch,
   Search,
@@ -121,6 +122,11 @@ const projectNavItems = [
     label: "AI Ads",
     icon: Megaphone,
   },
+  {
+    to: "/p/$projectId/brand-analysis" as const,
+    label: "Brand Analysis",
+    icon: Radar,
+  },
 ] as const;
 
 // Project-independent. Rendered inside the project "AI Tools" group when a project
@@ -178,6 +184,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/ai-visibility"),
         byPath("/p/$projectId/prompt-intelligence"),
         byPath("/p/$projectId/ai-ads"),
+        byPath("/p/$projectId/brand-analysis"),
       ],
     },
     {

@@ -8,7 +8,8 @@ export const BRAND_ANALYSIS_RUN_STATUSES = [
   "failed",
 ] as const;
 
-type BrandAnalysisRunStatus = (typeof BRAND_ANALYSIS_RUN_STATUSES)[number];
+export type BrandAnalysisRunStatus =
+  (typeof BRAND_ANALYSIS_RUN_STATUSES)[number];
 
 const isoDay = z
   .string()
@@ -26,7 +27,7 @@ export const getBrandAnalysisSchema = z.object({
   runId: z.string().min(1).optional(),
 });
 
-type BrandGapSeverity = "critical" | "moderate" | "low";
+export type BrandGapSeverity = "critical" | "moderate" | "low";
 
 export function gapSeverity(gapPct: number): BrandGapSeverity | null {
   if (gapPct > 66) return "critical";
@@ -35,7 +36,7 @@ export function gapSeverity(gapPct: number): BrandGapSeverity | null {
   return null;
 }
 
-type BrandAnalysisRunSummary = {
+export type BrandAnalysisRunSummary = {
   id: string;
   status: BrandAnalysisRunStatus;
   windowStart: string;
@@ -45,7 +46,7 @@ type BrandAnalysisRunSummary = {
   completedAt: string | null;
 };
 
-type BrandGapSeverityPoint = {
+export type BrandGapSeverityPoint = {
   runId: string;
   createdAt: string;
   critical: number;
@@ -54,7 +55,7 @@ type BrandGapSeverityPoint = {
 };
 
 /** Shares are 0..1 of that day's own-brand mentions. */
-type BrandSentimentPoint = {
+export type BrandSentimentPoint = {
   day: string;
   mentions: number;
   positive: number;
@@ -62,7 +63,7 @@ type BrandSentimentPoint = {
   negative: number;
 };
 
-type BrandAnalysisTopicView = {
+export type BrandAnalysisTopicView = {
   id: string;
   topic: string;
   promptCount: number;
@@ -78,7 +79,7 @@ type BrandAnalysisTopicView = {
   evidenceCount: number;
 };
 
-type BrandAnalysisStatementView = {
+export type BrandAnalysisStatementView = {
   id: string;
   observationId: string;
   engine: AiEngine;
@@ -127,3 +128,12 @@ export type BrandAnalysisEstimate = {
   estimatedCredits: number;
   estimatedSeconds: number;
 };
+
+export const brandGapEvidenceSchema = z.object({
+  projectId: z.string().min(1),
+  topicId: z.string().min(1),
+});
+
+export const brandAnalysisSearchSchema = z.object({
+  run: z.string().optional(),
+});
