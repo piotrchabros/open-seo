@@ -18,7 +18,7 @@ Open **Content** in the sidebar, under Build visibility. The page needs a projec
 Select **New article** and pick one of three options:
 
 - **Write for a monitored prompt** (recommended): choose one of your tracked prompts. The prompt becomes the article's title and its target.
-- **Write from your own title**: type a title of up to 200 characters. OpenSEO suggests a buyer prompt for it that you can copy and track in AI visibility. The suggestion isn't saved, so copy it before you leave the page.
+- **Write from your own title**: type a title of up to 200 characters. OpenSEO suggests a buyer prompt for it. On the Prompt step, **Accept and track** adds that prompt to AI visibility tracking and links it to the article, so you can see whether the article earns citations. Scheduled checks for the new prompt use credits.
 - **Optimize existing**: paste up to 50,000 characters of text, enter a page URL, or upload a PDF, DOCX, TXT, MD or HTML file of up to 10 MB. OpenSEO revises the text against the readiness checks.
 
 Each option creates the article and opens the wizard.
@@ -73,7 +73,7 @@ The **My content** tab shows how your articles are doing.
 
 | Type     | When it appears                                                                                                         | Action                         |
 | -------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Write    | A tracked prompt rated Medium priority or higher in [Prompt Intelligence](/docs/prompt-intelligence) has no article yet | **Write** starts one           |
+| Write    | A tracked prompt rated Medium priority or higher in [Prompt Intelligence](/docs/prompt-intelligence) has no article yet, or you selected **Write for this gap** in [Brand analysis](/docs/brand-analysis) | **Write** starts one           |
 | Publish  | An article is Ready but has no URL                                                                                      | **Mark published…**            |
 | Index    | A published article hasn't been submitted, or Search Console reports it as not indexed                                  | **Request indexing**           |
 | Optimize | An article was published more than 4 weeks ago and no tracked AI answer cites it                                        | **Optimize** starts a revision |
