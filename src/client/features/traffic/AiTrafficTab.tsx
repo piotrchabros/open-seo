@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { Bar, BarChart } from "recharts";
 import { sortBy } from "remeda";
 import {
@@ -12,9 +11,6 @@ import { EmptyState } from "@/client/components/EmptyState";
 import { SectionHeader } from "@/client/components/PageHeader";
 import { QueryState } from "@/client/components/QueryState";
 import { SegmentedToggle } from "@/client/components/SegmentedToggle";
-import { DataTable, useDataTable } from "@/client/components/table/DataTable";
-import { SortableHeader } from "@/client/components/table/SortableHeader";
-import { Badge } from "@/client/components/ui/badge";
 import { Card, CardContent } from "@/client/components/ui/card";
 import {
   ChartContainer,
@@ -27,27 +23,23 @@ import {
 import { AI_BOTS } from "@/shared/ai-bots";
 import type { TrafficViewInput } from "@/types/schemas/traffic";
 import { AssistantFetches } from "./AssistantFetches";
+import {
+  CATEGORY_LABELS,
+  PlatformsTable,
+  RecentVisitsTable,
+  TopPagesTable,
+} from "./AiTrafficTables";
 import { CrawlHealth } from "./CrawlHealth";
 import { DataUntil, StatCard } from "./TrafficShell";
 import {
   aiTrafficQueryOptions,
   formatCount,
   formatDay,
-  formatPercent,
   type AiTrafficData,
 } from "./queries";
 
 type GroupBy = "category" | "operator";
-type Platform = AiTrafficData["platforms"][number];
-type RecentVisit = AiTrafficData["recentVisits"][number];
-type TopPage = AiTrafficData["topPages"][number];
 
-const CATEGORY_LABELS: Record<string, string> = {
-  ai_assistant: "AI assistants",
-  ai_search_crawler: "AI search crawlers",
-  ai_agent: "AI training and agents",
-  seo_crawler: "Search and SEO crawlers",
-};
 const BOTS_BY_ID = new Map<string, (typeof AI_BOTS)[number]>(
   AI_BOTS.map((bot) => [bot.id, bot]),
 );
@@ -102,8 +94,16 @@ function buildChart(series: AiTrafficData["series"], groupBy: GroupBy) {
   return { config, data, keys: [...keyOf.values()] };
 }
 
-function VisitsChart({ series }: { series: AiTrafficData["series"] }) {
-  const [groupBy, setGroupBy] = useState<GroupBy>("category");
+export function VisitsChart({
+  series,
+  ariaLabel,
+  defaultGroupBy,
+}: {
+  series: AiTrafficData["series"];
+  ariaLabel: string;
+  defaultGroupBy?: GroupBy;
+}) {
+  const [groupBy, setGroupBy] = useState<GroupBy>(defaultGroupBy ?? "category");
   const chart = useMemo(() => buildChart(series, groupBy), [series, groupBy]);
   return (
     <Card>
@@ -125,7 +125,7 @@ function VisitsChart({ series }: { series: AiTrafficData["series"] }) {
         <ChartContainer
           config={chart.config}
           className="h-[240px]"
-          aria-label="AI visits per day"
+          aria-label={ariaLabel}
         >
           <BarChart
             data={chart.data}
@@ -154,118 +154,6 @@ function VisitsChart({ series }: { series: AiTrafficData["series"] }) {
         </ChartContainer>
       </CardContent>
     </Card>
-  );
-}
-
-function BotCell({ name, operator }: { name: string; operator: string }) {
-  return (
-    <div>
-      <p className="text-sm">{name}</p>
-      <p className="text-xs text-muted-foreground">{operator}</p>
-    </div>
-  );
-}
-
-const visitHelper = createColumnHelper<RecentVisit>();
-const visitColumns = [
-  visitHelper.accessor("ts", {
-    header: "Time",
-    cell: ({ getValue }) => new Date(getValue()).toLocaleString(),
-  }),
-  visitHelper.accessor("name", {
-    header: "Bot",
-    cell: ({ row }) => <BotCell {...row.original} />,
-  }),
-  visitHelper.accessor("path", {
-    header: "Page",
-    cell: ({ getValue }) => (
-      <span className="block max-w-xs truncate text-xs">{getValue()}</span>
-    ),
-  }),
-  visitHelper.accessor("status", {
-    header: "Status",
-    cell: ({ getValue }) => {
-      const status = getValue();
-      return (
-        <Badge variant={status >= 400 ? "destructive" : "outline"}>
-          {status}
-        </Badge>
-      );
-    },
-  }),
-];
-
-const platformHelper = createColumnHelper<Platform>();
-const platformColumns = [
-  platformHelper.accessor("name", {
-    header: ({ column }) => <SortableHeader column={column} label="Bot" />,
-    cell: ({ row }) => <BotCell {...row.original} />,
-  }),
-  platformHelper.accessor("category", {
-    header: "Type",
-    cell: ({ getValue }) => CATEGORY_LABELS[getValue()] ?? getValue(),
-  }),
-  platformHelper.accessor("hits", {
-    header: ({ column }) => <SortableHeader column={column} label="Visits" />,
-    cell: ({ getValue }) => formatCount(getValue()),
-  }),
-  platformHelper.accessor("share", {
-    header: ({ column }) => <SortableHeader column={column} label="Share" />,
-    cell: ({ getValue }) => formatPercent(getValue()),
-  }),
-];
-
-const pageHelper = createColumnHelper<TopPage>();
-const pageColumns = [
-  pageHelper.accessor("path", {
-    header: ({ column }) => <SortableHeader column={column} label="Page" />,
-    cell: ({ getValue }) => (
-      <span className="block max-w-md truncate text-xs">{getValue()}</span>
-    ),
-  }),
-  pageHelper.accessor("hits", {
-    header: ({ column }) => <SortableHeader column={column} label="Visits" />,
-    cell: ({ getValue }) => formatCount(getValue()),
-  }),
-];
-
-function PlatformsTable({ platforms }: { platforms: Platform[] }) {
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const table = useDataTable({
-    data: platforms,
-    columns: platformColumns,
-    getRowId: (row) => row.botId,
-    state: { sorting },
-    onSortingChange: setSorting,
-    withSorting: true,
-  });
-  return <DataTable table={table} empty={{ title: "No AI bots yet" }} />;
-}
-
-function TopPagesTable({ pages }: { pages: TopPage[] }) {
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const table = useDataTable({
-    data: pages,
-    columns: pageColumns,
-    getRowId: (row) => row.path,
-    state: { sorting },
-    onSortingChange: setSorting,
-    withSorting: true,
-  });
-  return <DataTable table={table} empty={{ title: "No pages visited yet" }} />;
-}
-
-function RecentVisitsTable({ visits }: { visits: RecentVisit[] }) {
-  const table = useDataTable({
-    data: visits,
-    columns: visitColumns,
-    getRowId: (row) => row.id,
-  });
-  return (
-    <DataTable
-      table={table}
-      empty={{ title: "No verified AI visits in this range" }}
-    />
   );
 }
 
@@ -302,7 +190,7 @@ function AiTrafficContent({ data }: { data: AiTrafficData }) {
           }
         />
       </div>
-      <VisitsChart series={data.series} />
+      <VisitsChart series={data.series} ariaLabel="AI visits per day" />
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-3">
           <SectionHeader title="AI platforms" />
@@ -310,7 +198,7 @@ function AiTrafficContent({ data }: { data: AiTrafficData }) {
         </section>
         <section className="space-y-3">
           <SectionHeader title="Top pages" />
-          <TopPagesTable pages={data.topPages} />
+          <TopPagesTable pages={data.topPages} exportName="ai-top-pages" />
         </section>
       </div>
       <section className="space-y-3">
