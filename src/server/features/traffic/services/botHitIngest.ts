@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { createBotVerifier } from "@/server/lib/bot-verification";
 import { sha256Hex } from "@/server/lib/audit/ids";
 import { matchBot } from "@/shared/ai-bots";
@@ -19,6 +20,8 @@ const DAY_MS = 86_400_000;
 const MAX_AGE_MS = 30 * DAY_MS;
 const MAX_PATH_LENGTH = 1024;
 const MAX_REDIRECT_LENGTH = 2048;
+const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_.:-]{1,128}$/;
+const IDEMPOTENCY_TTL_SECONDS = 86_400;
 
 // One request as either source reports it. `ip` is only ever handed to the
 // bot verifier; it never reaches the repository.
@@ -207,6 +210,19 @@ export async function ingestBotHits(
   const site = await TrafficRepository.getSiteByTokenHash(tokenHash);
   if (!site) return emptyResponse(401);
 
+  // KV is eventually consistent, so concurrent duplicates can both get
+  // through; this guards retries of a batch that already landed.
+  const keyHeader = request.headers.get("idempotency-key") ?? "";
+  const idemKey = IDEMPOTENCY_KEY_PATTERN.test(keyHeader)
+    ? `bot-hits-idem:${site.id}:${keyHeader}`
+    : null;
+  if (idemKey && (await env.KV.get(idemKey))) {
+    return Response.json(
+      { accepted: 0, ignored: 0 },
+      { status: 202, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const text = await readBodyText(request);
   if (typeof text !== "string") return emptyResponse(text.status);
   const body = parseBody(text);
@@ -282,6 +298,9 @@ export async function ingestBotHits(
   await TrafficRepository.upsertDaily(site.id, [...rollups.values()]);
   if (hits.length > 0) {
     await TrafficRepository.setLastHitAt(site.id, new Date(now).toISOString());
+  }
+  if (idemKey) {
+    await env.KV.put(idemKey, "1", { expirationTtl: IDEMPOTENCY_TTL_SECONDS });
   }
 
   return Response.json(

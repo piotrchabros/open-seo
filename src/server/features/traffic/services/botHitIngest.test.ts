@@ -6,16 +6,22 @@ const { testDb } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
   return { testDb: await createTestDb() };
 });
-vi.mock("cloudflare:workers", () => ({
-  env: {
-    DATABASE_PROVIDER: "d1",
-    KV: {
-      get: async (key: string) =>
-        key === "bot-ip-ranges:GPTBot" ? ["192.0.2.0/24"] : null,
-      put: async () => {},
+vi.mock("cloudflare:workers", () => {
+  const kv = new Map<string, unknown>([
+    ["bot-ip-ranges:GPTBot", ["192.0.2.0/24"]],
+  ]);
+  return {
+    env: {
+      DATABASE_PROVIDER: "d1",
+      KV: {
+        get: async (key: string) => kv.get(key) ?? null,
+        put: async (key: string, value: string) => {
+          kv.set(key, value);
+        },
+      },
     },
-  },
-}));
+  };
+});
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
 
@@ -27,11 +33,14 @@ beforeEach(async () => {
   await testDb.seedProject();
 });
 
-const post = (token: string, events: object[]) =>
+const post = (token: string, events: object[], idempotencyKey?: string) =>
   ingestBotHits(
     new Request("https://app.test/api/bot-hits", {
       method: "POST",
-      headers: { authorization: `Bearer ${token}` },
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(idempotencyKey && { "idempotency-key": idempotencyKey }),
+      },
       body: JSON.stringify({ events }),
     }),
     undefined,
@@ -92,4 +101,25 @@ it("stores spoofed bots unverified, counts only verified ones, ignores foreign h
     expect(stored).not.toContain(OPENAI_IP);
     expect(stored).not.toContain(SPOOF_IP);
   }
+});
+
+it("stores a retried batch once when it repeats its Idempotency-Key", async () => {
+  const { token } = await TrafficService.connect(
+    { projectId: "project", organizationId: "organization" },
+    "snippet",
+    "https://app.test",
+  );
+  const ts = new Date(Date.now() - 86_400_000).toISOString();
+  const events = [event(OPENAI_IP, "blog.openseo.so", ts)];
+
+  const first = await post(token, events, "retry-1");
+  expect(await first.json()).toEqual({ accepted: 1, ignored: 0 });
+  const retry = await post(token, events, "retry-1");
+  expect(retry.status).toBe(202);
+  expect(await retry.json()).toEqual({ accepted: 0, ignored: 0 });
+
+  const rows = await testDb.client.execute(
+    "SELECT count(*) AS n FROM bot_hits",
+  );
+  expect(Number(rows.rows[0].n)).toBe(1);
 });

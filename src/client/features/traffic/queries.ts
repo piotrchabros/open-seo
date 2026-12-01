@@ -101,6 +101,10 @@ export function trafficViewInput(
 export const isLive = (lastHitAt: string | null | undefined) =>
   lastHitAt != null && Date.now() - new Date(lastHitAt).getTime() < LIVE_MS;
 
+/** Connected, but the last hit is more than 24 hours old. */
+export const isStale = (lastHitAt: string | null | undefined) =>
+  lastHitAt != null && !isLive(lastHitAt);
+
 /** "Mar 4, 2026" for a "2026-03-04" UTC day. */
 export const formatDay = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, {
