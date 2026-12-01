@@ -102,3 +102,97 @@ export type KnowledgeListResult = {
   usage: { chars: number; limit: number | null };
   taggingAvailable: boolean;
 };
+
+export const KNOWLEDGE_MATERIAL_LABELS: Record<KnowledgeMaterial, string> = {
+  hard_numbers: "Hard numbers",
+  case_studies: "Case studies",
+  scope_audience: "Service scope & audience",
+  source_urls: "Source URLs",
+  differentiators: "Differentiators",
+};
+
+const knowledgeCatalogNameSchema = z.string().trim().min(1).max(120);
+const projectIdField = z.string().min(1);
+const idField = z.string().min(1);
+
+export const knowledgeProjectSchema = z.object({ projectId: projectIdField });
+
+export const listKnowledgeSchema = z.object({
+  projectId: projectIdField,
+  base: knowledgeListBaseSchema.default("all"),
+  catalogId: idField.optional(),
+  q: z.string().trim().max(200).optional(),
+});
+
+export const createCatalogSchema = z.object({
+  projectId: projectIdField,
+  name: knowledgeCatalogNameSchema,
+  base: z.enum(KNOWLEDGE_BASES),
+  parentId: idField.optional(),
+});
+
+export const renameCatalogSchema = z.object({
+  projectId: projectIdField,
+  catalogId: idField,
+  name: knowledgeCatalogNameSchema,
+});
+
+export const moveCatalogSchema = z.object({
+  projectId: projectIdField,
+  catalogId: idField,
+  targetBase: z.enum(KNOWLEDGE_BASES),
+});
+
+export const knowledgeItemsSchema = z
+  .object({
+    projectId: projectIdField,
+    catalogIds: z.array(idField).max(100).default([]),
+    documentIds: z.array(idField).max(100).default([]),
+  })
+  .refine(
+    (v) => v.catalogIds.length + v.documentIds.length > 0,
+    "Select at least one item.",
+  );
+
+export const addKnowledgeTextSchema = z.object({
+  projectId: projectIdField,
+  catalogId: idField,
+  name: knowledgeDocumentNameSchema,
+  text: knowledgeTextSchema,
+});
+
+export const addKnowledgeUrlSchema = z.object({
+  projectId: projectIdField,
+  catalogId: idField,
+  url: knowledgeUrlSchema,
+  name: knowledgeDocumentNameSchema.optional(),
+});
+
+const knowledgeUploadSchema = z.object({
+  projectId: projectIdField,
+  catalogId: idField,
+  file: z
+    .instanceof(File)
+    .refine(
+      (f) => f.size > 0 && f.size <= KNOWLEDGE_MAX_FILE_BYTES,
+      "Files can be up to 10 MB.",
+    )
+    .refine(
+      (f) => knowledgeFileType(f.name) !== null,
+      "Use a PDF, DOCX, TXT, MD or HTML file.",
+    ),
+});
+
+/** Server function validator for the upload FormData (projectId, catalogId, file). */
+export function parseKnowledgeUpload(data: unknown) {
+  if (!(data instanceof FormData)) throw new Error("Expected FormData");
+  return knowledgeUploadSchema.parse({
+    projectId: data.get("projectId"),
+    catalogId: data.get("catalogId"),
+    file: data.get("file"),
+  });
+}
+
+export const knowledgeSearchSchema = z.object({
+  tab: z.enum(["folders", "profile"]).catch("folders").default("folders"),
+});

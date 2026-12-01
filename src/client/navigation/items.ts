@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Bookmark,
   Braces,
   Bot,
@@ -121,6 +122,11 @@ const projectNavItems = [
     label: "AI Ads",
     icon: Megaphone,
   },
+  {
+    to: "/p/$projectId/knowledge" as const,
+    label: "Knowledge",
+    icon: BookOpen,
+  },
 ] as const;
 
 // Project-independent. Rendered inside the project "AI Tools" group when a project
@@ -197,7 +203,7 @@ export function getProjectNavGroups(projectId: string) {
     {
       label: "Build visibility",
       // Content and Knowledge are added here as their routes land.
-      items: [],
+      items: [byPath("/p/$projectId/knowledge")],
     },
     {
       label: "AI Tools",
