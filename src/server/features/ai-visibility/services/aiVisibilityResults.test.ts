@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one suite for the results service, sharing its seeding helpers */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import type { RunRow } from "../repositories/AiVisibilityRepository";
@@ -123,6 +124,16 @@ async function seedRun(
     });
   }
   return runId;
+}
+
+/** One scheduled run a day from 1 Jan 2026, each with the same answer. */
+async function seedDailyRuns(count: number, answer: Answer) {
+  for (let day = 1; day <= count; day++)
+    await seedRun(
+      "scheduled",
+      [answer],
+      new Date(Date.UTC(2026, 0, day, 12)).toISOString(),
+    );
 }
 
 const query = { projectId, branded: "all" as const, limit: 25 };
@@ -265,6 +276,72 @@ describe("AI visibility results", () => {
       },
       { url: "https://ahrefs.com/blog", ownership: "competitor" },
     ]);
+  });
+
+  it("counts a period's citations across every run, past 50 runs", async () => {
+    await seedDailyRuns(51, {
+      markdown: "a",
+      sources: ["https://openseo.so/pricing"],
+    });
+    const sources = await loadAiSources({
+      ...query,
+      includeHistory: false,
+      competitorGap: false,
+      period: "all",
+      groupBy: "url",
+      ownership: "all",
+    });
+    expect(sources.rows).toMatchObject([
+      {
+        answerCount: 51,
+        ownership: "own",
+        promptIds: ["prompt-0"],
+        engines: [{ engine: "chatgpt", answerCount: 51 }],
+      },
+    ]);
+    expect(sources.truncated).toBe(false);
+  });
+
+  it("a dated answers read covers every run newest first and counts past the limit", async () => {
+    await seedDailyRuns(51, { markdown: "x" });
+    const results = await loadAiPageResults({
+      ...aiPageResultsSchema.parse({
+        projectId: crypto.randomUUID(),
+        branded: "all",
+      }),
+      projectId,
+      from: "2026-01-01",
+      to: "2026-03-31",
+      limit: 50,
+    });
+    expect(results.rows).toHaveLength(50);
+    expect(results.totalCount).toBe(51);
+    expect(results.truncated).toBe(true);
+    expect(results.groups[0].date).toBe("2026-02-20");
+  });
+
+  it("brand any without sentiment keeps answers that mention no tracked brand", async () => {
+    await seedRun(
+      "scheduled",
+      [
+        { markdown: "OpenSEO", mentioned: ["OpenSEO"] },
+        { markdown: "Nothing" },
+      ],
+      "2026-01-05T12:00:00.000Z",
+    );
+    const read = (brand: string) =>
+      loadAiPageResults({
+        ...aiPageResultsSchema.parse({
+          projectId: crypto.randomUUID(),
+          branded: "all",
+        }),
+        projectId,
+        from: "2026-01-01",
+        to: "2026-01-31",
+        brand,
+      });
+    expect((await read("any")).totalCount).toBe(2);
+    expect((await read("own")).totalCount).toBe(1);
   });
 
   it("works out where each mentioned brand appears in the open answer", async () => {

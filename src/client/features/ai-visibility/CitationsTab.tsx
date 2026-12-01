@@ -254,13 +254,20 @@ export function CitationsTab({
             : "No citations match these filters."}
         </p>
       ) : (
-        <SourcesTable
-          projectId={projectId}
-          prompts={state.prompts}
-          rows={query.data.rows}
-          groupBy={groupBy}
-          engines={state.engines}
-        />
+        <>
+          <SourcesTable
+            projectId={projectId}
+            prompts={state.prompts}
+            rows={query.data.rows}
+            groupBy={groupBy}
+            engines={state.engines}
+          />
+          {query.data.truncated && (
+            <p className="p-3 text-center text-xs text-muted-foreground">
+              Counts cover the newest runs of this period only.
+            </p>
+          )}
+        </>
       )}
       {(cursor || query.data?.nextCursor) && (
         <div className="flex justify-end gap-2 border-t p-3 border-border">

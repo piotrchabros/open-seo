@@ -1,4 +1,4 @@
-import { groupBy, groupByProp, sort } from "remeda";
+import { groupByProp, sort } from "remeda";
 import { AppError } from "@/server/lib/errors";
 import {
   aiAnswerCoverage,
@@ -7,7 +7,6 @@ import {
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import type {
   AiAnswer,
-  AiAnswerGroup,
   AiResults,
   AiRun,
   AiSentiment,
@@ -36,6 +35,11 @@ import {
   aiMentionSpans,
   ownedAiDomain,
 } from "./aiVisibilityMatching";
+import {
+  answerGroups,
+  loadWindowAnswers,
+  loadWindowSources,
+} from "./aiVisibilityWindowResults";
 
 export function aiRunView(
   run: RunRow,
@@ -59,8 +63,6 @@ export function aiRunView(
 }
 
 type ResultSetInput = Omit<AiResultsInput, "cursor" | "limit"> & {
-  /** Runs created in [start, end); replaces the latest-run default. */
-  window?: { start: string; end: string };
   brand?: string;
   sentiment?: AiSentiment;
 };
@@ -78,20 +80,13 @@ async function loadAiResultSet(rawInput: ResultSetInput) {
       "PROMPT_REQUIRED",
       "Provide promptId when requesting answer history.",
     );
-  const windowMode = !!input.window && !input.runId && !input.includeHistory;
-  const runs =
-    windowMode && input.window
-      ? await repo.listRunsInWindow(
-          input.projectId,
-          input.window.start,
-          input.window.end,
-        )
-      : await repo.listRuns(input.projectId, input.includeHistory ? 50 : 20);
+  const runs = await repo.listRuns(
+    input.projectId,
+    input.includeHistory ? 50 : 20,
+  );
   let run = input.runId
     ? await repo.getRun(input.projectId, input.runId)
-    : windowMode
-      ? (runs[0] ?? null)
-      : await repo.getLatestScheduledRun(input.projectId);
+    : await repo.getLatestScheduledRun(input.projectId);
   if (input.runId && !run)
     throw new AiVisibilityError(
       "RUN_NOT_FOUND",
@@ -99,7 +94,7 @@ async function loadAiResultSet(rawInput: ResultSetInput) {
     );
   if (input.includeHistory && !input.runId) run = runs[0] ?? null;
   const runIds =
-    (input.includeHistory || windowMode) && !input.runId
+    input.includeHistory && !input.runId
       ? runs.map((r) => r.id)
       : run
         ? [run.id]
@@ -115,6 +110,7 @@ async function loadAiResultSet(rawInput: ResultSetInput) {
   const evidence = await repo.getEvidence(scoped.map((o) => o.id));
   const rows = rowsFor(scoped, evidence);
   // A gap: a competitor appears where your brand is neither named nor cited.
+  // The brand, sentiment and gap rules are mirrored in aiResultsWindowRepository.ts.
   const { brand, sentiment } = input;
   const filtered = rows.filter((row) => {
     if (input.competitorGap) {
@@ -126,7 +122,7 @@ async function loadAiResultSet(rawInput: ResultSetInput) {
         row.brands.some((b) => !b.own && (b.mentioned || b.cited));
       if (!gap) return false;
     }
-    if (!brand && !sentiment) return true;
+    if ((!brand || brand === "any") && !sentiment) return true;
     return row.brands.some(
       (b) =>
         b.mentioned &&
@@ -154,7 +150,7 @@ async function loadAiResultSet(rawInput: ResultSetInput) {
       competitorGap: input.competitorGap,
       branded: input.branded,
     },
-    truncated: (input.includeHistory || windowMode) && runs.length === 50,
+    truncated: input.includeHistory && runs.length === 50,
   };
   return { result, runs, run, observations: scoped, evidence };
 }
@@ -181,16 +177,18 @@ export async function loadAiResults(input: AiResultsInput): Promise<AiResults> {
 
 /**
  * App reads: up to limit rows of the bounded set in one call, with history
- * metadata. The MCP results contract remains paged.
+ * metadata. With from and to, every run in the dates is read in SQL. The MCP
+ * results contract remains paged.
  */
 export async function loadAiPageResults(input: AiPageResultsInput) {
   const { from, to, ...rest } = input;
   if (from && to && from > to)
     throw new AppError("VALIDATION_ERROR", "from must not be after to.");
-  const window = from && to ? aiDayWindow(from, to) : undefined;
-  const { result, runs } = await loadAiResultSet({ ...rest, window });
+  if (from && to && !input.runId && !input.includeHistory)
+    return loadWindowAnswers(input, aiDayWindow(from, to));
+  const { result, runs } = await loadAiResultSet(rest);
   const rows = result.rows.slice(0, input.limit);
-  const grouped = groupBy(
+  const groups = answerGroups(
     rows.map((row) => {
       const run = runs.find((r) => r.id === row.runId);
       return {
@@ -198,17 +196,6 @@ export async function loadAiPageResults(input: AiPageResultsInput) {
         date: (row.collectedAt ?? run?.createdAt ?? "").slice(0, 10),
       };
     }),
-    ({ row, date }) => `${date}|${row.promptId}`,
-  );
-  const groups: AiAnswerGroup[] = sort(
-    Object.values(grouped).map((items) => ({
-      date: items[0].date,
-      promptId: items[0].row.promptId,
-      prompt: items[0].row.prompt,
-      topic: items[0].row.topic,
-      rows: items.map((i) => i.row),
-    })),
-    (a, b) => b.date.localeCompare(a.date) || a.prompt.localeCompare(b.prompt),
   );
   return {
     ...result,
@@ -329,12 +316,10 @@ function periodWindow(period: AiSourcePeriod) {
 export async function loadAiSources(
   input: AiSourcesInput & Pick<AiPageSourcesInput, "period">,
 ): Promise<AiSources> {
+  if (input.period && !input.runId)
+    return loadWindowSources(input, periodWindow(input.period));
   // Pagination belongs to the source aggregation, never the underlying answers.
-  const { result: first, evidence } = await loadAiResultSet({
-    ...input,
-    window:
-      input.period && !input.runId ? periodWindow(input.period) : undefined,
-  });
+  const { result: first, evidence } = await loadAiResultSet(input);
   const groups = new Map<
     string,
     {

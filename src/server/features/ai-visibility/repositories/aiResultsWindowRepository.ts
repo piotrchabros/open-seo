@@ -1,0 +1,262 @@
+import {
+  and,
+  asc,
+  count,
+  countDistinct,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  lt,
+  max,
+  ne,
+  sql,
+} from "drizzle-orm";
+import { db } from "@/db";
+import {
+  aiMatchAssessments,
+  aiMatches,
+  aiObservations,
+  aiPrompts,
+  aiRuns,
+  aiSources,
+} from "@/db/schema";
+import type { AiEngine, AiResults, AiSentiment } from "@/shared/ai-visibility";
+import {
+  observationColumns,
+  type ObservationWithPrompt,
+} from "./AiVisibilityRepository";
+
+interface AiResultsWindow {
+  projectId: string;
+  /** Inclusive ISO instant. */
+  start: string;
+  /** Exclusive ISO instant. */
+  end: string;
+  topic?: string;
+  engines?: AiEngine[];
+  promptId?: string;
+  branded: "all" | "neutral" | "branded";
+  competitorGap: boolean;
+}
+
+type SourceWindow = AiResultsWindow & { groupBy: "url" | "domain" };
+
+// Keeps every IN list under D1's bind limit.
+const KEY_CHUNK = 60;
+
+// Windows filter on the run's created_at, never an observation's collected_at,
+// which is null until an answer lands. A boolean column is used bare as a
+// condition: it is 0/1 in SQLite and a real boolean in Postgres.
+function filters(input: AiResultsWindow) {
+  return [
+    eq(aiRuns.projectId, input.projectId),
+    gte(aiRuns.createdAt, input.start),
+    lt(aiRuns.createdAt, input.end),
+    ne(aiRuns.status, "queued"),
+    input.engines ? inArray(aiObservations.engine, input.engines) : undefined,
+    input.topic ? eq(aiPrompts.topic, input.topic) : undefined,
+    input.promptId ? eq(aiObservations.promptId, input.promptId) : undefined,
+    input.branded === "branded" ? sql`${aiObservations.branded}` : undefined,
+    input.branded === "neutral"
+      ? sql`NOT ${aiObservations.branded}`
+      : undefined,
+    input.competitorGap ? competitorGapCondition() : undefined,
+  ];
+}
+
+// Mirrors the competitor-gap rule in aiVisibilityResults.ts: the own brand is
+// neither mentioned nor cited while a competitor is.
+function competitorGapCondition() {
+  const forObservation = (own: boolean, outcome: ReturnType<typeof sql>) =>
+    exists(
+      db
+        .select({ id: aiMatches.id })
+        .from(aiMatches)
+        .where(
+          and(
+            eq(aiMatches.observationId, aiObservations.id),
+            own ? sql`${aiMatches.own}` : sql`NOT ${aiMatches.own}`,
+            outcome,
+          ),
+        ),
+    );
+  return and(
+    forObservation(
+      true,
+      sql`NOT ${aiMatches.mentioned} AND NOT ${aiMatches.cited}`,
+    ),
+    forObservation(false, sql`(${aiMatches.mentioned} OR ${aiMatches.cited})`),
+  );
+}
+
+const answered = sql`${aiObservations.status} = 'completed' AND ${aiObservations.answerMarkdown} IS NOT NULL`;
+
+/** Answers newest first plus the exact count. Same brand/sentiment rules as the row filter in aiVisibilityResults.ts. */
+export async function listWindowAnswers(
+  input: AiResultsWindow & {
+    brand?: string;
+    sentiment?: AiSentiment;
+    limit: number;
+  },
+): Promise<{
+  observations: (ObservationWithPrompt & { runCreatedAt: string })[];
+  totalCount: number;
+}> {
+  const { brand, sentiment } = input;
+  const brandCondition =
+    (brand && brand !== "any") || sentiment
+      ? exists(
+          db
+            .select({ id: aiMatches.id })
+            .from(aiMatches)
+            .leftJoin(
+              aiMatchAssessments,
+              eq(aiMatchAssessments.matchId, aiMatches.id),
+            )
+            .where(
+              and(
+                eq(aiMatches.observationId, aiObservations.id),
+                sql`${aiMatches.mentioned}`,
+                brand === "own" ? sql`${aiMatches.own}` : undefined,
+                brand && brand !== "any" && brand !== "own"
+                  ? eq(aiMatches.domain, brand)
+                  : undefined,
+                sentiment
+                  ? eq(aiMatchAssessments.sentiment, sentiment)
+                  : undefined,
+              ),
+            ),
+        )
+      : undefined;
+  const where = and(...filters(input), brandCondition);
+
+  const [observations, totals] = await Promise.all([
+    db
+      .select({ ...observationColumns, runCreatedAt: aiRuns.createdAt })
+      .from(aiObservations)
+      .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+      .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+      .where(where)
+      .orderBy(
+        desc(aiRuns.createdAt),
+        desc(aiRuns.id),
+        asc(aiPrompts.topic),
+        asc(aiPrompts.text),
+        asc(aiObservations.engine),
+      )
+      .limit(input.limit),
+    db
+      .select({ total: count().mapWith(Number) })
+      .from(aiObservations)
+      .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+      .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+      .where(where),
+  ]);
+  return { observations, totalCount: totals[0]?.total ?? 0 };
+}
+
+function sourceKey(groupBy: "url" | "domain") {
+  return groupBy === "url" ? aiSources.url : aiSources.domain;
+}
+
+/** Per (key, engine) distinct answered observations citing the key. */
+export async function aggregateWindowSources(input: SourceWindow): Promise<
+  {
+    key: string;
+    engine: AiEngine;
+    domain: string;
+    title: string | null;
+    answers: number;
+  }[]
+> {
+  const key = sourceKey(input.groupBy);
+  return db
+    .select({
+      key,
+      engine: aiObservations.engine,
+      domain: max(aiSources.domain).mapWith(String),
+      title:
+        input.groupBy === "url"
+          ? max(aiSources.title)
+          : sql<string | null>`null`,
+      answers: countDistinct(aiSources.observationId).mapWith(Number),
+    })
+    .from(aiSources)
+    .innerJoin(aiObservations, eq(aiObservations.id, aiSources.observationId))
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .where(and(...filters(input), answered))
+    .groupBy(key, aiObservations.engine);
+}
+
+/** Distinct (key, promptId) pairs for the given page of keys. */
+export async function listWindowSourcePrompts(
+  input: SourceWindow,
+  keys: string[],
+): Promise<{ key: string; promptId: string }[]> {
+  const key = sourceKey(input.groupBy);
+  const rows: { key: string; promptId: string }[] = [];
+  for (let offset = 0; offset < keys.length; offset += KEY_CHUNK) {
+    rows.push(
+      ...(await db
+        .selectDistinct({ key, promptId: aiObservations.promptId })
+        .from(aiSources)
+        .innerJoin(
+          aiObservations,
+          eq(aiObservations.id, aiSources.observationId),
+        )
+        .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+        .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+        .where(
+          and(
+            ...filters(input),
+            answered,
+            inArray(key, keys.slice(offset, offset + KEY_CHUNK)),
+          ),
+        )),
+    );
+  }
+  return rows;
+}
+
+/** Brand domains matched in the window's answers, for source ownership. */
+export async function listWindowBrandDomains(
+  input: AiResultsWindow,
+): Promise<{ domain: string; own: boolean }[]> {
+  return db
+    .selectDistinct({ domain: aiMatches.domain, own: aiMatches.own })
+    .from(aiMatches)
+    .innerJoin(aiObservations, eq(aiObservations.id, aiMatches.observationId))
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .where(and(...filters(input)));
+}
+
+/** Answer counts by outcome, matching aiAnswerCoverage. */
+export async function countWindowCoverage(
+  input: AiResultsWindow,
+): Promise<AiResults["coverage"]> {
+  const tally = (condition: ReturnType<typeof sql>) =>
+    sql<number>`COALESCE(SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END), 0)`.mapWith(
+      Number,
+    );
+  const rows = await db
+    .select({
+      expected: count().mapWith(Number),
+      completed: tally(answered),
+      noAnswer: tally(
+        sql`${aiObservations.status} = 'completed' AND ${aiObservations.answerMarkdown} IS NULL`,
+      ),
+      failed: tally(sql`${aiObservations.status} = 'failed'`),
+      pending: tally(sql`${aiObservations.status} = 'pending'`),
+    })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .where(and(...filters(input)));
+  return (
+    rows[0] ?? { expected: 0, completed: 0, noAnswer: 0, failed: 0, pending: 0 }
+  );
+}
