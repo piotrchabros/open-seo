@@ -39,6 +39,7 @@ import { sweepDubReferredOrganizations } from "@/server/referrals/dub";
 import { maybeSendSelfHostHeartbeat } from "@/server/lib/self-host-telemetry";
 import { handleOperatorRequest } from "@/server/standalone/admin";
 import { handleImport, isLegacyImportActive } from "@/server/standalone/import";
+import { BOT_HITS_PATH } from "@/shared/traffic";
 import { EVERY_APP_TRANSFER_PATH } from "@/server/features/every-app-transfer/protocol";
 import { hasOperatorSecret } from "@/server/standalone/operator-auth";
 
@@ -179,9 +180,16 @@ async function handleEveryAppRequest(
   }
   // everyApp() also drops any Set-Cookie on the way out.
   return everyApp<Env>(async (verified, _env, _ctx, user) => {
-    // The one public route (everyapp.config.ts): a self-hosted install
-    // moving here, gated by the transfer code's secret, not a member.
-    if (new URL(verified.url).pathname === EVERY_APP_TRANSFER_PATH) {
+    // The public routes (everyapp.config.ts): a self-hosted install moving
+    // here, gated by the transfer code's secret, and bot hits, gated by a
+    // site's ingest token; neither is a member.
+    const { pathname } = new URL(verified.url);
+    if (pathname === BOT_HITS_PATH) {
+      const { ingestBotHits } =
+        await import("@/server/features/traffic/services/botHitIngest");
+      return ingestBotHits(verified, env.BOT_HITS_RATE_LIMIT);
+    }
+    if (pathname === EVERY_APP_TRANSFER_PATH) {
       const { EveryAppTransferReceiver } =
         await import("@/server/features/every-app-transfer/EveryAppTransferReceiver");
       return EveryAppTransferReceiver.handleTransferRequest(verified);

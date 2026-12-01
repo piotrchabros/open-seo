@@ -170,6 +170,31 @@ function getSitemapLocations(input: unknown): string[] {
     .filter((loc): loc is string => typeof loc === "string");
 }
 
+const MAX_LASTMOD_LENGTH = 40;
+
+function getSitemapPageEntries(
+  input: unknown,
+  baseUrl: string,
+): Array<{ url: string; lastmod: string | null }> {
+  if (!input) return [];
+  const entries = Array.isArray(input) ? input : [input];
+  const pages: Array<{ url: string; lastmod: string | null }> = [];
+  for (const entry of entries) {
+    if (!isRecord(entry)) continue;
+    const loc = entry["loc"];
+    if (typeof loc !== "string") continue;
+    const url = normalizeUrl(loc, baseUrl);
+    if (!url) continue;
+    const rawLastmod = entry["lastmod"];
+    const lastmod = typeof rawLastmod === "string" ? rawLastmod.trim() : "";
+    pages.push({
+      url,
+      lastmod: lastmod && lastmod.length <= MAX_LASTMOD_LENGTH ? lastmod : null,
+    });
+  }
+  return pages;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object";
 }
@@ -204,12 +229,12 @@ async function fetchSitemapDocumentWithRetry(
   waitForRateLimit: RateLimitWait,
 ): Promise<{
   nestedSitemaps: string[];
-  pageUrls: string[];
+  pageEntries: Array<{ url: string; lastmod: string | null }>;
   timedOut: boolean;
 }> {
   const normalizedSitemapUrl = normalizeUrl(sitemapUrl);
   if (!normalizedSitemapUrl) {
-    return { nestedSitemaps: [], pageUrls: [], timedOut: false };
+    return { nestedSitemaps: [], pageEntries: [], timedOut: false };
   }
 
   let lastError: unknown = null;
@@ -222,13 +247,13 @@ async function fetchSitemapDocumentWithRetry(
         access,
       );
       if (!fetched) {
-        return { nestedSitemaps: [], pageUrls: [], timedOut: false };
+        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
       }
       const { response } = fetched;
 
       const finalUrl = normalizeUrl(fetched.finalUrl, normalizedSitemapUrl);
       if (!finalUrl || !isSameOrigin(finalUrl, normalizedSitemapUrl)) {
-        return { nestedSitemaps: [], pageUrls: [], timedOut: false };
+        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
       }
 
       if (
@@ -239,7 +264,7 @@ async function fetchSitemapDocumentWithRetry(
         continue;
       }
       if (!response.ok) {
-        return { nestedSitemaps: [], pageUrls: [], timedOut: false };
+        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
       }
 
       const body = await readBodyCapped(response, MAX_SITEMAP_BYTES);
@@ -247,7 +272,7 @@ async function fetchSitemapDocumentWithRetry(
         body === null ||
         !isProbablySitemapXml(response.headers.get("content-type"), body)
       ) {
-        return { nestedSitemaps: [], pageUrls: [], timedOut: false };
+        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
       }
 
       const parsed = xmlParser.parse(body) as unknown;
@@ -255,11 +280,9 @@ async function fetchSitemapDocumentWithRetry(
       const nestedSitemaps = getSitemapLocations(sections.sitemap)
         .map((loc) => normalizeUrl(loc, finalUrl))
         .filter((loc): loc is string => loc !== null);
-      const pageUrls = getSitemapLocations(sections.url)
-        .map((loc) => normalizeUrl(loc, finalUrl))
-        .filter((loc): loc is string => loc !== null);
+      const pageEntries = getSitemapPageEntries(sections.url, finalUrl);
 
-      return { nestedSitemaps, pageUrls, timedOut: false };
+      return { nestedSitemaps, pageEntries, timedOut: false };
     } catch (error) {
       lastError = error;
       if (!isTimeoutError(error) || attempt === SITEMAP_RETRIES) {
@@ -270,34 +293,31 @@ async function fetchSitemapDocumentWithRetry(
 
   return {
     nestedSitemaps: [],
-    pageUrls: [],
+    pageEntries: [],
     timedOut: isTimeoutError(lastError),
   };
 }
 
+type SitemapEntry = {
+  url: string;
+  lastmod: string | null;
+  source: string;
+};
+
 /**
- * Discover all page URLs from robots.txt + sitemaps for an origin.
- * Also tries the default /sitemap.xml if not listed in robots.txt.
+ * Walk sitemap documents breadth-first from the seeds. Entries are deduped by
+ * URL, first source wins.
  */
-export async function discoverUrls(
+async function crawlSitemaps(
   origin: string,
-  maxPages = 50,
-  access?: CrawlerAccess | null,
-): Promise<{ urls: string[]; robotsText: string | null }> {
-  const waitForRateLimit = createRateLimitWait();
-  const robotsText = await fetchRobotsTxtText(origin, access, waitForRateLimit);
-  const robots = parseRobotsTxt(origin, robotsText);
+  seeds: Iterable<string>,
+  maxUrls: number,
+  access: CrawlerAccess | null | undefined,
+  waitForRateLimit: RateLimitWait,
+): Promise<SitemapEntry[]> {
+  const allEntries = new Map<string, SitemapEntry>();
 
-  // Collect sitemap URLs: from robots.txt + default location
-  const sitemapSources = new Set(robots.sitemapUrls);
-  sitemapSources.add(`${origin}/sitemap.xml`);
-
-  const maxDiscoveredUrls = Math.min(Math.max(maxPages * 20, 500), 50_000);
-  const allUrls = new Set<string>();
-
-  const queue: Array<{ url: string; depth: number }> = Array.from(
-    sitemapSources,
-  )
+  const queue: Array<{ url: string; depth: number }> = Array.from(seeds)
     .map((url) => normalizeUrl(url, origin))
     .filter((url): url is string => url !== null)
     .filter((url) => isSameOrigin(url, origin))
@@ -307,7 +327,7 @@ export async function discoverUrls(
   let failedDocs = 0;
   let timedOutDocs = 0;
 
-  while (queue.length > 0 && allUrls.size < maxDiscoveredUrls) {
+  while (queue.length > 0 && allEntries.size < maxUrls) {
     if (fetchedDocs >= MAX_SITEMAP_DOCS) {
       break;
     }
@@ -333,7 +353,7 @@ export async function discoverUrls(
           waitForRateLimit,
         );
         if (
-          result.pageUrls.length === 0 &&
+          result.pageEntries.length === 0 &&
           result.nestedSitemaps.length === 0
         ) {
           failedDocs += 1;
@@ -343,10 +363,11 @@ export async function discoverUrls(
           return;
         }
 
-        for (const pageUrl of result.pageUrls) {
-          if (!isSameOrigin(pageUrl, origin)) continue;
-          if (allUrls.size >= maxDiscoveredUrls) break;
-          allUrls.add(pageUrl);
+        for (const page of result.pageEntries) {
+          if (!isSameOrigin(page.url, origin)) continue;
+          if (allEntries.size >= maxUrls) break;
+          if (allEntries.has(page.url)) continue;
+          allEntries.set(page.url, { ...page, source: normalizedUrl });
         }
 
         if (depth <= 1) return;
@@ -363,9 +384,38 @@ export async function discoverUrls(
 
   if (failedDocs > 0) {
     console.warn(
-      `Sitemap discovery completed with partial failures for ${origin}: fetched=${fetchedDocs}, failed=${failedDocs}, timedOut=${timedOutDocs}, discoveredUrls=${allUrls.size}`,
+      `Sitemap discovery completed with partial failures for ${origin}: fetched=${fetchedDocs}, failed=${failedDocs}, timedOut=${timedOutDocs}, discoveredUrls=${allEntries.size}`,
     );
   }
+
+  return Array.from(allEntries.values());
+}
+
+/**
+ * Discover all page URLs from robots.txt + sitemaps for an origin.
+ * Also tries the default /sitemap.xml if not listed in robots.txt.
+ */
+export async function discoverUrls(
+  origin: string,
+  maxPages = 50,
+  access?: CrawlerAccess | null,
+): Promise<{ urls: string[]; robotsText: string | null }> {
+  const waitForRateLimit = createRateLimitWait();
+  const robotsText = await fetchRobotsTxtText(origin, access, waitForRateLimit);
+  const robots = parseRobotsTxt(origin, robotsText);
+
+  // Collect sitemap URLs: from robots.txt + default location
+  const sitemapSources = new Set(robots.sitemapUrls);
+  sitemapSources.add(`${origin}/sitemap.xml`);
+
+  const maxDiscoveredUrls = Math.min(Math.max(maxPages * 20, 500), 50_000);
+  const entries = await crawlSitemaps(
+    origin,
+    sitemapSources,
+    maxDiscoveredUrls,
+    access,
+    waitForRateLimit,
+  );
 
   // Every discovered URL is returned, not just the first maxPages. Seeding is
   // also what records each page's in-sitemap flag on the frontier, so
@@ -375,7 +425,40 @@ export async function discoverUrls(
   // scratchpad DO rather than through durable step state, and the crawl still
   // stops at maxPages.
   return {
-    urls: Array.from(allUrls),
+    urls: entries.map((entry) => entry.url),
     robotsText,
   };
+}
+
+/**
+ * Sitemap entries (url, lastmod, source sitemap) for an origin. Seeds from the
+ * given sitemap URL, else robots.txt plus the default /sitemap.xml.
+ */
+/** @public */
+export async function discoverSitemapEntries(
+  origin: string,
+  options: { sitemapUrl?: string; maxUrls: number },
+): Promise<SitemapEntry[]> {
+  const waitForRateLimit = createRateLimitWait();
+  const seeds = new Set<string>();
+  if (options.sitemapUrl) {
+    seeds.add(options.sitemapUrl);
+  } else {
+    const robotsText = await fetchRobotsTxtText(
+      origin,
+      undefined,
+      waitForRateLimit,
+    );
+    for (const url of parseRobotsTxt(origin, robotsText).sitemapUrls) {
+      seeds.add(url);
+    }
+    seeds.add(`${origin}/sitemap.xml`);
+  }
+  return crawlSitemaps(
+    origin,
+    seeds,
+    options.maxUrls,
+    undefined,
+    waitForRateLimit,
+  );
 }

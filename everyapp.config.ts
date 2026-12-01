@@ -178,9 +178,14 @@ export default {
   access: "everyone",
   // Everything else needs a signed-in member: report sharing and the other
   // unauthenticated routes are hosted-only, and the gateway's tool calls
-  // (`/__everyapp/tools/*`) carry their own gateway-signed tokens. The one
-  // public route takes a move from a self-hosted OpenSEO and answers only to
+  // (`/__everyapp/tools/*`) carry their own gateway-signed tokens. Two public
+  // routes: one takes a move from a self-hosted OpenSEO and answers only to
   // the secret of a transfer code an owner or admin made
-  // (src/server/features/every-app-transfer/).
-  public: [{ path: "/api/every-app-transfer", methods: ["POST"] }],
+  // (src/server/features/every-app-transfer/); the other takes bot hits from a
+  // site's log pipeline or snippet and answers only to that site's ingest
+  // token (src/server/features/traffic/).
+  public: [
+    { path: "/api/every-app-transfer", methods: ["POST"] },
+    { path: "/api/bot-hits", methods: ["POST"] },
+  ],
 } as const;
