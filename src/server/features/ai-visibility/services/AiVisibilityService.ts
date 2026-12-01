@@ -10,6 +10,10 @@ import {
   loadAiPageResults,
 } from "./aiVisibilityResults";
 import { exportAiData } from "./aiVisibilityExport";
+import {
+  estimateAiSourceMetrics,
+  loadAiSourceMetrics,
+} from "./aiSourceMetrics";
 import { loadAiTrend } from "./aiVisibilityTrend";
 import {
   listAiResearchKeywords,
@@ -48,6 +52,8 @@ export const AiVisibilityService = {
   getResults: loadAiResults,
   getPageResults: loadAiPageResults,
   getSources: loadAiSources,
+  estimateSourceMetrics: estimateAiSourceMetrics,
+  loadSourceMetrics: loadAiSourceMetrics,
   getTrend: loadAiTrend,
   getAnswer: loadAiAnswer,
   exportData: exportAiData,

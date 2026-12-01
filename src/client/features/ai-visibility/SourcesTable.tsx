@@ -33,6 +33,9 @@ export function SourcesTable({
   engines: AiEngine[];
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
+  const showMetrics = rows.some(
+    (row) => row.domainRating !== undefined || row.monthlyVisits !== undefined,
+  );
   return (
     <Table>
       <TableHeader>
@@ -44,6 +47,14 @@ export function SourcesTable({
           <TableHead>Answers</TableHead>
           <TableHead>Prompts</TableHead>
           <TableHead>Engines</TableHead>
+          {showMetrics && (
+            <>
+              <TableHead title="Estimated monthly organic visits (DataForSEO)">
+                Visits
+              </TableHead>
+              <TableHead title="DataForSEO domain rank, 0–100">DR</TableHead>
+            </>
+          )}
           <TableHead />
         </TableRow>
       </TableHeader>
@@ -57,6 +68,7 @@ export function SourcesTable({
             )}
             row={row}
             engines={engines}
+            showMetrics={showMetrics}
             expanded={expanded === row.key}
             onExpand={() => setExpanded(expanded === row.key ? null : row.key)}
           />
@@ -71,6 +83,7 @@ function SourceRow({
   prompts,
   row,
   engines,
+  showMetrics,
   expanded,
   onExpand,
 }: {
@@ -78,6 +91,7 @@ function SourceRow({
   prompts: AiPrompt[];
   row: AiSourceRow;
   engines: AiEngine[];
+  showMetrics: boolean;
   expanded: boolean;
   onExpand: () => void;
 }) {
@@ -127,6 +141,16 @@ function SourceRow({
             })}
           </div>
         </TableCell>
+        {showMetrics && (
+          <>
+            <TableCell className="tabular-nums">
+              {row.monthlyVisits?.toLocaleString() ?? "–"}
+            </TableCell>
+            <TableCell className="tabular-nums">
+              {row.domainRating ?? "–"}
+            </TableCell>
+          </>
+        )}
         <TableCell className="w-10">
           {/* The click bubbles to the row, which does the toggling. */}
           <Button
@@ -143,7 +167,10 @@ function SourceRow({
         prompts.map((prompt) => (
           <TableRow key={prompt.id} className="bg-muted/30">
             {/* The link fills the cell so the whole row opens the prompt. */}
-            <TableCell colSpan={6} className="p-0 whitespace-normal">
+            <TableCell
+              colSpan={showMetrics ? 8 : 6}
+              className="p-0 whitespace-normal"
+            >
               <Link
                 to="/p/$projectId/ai-visibility/prompts/$promptId"
                 params={{ projectId, promptId: prompt.id }}

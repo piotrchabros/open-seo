@@ -206,6 +206,9 @@ export const aiPageSourcesSchema = aiSourcesSchema.extend({
   period: aiSourcePeriodSchema.optional(),
   limit: z.number().int().min(1).max(1000).default(25),
 });
+export const loadAiSourceMetricsSchema = aiPageSourcesSchema.extend({
+  maxCostUsd: z.number().min(0).max(100),
+});
 export const aiMetricsInputSchema = aiProjectSchema.extend({
   from: isoDateSchema,
   to: isoDateSchema,
@@ -248,6 +251,9 @@ export type AiExportInput = z.infer<typeof aiExportSchema>;
 export type AiAdsInput = z.infer<typeof aiAdsInputSchema>;
 export type AiTrendInput = z.infer<typeof aiTrendSchema>;
 export type AiPageSourcesInput = z.infer<typeof aiPageSourcesSchema>;
+export type LoadAiSourceMetricsInput = z.infer<
+  typeof loadAiSourceMetricsSchema
+>;
 export type AiMetricsInput = z.infer<typeof aiMetricsInputSchema>;
 export type AiMoversInput = z.infer<typeof aiMoversInputSchema>;
 export type AiSourcePeriod = z.infer<typeof aiSourcePeriodSchema>;

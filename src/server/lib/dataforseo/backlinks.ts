@@ -41,7 +41,7 @@ type BacklinksTimeseriesRequest = {
   dateTo: string;
 };
 
-const classifyBacklinksError = createDataforseoBillingClassifier({
+export const classifyBacklinksError = createDataforseoBillingClassifier({
   pathPrefix: "/backlinks/",
   billingIssueCode: "BACKLINKS_BILLING_ISSUE",
   billingIssueMessage:
@@ -151,7 +151,7 @@ function buildCommonPayload(input: BacklinksRequest) {
   };
 }
 
-const assertOptions = (path: string) =>
+export const assertOptions = (path: string) =>
   ({ classify: classifyBacklinksError, classifyPath: path }) as const;
 
 /**

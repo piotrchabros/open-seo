@@ -27,6 +27,7 @@ import {
   type RunRow,
 } from "../repositories/AiVisibilityRepository";
 import type { ObservationWithPrompt } from "../repositories/AiVisibilityRepository";
+import { listSourceDomainMetrics } from "../repositories/aiSourceMetricsRepository";
 import { markdownToText } from "../providers/dataforseoEvidence";
 import { AiVisibilityError } from "./aiVisibilityErrors";
 import { rowsFor, type Evidence } from "./aiVisibilityRows";
@@ -398,6 +399,16 @@ export async function loadAiSources(
     })),
     (a, b) => b.answerCount - a.answerCount || a.key.localeCompare(b.key),
   );
+  // Visits & DR are loaded by an explicit paid action; reads only join the cache.
+  const metrics = new Map(
+    (await listSourceDomainMetrics(input.projectId)).map((m) => [m.domain, m]),
+  );
+  for (const row of rows) {
+    const cached = metrics.get(row.domain);
+    if (!cached) continue;
+    row.monthlyVisits = cached.monthlyVisits;
+    row.domainRating = cached.domainRating;
+  }
   const offset = Number(input.cursor ?? 0);
   return {
     runId: first.runId,

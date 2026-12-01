@@ -167,6 +167,8 @@ export const aiSourcesOutput = z.looseObject({
       engines: z.array(z.looseObject({ engine, answerCount: count })),
       observationIds: z.array(text),
       truncated: flag,
+      monthlyVisits: z.number().nullable().optional(),
+      domainRating: z.number().nullable().optional(),
     }),
   ),
   totalCount: count,

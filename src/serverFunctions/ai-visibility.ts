@@ -17,6 +17,7 @@ import {
   getAiRunSchema,
   aiPageResultsSchema,
   aiPageSourcesSchema,
+  loadAiSourceMetricsSchema,
   aiAnswerSchema,
   aiExportSchema,
   aiTrendSchema,
@@ -143,6 +144,28 @@ export const getAiVisibilitySources = createServerFn({ method: "POST" })
   .validator(aiPageSourcesSchema)
   .handler(({ data, context }) =>
     AiVisibilityService.getSources({ ...data, projectId: context.projectId }),
+  );
+
+export const estimateAiVisibilitySourceMetrics = createServerFn({
+  method: "GET",
+})
+  .middleware(requireProjectContext)
+  .validator(aiPageSourcesSchema)
+  .handler(({ data, context }) =>
+    AiVisibilityService.estimateSourceMetrics({
+      ...data,
+      projectId: context.projectId,
+    }),
+  );
+
+export const loadAiVisibilitySourceMetrics = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(loadAiSourceMetricsSchema)
+  .handler(({ data, context }) =>
+    AiVisibilityService.loadSourceMetrics(
+      { ...data, projectId: context.projectId },
+      context,
+    ),
   );
 
 export const getAiVisibilityTrend = createServerFn({ method: "POST" })

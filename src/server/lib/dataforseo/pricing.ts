@@ -24,6 +24,10 @@ import {
   fetchSerpCompetitors,
 } from "@/server/lib/dataforseo/labs";
 import {
+  fetchBulkRanks,
+  fetchBulkTrafficEstimation,
+} from "@/server/lib/dataforseo/bulkDomainMetrics";
+import {
   fetchAdsKeywordIdeas,
   fetchAdsSearchVolume,
 } from "@/server/lib/dataforseo/google-ads";
@@ -228,6 +232,9 @@ export const dataforseoPricing = {
     history: priced(fetchBacklinksHistory, (input) =>
       backlinksUsd(daysInclusive(input.dateFrom, input.dateTo)),
     ),
+    bulkRanks: priced(fetchBulkRanks, (input) =>
+      backlinksUsd(input.targets.length),
+    ),
   },
   keywords: {
     related: priced(fetchRelatedKeywords, (input) =>
@@ -251,6 +258,9 @@ export const dataforseoPricing = {
       labsUsd(input.limit),
     ),
     relevantPages: priced(fetchRelevantPages, (input) => labsUsd(input.limit)),
+    bulkTrafficEstimation: priced(fetchBulkTrafficEstimation, (input) =>
+      labsUsd(input.targets.length),
+    ),
   },
   serp: {
     // High priority (priority 2) doubles the standard-queue rate; finalUrls

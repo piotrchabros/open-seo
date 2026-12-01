@@ -269,3 +269,25 @@ export const aiSponsoredPlacements = sqliteTable(
   },
   (t) => [index("ai_sponsored_placements_observation_idx").on(t.observationId)],
 );
+
+// Per-project cache of provider metrics for a cited source domain (Story 8).
+// Null monthly_visits / domain_rating mean the provider had no data.
+export const aiSourceDomainMetrics = sqliteTable(
+  "ai_source_domain_metrics",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(), // source hostname as stored in ai_sources.domain
+    monthlyVisits: integer("monthly_visits"), // rounded organic ETV
+    domainRating: integer("domain_rating"), // DataForSEO rank, 0-100
+    fetchedAt: text("fetched_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("ai_source_domain_metrics_project_domain_idx").on(
+      t.projectId,
+      t.domain,
+    ),
+  ],
+);
