@@ -135,7 +135,9 @@ export async function fetchRobotsTxt(origin: string): Promise<string | null> {
       const next = redirectTarget(response, current);
       if (next) {
         await response.body?.cancel();
-        current = next;
+        // Each hop is revalidated with a DNS check, as the start URL was.
+        if (!isCrawlableUrl(next)) return null;
+        current = await normalizeAndValidateStartUrl(next);
         continue;
       }
 
