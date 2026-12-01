@@ -117,14 +117,18 @@ interface OpenAnchor {
 
 /**
  * Analyze an HTML string and extract all SEO-relevant data.
+ * options.redirectUrl: the URL the page redirected from, if any.
+ * options.keepBlockBreaks: keep one line break at block boundaries (knowledge text);
+ * audits leave it off.
  */
 export function analyzeHtml(
   html: string,
   pageUrl: string,
   statusCode: number,
   responseTimeMs: number,
-  redirectUrl: string | null = null,
+  options: { redirectUrl?: string | null; keepBlockBreaks?: boolean } = {},
 ): PageAnalysis {
+  const blockBreak = options.keepBlockBreaks ? "\n" : " ";
   let title: string | null = null;
   let titleDepth = 0;
   let titleDone = false;
@@ -224,7 +228,7 @@ export function analyzeHtml(
         }
         if (name === "noscript") noscriptDepth += 1;
         if (noscriptDepth > 0) return;
-        if (BLOCK_TAGS.has(name)) addVisibleText(" ");
+        if (BLOCK_TAGS.has(name)) addVisibleText(blockBreak);
         if (headDepth === 0 && suppressDepth === 0) {
           hasAppRoot ||= APP_ROOT_IDS.has(attribs["id"]) || name === "app-root";
         }
@@ -303,7 +307,9 @@ export function analyzeHtml(
         }
         if (openH1) openH1.push(text);
         if (openAnchor) openAnchor.text.push(text);
-        addVisibleText(text);
+        addVisibleText(
+          options.keepBlockBreaks ? text.replace(/\s+/g, " ") : text,
+        );
       },
       onclosetag(name) {
         if (name === "script" && openJsonLd) {
@@ -319,7 +325,7 @@ export function analyzeHtml(
           return;
         }
         if (noscriptDepth > 0) return;
-        if (BLOCK_TAGS.has(name)) addVisibleText(" ");
+        if (BLOCK_TAGS.has(name)) addVisibleText(blockBreak);
         if (name === "title" && titleDepth > 0) {
           titleDepth -= 1;
           if (titleDepth === 0) titleDone = true;
@@ -340,13 +346,18 @@ export function analyzeHtml(
   parser.end();
 
   const rawText = (sawBody ? bodyParts : fallbackParts).join("");
-  const bodyText = rawText.replace(/\s+/g, " ").trim();
+  const bodyText = options.keepBlockBreaks
+    ? rawText
+        .replace(/[^\S\n]+/g, " ")
+        .replace(/ ?\n[ \n]*/g, "\n")
+        .trim()
+    : rawText.replace(/\s+/g, " ").trim();
   const wordCount = countWords(bodyText);
 
   return {
     url: pageUrl,
     statusCode,
-    redirectUrl,
+    redirectUrl: options.redirectUrl ?? null,
     responseTimeMs,
     title: (title ?? "").trim(),
     metaDescription: metaDescription ?? "",

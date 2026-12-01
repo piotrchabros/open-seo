@@ -68,6 +68,7 @@ export async function extractKnowledgeFile(
       "https://knowledge.invalid/",
       200,
       0,
+      { keepBlockBreaks: true },
     ).bodyText;
   } else {
     text = decodeText(bytes);
