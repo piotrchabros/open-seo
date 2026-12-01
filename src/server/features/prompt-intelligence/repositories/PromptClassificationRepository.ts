@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
-import { runBatch, DB_BATCH_SIZE } from "@/db/runBatch";
+import { runBatch } from "@/db/runBatch";
 import {
   aiPromptClassifications,
   aiPromptOverrides,
@@ -21,6 +21,9 @@ type AiClassificationInput = Omit<
   typeof aiPromptClassifications.$inferInsert,
   "prioritySource" | "funnelSource"
 >;
+
+// D1 binds at most 100 parameters per statement; leave room for the others.
+const IDS_PER_STATEMENT = 90;
 
 const c = aiPromptClassifications;
 const o = aiPromptOverrides;
@@ -158,7 +161,7 @@ async function saveConfigurationWithOverrides(
   const sources = new Map<string, OverrideRow>();
   for (const ids of chunk(
     edits.map((edit) => edit.fromId),
-    DB_BATCH_SIZE,
+    IDS_PER_STATEMENT,
   )) {
     const found = await db.select().from(o).where(inArray(o.promptId, ids));
     for (const row of found) sources.set(row.promptId, row);
@@ -186,7 +189,7 @@ async function deleteArchivedPrompts(
   promptIds: string[],
 ): Promise<number> {
   let deleted = 0;
-  for (const ids of chunk(promptIds, DB_BATCH_SIZE)) {
+  for (const ids of chunk(promptIds, IDS_PER_STATEMENT)) {
     const removed = await db
       .delete(aiPrompts)
       .where(
