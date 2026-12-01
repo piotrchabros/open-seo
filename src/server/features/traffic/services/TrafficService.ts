@@ -23,7 +23,6 @@ import {
   type ProjectScope,
 } from "./trafficViews";
 
-/** @public */
 export type { TrafficCrawlHealth } from "./trafficViews";
 
 const RETENTION_DAYS = 30;
@@ -264,7 +263,6 @@ async function syncDueSitemaps() {
   }
 }
 
-/** @public */
 export const TrafficService = {
   getSetup,
   connect,

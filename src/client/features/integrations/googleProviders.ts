@@ -183,6 +183,7 @@ export const googleProviders: Record<GoogleProvider, ProviderConfig> = {
     dependentKeys: (projectId) => [
       ["dashboardActivation", projectId],
       ["dashboardGa4Report", projectId],
+      ["traffic", projectId],
     ],
   },
 };

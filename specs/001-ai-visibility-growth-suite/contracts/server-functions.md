@@ -47,7 +47,9 @@ All functions follow the same pattern:
 | US7 | same | `requestIndexing` | POST | `itemIds[]` | `{ submitted, skipped[] }` |
 | US8 | `serverFunctions/traffic.ts` | `getTrafficSetup` / `connectTrafficSite` / `rotateTrafficToken` / `disconnectTrafficSite` | GET/POST | `method` | `{ token? (once), hint, snippets{} }` |
 | US8 | same | `getTrafficOverview` / `getAiTraffic` / `getSeoCrawlerTraffic` / `getTrafficLogs` | GET | `from, to, bots?, statusClass?, cursor?` | see FR-082..086 |
-| US8 | same | `syncTrafficSitemap` / `getSitemapCoverage` | POST/GET | `status?, bot?, period?, q?` | rows `{path, source, lastmod, lastVisit, lastBot, status}` |
+| US8 | same | `syncTrafficSitemap` | POST | `projectId, sitemapUrl?` | `{ urls, syncedAt }` |
+| US8 | same | `getSitemapCoverage` | GET | `status?, bot?, period?, q?` | rows `{path, source, lastmod, lastVisit, lastBot, status}` |
+| US8 | same | `removeTrafficSitemap` | POST | `projectId` | `{ removed: true }` |
 | US9 | `serverFunctions/aiAds.ts` | `getAiAds` | GET | `engine, from, to` | `{ collected: boolean, monetized{n, total}, advertisers, creatives{n, delta}, newAdvertisers, insights[], placements[] }` |
 | US9 | `serverFunctions/ai-visibility.ts` (extend tracker patch) | `trackAds` flag | POST | `trackAds: boolean` | tracker |
 
