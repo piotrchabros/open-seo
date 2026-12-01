@@ -19,3 +19,4 @@ export * from "../embeds.schema";
 export * from "../every-app-transfer.schema";
 export * from "../growth-allowances.schema";
 export * from "../readiness.schema";
+export * from "../traffic.schema";

@@ -48,6 +48,11 @@ export const EXCLUDED_TABLES = new Set([
   // Shopify crawler signatures, encrypted with this install's
   // CRAWLER_ACCESS_SECRET.
   "crawler_credentials",
+  // Ingest tokens are minted again on the Gateway; hit rows reference the site.
+  "traffic_sites",
+  "bot_hits",
+  "bot_hit_daily",
+  "traffic_sitemap_urls",
   // Bookkeeping.
   "telemetry_state",
   "data_refresh_claims",

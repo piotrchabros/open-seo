@@ -702,6 +702,13 @@ export default Alchemy.Stack(
           namespaceId: 1005,
           simple: { limit: 60, period: 60 },
         }),
+        // Per-source-IP throttle on bot-hit ingest (see
+        // src/server/features/traffic/services/botHitIngest.ts). A busy site's
+        // log pipeline posts batches, so the limit is generous.
+        BOT_HITS_RATE_LIMIT: Cloudflare.RateLimit("BOT_HITS_RATE_LIMIT", {
+          namespaceId: 1006,
+          simple: { limit: 600, period: 60 },
+        }),
 
         // Durable Objects (the chat agents; the audit scratchpad lives
         // privately in the open-seo-audit worker). Alchemy backs new DO

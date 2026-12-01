@@ -13,6 +13,10 @@ declare namespace Cloudflare {
     CONTEXT_API_KEY?: string;
     OAUTH_KV: KVNamespace;
 
+    // Per-source-IP throttle on bot-hit ingest (src/server/features/traffic/
+    // services/botHitIngest.ts). Unbound where unconfigured.
+    BOT_HITS_RATE_LIMIT?: RateLimit;
+
     // Durable Object backing the SAM in-app agent (see wrangler.jsonc).
     SAM_CHAT: DurableObjectNamespace;
 
