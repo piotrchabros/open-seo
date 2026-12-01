@@ -58,6 +58,12 @@ export const optimizeContentTool = {
   },
   handler: withMcpProjectAuth(async (args: OptimizeArgs, context) => {
     const { projectId, ...source } = args;
+    if (!source.sourceUrl && !source.sourceText && !source.revisesItemId) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Pass sourceUrl, sourceText, or revisesItemId.",
+      );
+    }
     const customer = { ...context.billing, projectId };
     const { itemId, proposedPrompt, estimatedCredits } =
       await ContentService.createAndGenerate({ customer, ...source });

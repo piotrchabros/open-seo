@@ -249,6 +249,14 @@ const recommendationActionInputSchema = {
     ),
 } as const;
 
+const dismissInputSchema = {
+  projectId: projectIdSchema,
+  recommendationId:
+    schemaRecommendationInputSchema.shape.recommendationId.describe(
+      "Id of an open recommendation (generate, deploy or re-check stage), from get_schema_recommendations.",
+    ),
+} as const;
+
 type RecommendationActionArgs = z.infer<
   z.ZodObject<typeof recommendationActionInputSchema>
 >;
@@ -299,7 +307,7 @@ export const dismissSchemaRecommendationTool = {
     title: "Dismiss schema recommendation",
     description:
       "Dismiss an open schema markup recommendation so it no longer appears in get_schema_recommendations. Uses no allowance.",
-    inputSchema: recommendationActionInputSchema,
+    inputSchema: dismissInputSchema,
     outputSchema: z.looseObject({
       recommendationId: z.string(),
       stage: z.literal("dismissed"),

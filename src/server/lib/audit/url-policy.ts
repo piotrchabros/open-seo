@@ -227,7 +227,7 @@ export async function normalizeAndValidateStartUrl(
   input: string,
 ): Promise<string> {
   let raw = input.trim();
-  if (!raw) throw new AppError("VALIDATION_ERROR");
+  if (!raw) throw new AppError("VALIDATION_ERROR", "Not a valid http(s) URL.");
 
   if (!raw.startsWith("http://") && !raw.startsWith("https://")) {
     raw = `https://${raw}`;
@@ -237,11 +237,11 @@ export async function normalizeAndValidateStartUrl(
   try {
     parsed = new URL(raw);
   } catch {
-    throw new AppError("VALIDATION_ERROR");
+    throw new AppError("VALIDATION_ERROR", "Not a valid http(s) URL.");
   }
 
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new AppError("VALIDATION_ERROR");
+    throw new AppError("VALIDATION_ERROR", "Not a valid http(s) URL.");
   }
 
   if (isBlockedHost(parsed.hostname)) {

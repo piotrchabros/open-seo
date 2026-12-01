@@ -38,7 +38,7 @@ export const getContentRecommendationsTool = {
   config: {
     title: "Get content recommendations",
     description:
-      "List the open content recommendations for a project: prompts worth writing an article for, articles to publish or get indexed, pages to optimize and sponsor opportunities, with counts per kind. Use a promptId from a write recommendation with generate_article.",
+      "List the open content recommendations for a project: prompts worth writing an article for, articles to publish or get indexed, pages to optimize and sponsor opportunities, with counts per kind. Use the ID (promptId) from a write recommendation with generate_article.",
     inputSchema: recommendationsInputSchema,
     outputSchema: z.looseObject({
       recommendations: z.array(
@@ -70,6 +70,7 @@ export const getContentRecommendationsTool = {
     const text =
       result.recommendations.length > 0
         ? formatMcpTable(result.recommendations, [
+            { header: "ID", value: (r) => r.promptId ?? r.contentItemId },
             { header: "Type", value: (r) => r.type },
             {
               header: "Prompt or item",

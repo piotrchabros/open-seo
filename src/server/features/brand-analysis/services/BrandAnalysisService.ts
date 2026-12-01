@@ -257,7 +257,11 @@ async function get(input: {
   let run: BrandAnalysisView["run"] = summaries[0] ?? null;
   if (input.runId) {
     const found = await BrandAnalysisRepository.getRun(projectId, input.runId);
-    if (!found) throw new AppError("NOT_FOUND");
+    if (!found)
+      throw new AppError(
+        "NOT_FOUND",
+        "Brand analysis run not found in this project.",
+      );
     run = {
       id: found.id,
       status: found.status,

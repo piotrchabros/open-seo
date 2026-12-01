@@ -62,6 +62,8 @@ function windowFilters(projectId: string, start: string, end: string) {
   ];
 }
 
+const RUN_NOT_FOUND = "Brand analysis run not found in this project.";
+
 async function assertRunOwned(projectId: string, runId: string) {
   const [owned] = await db
     .select({ id: brandAnalysisRuns.id })
@@ -73,7 +75,7 @@ async function assertRunOwned(projectId: string, runId: string) {
       ),
     )
     .limit(1);
-  if (!owned) throw new AppError("NOT_FOUND");
+  if (!owned) throw new AppError("NOT_FOUND", RUN_NOT_FOUND);
 }
 
 async function createRun(run: {
