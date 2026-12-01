@@ -39,12 +39,12 @@ export const runBrandAnalysisTool = {
   config: {
     title: "Run brand analysis",
     description:
-      "Analyse the project's tracked AI answers in a date window: which topics competitors win and why, where the brand is missed, sentiment, and statements that conflict with the project's context. This is a paid run: it uses LLM credits and, on hosted OpenSEO, the organization's monthly brand_analysis allowance. It needs completed AI visibility tracking runs with answers inside the window (see run_ai_visibility_check); it fails when there are none. The analysis runs in the background: poll get_brand_analysis with the returned runId until the status is completed or failed.",
+      "Analyse the project's tracked AI answers in a date window: which topics competitors win and why, where the brand is missed, sentiment, and statements that conflict with the project's context. This is a paid run: it uses LLM credits and, on hosted OpenSEO, the organization's monthly brand_analysis allowance. It needs completed AI visibility tracking runs with answers inside the window (see run_ai_visibility_check); it fails when there are none. The analysis runs in the background: poll get_brand_analysis with the returned runId until the status is completed or failed. Returns estimatedCredits (null when self-hosted).",
     inputSchema: runInputSchema,
     outputSchema: z.looseObject({
       runId: z.string(),
       status: z.literal("queued"),
-      estimatedCredits: z.number(),
+      estimatedCredits: z.number().nullable(),
       estimatedSeconds: z.number(),
       ...optionalMetaOutputSchema,
     }),
@@ -63,7 +63,7 @@ export const runBrandAnalysisTool = {
         to: args.to,
       });
     return mcpResponse({
-      text: `Started brand analysis ${runId} (about ${estimatedCredits} credits, ~${estimatedSeconds}s). Poll get_brand_analysis with this runId until it is completed.`,
+      text: `Started brand analysis ${runId} (${estimatedCredits !== null ? `about ${estimatedCredits} credits, ` : ""}~${estimatedSeconds}s). Poll get_brand_analysis with this runId until it is completed.`,
       meta: buildProjectMeta(
         context,
         args.projectId,

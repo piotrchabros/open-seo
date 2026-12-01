@@ -306,10 +306,11 @@ export const ratePromptsNowTool = {
   config: {
     title: "Rate unrated prompts now",
     description:
-      "Rate the project's unrated AI visibility prompts (priority, funnel stage, fit) with an AI model. Uses credits, billed as used, and runs in the background; poll get_prompt_intelligence to see ratings appear. started: false means nothing is unrated or a rating job already ran recently.",
+      "Rate the project's unrated AI visibility prompts (priority, funnel stage, fit) with an AI model. Uses credits, billed as used, and runs in the background; poll get_prompt_intelligence to see ratings appear. started: false with retryAfter set means a rating job is already running; it also rates prompts added since it started. If prompts stay unrated, retry after retryAfter (ISO time). started: false with retryAfter null means no prompts are waiting to be rated.",
     inputSchema: rateInputSchema,
     outputSchema: z.looseObject({
       started: z.boolean(),
+      retryAfter: z.string().nullable(),
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -328,7 +329,9 @@ export const ratePromptsNowTool = {
     return mcpResponse({
       text: result.started
         ? "Started rating unrated prompts in the background. Poll get_prompt_intelligence for results."
-        : "Nothing started: no prompts are unrated, or a rating job already ran recently.",
+        : result.retryAfter
+          ? `A rating job is already running and will also rate prompts added since it started. If prompts are still unrated, retry after ${result.retryAfter}.`
+          : "Nothing started: no prompts are waiting to be rated.",
       meta: buildProjectMeta(
         context,
         projectId,

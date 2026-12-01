@@ -130,7 +130,7 @@ export type BrandAnalysisEstimate = {
   to: string;
   answers: number;
   topics: number;
-  estimatedCredits: number;
+  estimatedCredits: number | null;
   estimatedSeconds: number;
 };
 

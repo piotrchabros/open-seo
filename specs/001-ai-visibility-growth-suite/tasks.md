@@ -764,9 +764,9 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [ ] T552 [US7] Add a read-only `list_content_items` MCP tool (status, generation status, title, publication URL); today an agent can find an article id only through a recommendation, in `src/server/mcp/tools/content-tools.ts`
 - [ ] T553 [US1] When a project has only manual runs, `get_ai_visibility_results`/`get_ai_visibility_sources` default to `runId: null` with no rows and no hint; return the latest manual run id or a reason in the response, in `src/server/features/ai-visibility/services/aiVisibilityResults.ts`
 - [ ] T554 [US1] Resolve or flag Google redirect citations (`google.com/goto?...` in AI Overview sources) so they are not attributed to google.com with its Visits & DR, in `src/server/features/ai-visibility/services/aiVisibilityResults.ts`
-- [ ] T555 [US5] `run_brand_analysis` returns `estimatedCredits` and "about N credits" on self-hosted servers, where no credits are used; return null there as `generate_article` does, in `src/server/features/brand-analysis/services/BrandAnalysisService.ts`
+- [x] T555 [US5] `run_brand_analysis` returns `estimatedCredits` and "about N credits" on self-hosted servers, where no credits are used; return null there as `generate_article` does, in `src/server/features/brand-analysis/services/BrandAnalysisService.ts`
 - [ ] T556 [US6] Add a way to retry tagging of a failed knowledge document (app and MCP); today the only recovery is deleting and re-adding it, in `src/server/features/knowledge/services/KnowledgeService.ts`
-- [ ] T557 [US4] `rate_prompts_now` and prompt saves report "a rating job already ran recently" while a crashed job's registry row is still recent; prompts then stay unrated with no hint about when rating can be retried, in `src/server/features/prompt-intelligence/services/promptClassificationJob.ts`
+- [x] T557 [US4] `rate_prompts_now` and prompt saves report "a rating job already ran recently" while a crashed job's registry row is still recent; prompts then stay unrated with no hint about when rating can be retried, in `src/server/features/prompt-intelligence/services/promptClassificationJob.ts`
 
 ## Phase 15: MCP coverage
 

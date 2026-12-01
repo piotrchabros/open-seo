@@ -69,15 +69,16 @@ async function estimateWindow(projectId: string, input: WindowInput) {
     window.end,
   );
   const calls = Math.min(topics, MAX_TOPICS) + 1;
+  const credits = calls * CREDITS_PER_CALL;
   const result: BrandAnalysisEstimate = {
     from: window.from,
     to: window.to,
     answers,
     topics,
-    estimatedCredits: calls * CREDITS_PER_CALL,
+    estimatedCredits: (await isHostedServerAuthMode()) ? credits : null,
     estimatedSeconds: 10 + calls * 15,
   };
-  return { window, result };
+  return { window, credits, result };
 }
 
 async function estimate(
@@ -134,7 +135,11 @@ async function start(
       "VALIDATION_ERROR",
       "Brand analysis needs an OpenRouter API key (OPENROUTER_API_KEY).",
     );
-  const { window, result: cost } = await estimateWindow(projectId, input);
+  const {
+    window,
+    credits: requiredCredits,
+    result: cost,
+  } = await estimateWindow(projectId, input);
   if (!cost.answers)
     throw new AppError(
       "VALIDATION_ERROR",
@@ -150,7 +155,7 @@ async function start(
     const available =
       Math.max(credits.monthlyRemaining, 0) +
       Math.max(credits.topupRemaining, 0);
-    if (available < cost.estimatedCredits)
+    if (available < requiredCredits)
       throw new AppError(
         "INSUFFICIENT_CREDITS",
         "Not enough credits for this brand analysis.",
