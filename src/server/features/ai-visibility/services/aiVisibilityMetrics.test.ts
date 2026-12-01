@@ -106,4 +106,20 @@ describe("AI visibility metrics", () => {
       }),
     ).resolves.toMatchObject({ eligible: false, reason: "min_7_days" });
   });
+
+  it("explains empty movers when the previous window has no finished runs", async () => {
+    await seedRun([{ own: 0, rivals: [] }]);
+
+    await expect(
+      loadAiVisibilityMovers({
+        projectId,
+        from: "2026-10-01",
+        to: "2026-10-07",
+      }),
+    ).resolves.toMatchObject({
+      eligible: false,
+      reason: "no_previous_runs",
+      movers: [],
+    });
+  });
 });

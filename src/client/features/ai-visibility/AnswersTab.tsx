@@ -51,9 +51,14 @@ export function AnswersTab({
   const [brand, setBrand] = useState("any");
   const [sentiment, setSentiment] = useState<"any" | AiSentiment>("any");
   const engines = selectedEngines ?? state.engines;
-  const dated = period.preset !== PromptRange.All;
-  const from = dated && period.start ? period.start : undefined;
-  const to = dated && period.end ? period.end : undefined;
+  // "All" sends the tracker's real window so the server can bound its scan.
+  const all = period.preset === PromptRange.All;
+  const from = all
+    ? (state.tracker?.createdAt.slice(0, 10) ?? "1970-01-01")
+    : period.start || undefined;
+  const to = all
+    ? new Date().toISOString().slice(0, 10)
+    : period.end || undefined;
   const brandItems = [
     { value: "any", label: "All brands" },
     { value: "own", label: "Your brand" },
@@ -174,10 +179,15 @@ export function AnswersTab({
               ))}
             </section>
           ))}
-          {query.data.totalCount > LIMIT && (
+          {query.data.truncated && (
             <p className="p-3 text-center text-xs text-muted-foreground">
-              Showing the first {LIMIT} of {query.data.totalCount} answers.
-              Narrow the filters to see the rest.
+              Showing the newest{" "}
+              {query.data.groups.reduce(
+                (sum, group) => sum + group.rows.length,
+                0,
+              )}{" "}
+              of {query.data.totalCount} answers. Narrow the filters to see the
+              rest.
             </p>
           )}
         </>

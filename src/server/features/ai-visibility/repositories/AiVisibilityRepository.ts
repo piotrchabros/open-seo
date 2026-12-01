@@ -128,7 +128,7 @@ async function getActiveRun(trackerId: string) {
   );
 }
 
-const observationColumns = {
+export const observationColumns = {
   id: aiObservations.id,
   runId: aiObservations.runId,
   promptId: aiObservations.promptId,

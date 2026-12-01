@@ -166,13 +166,34 @@ export async function loadAiVisibilityMovers(
 
   const previousStart = new Date(Date.parse(start) - days * DAY_MS);
   const previousEnd = new Date(Date.parse(start) - DAY_MS);
-  const changes = await loadAiPromptChanges({
-    projectId: input.projectId,
-    start: previousStart.toISOString(),
-    split: start,
-    end,
-    engines: input.engines,
-  });
+  const previous = {
+    from: previousStart.toISOString().slice(0, 10),
+    to: previousEnd.toISOString().slice(0, 10),
+  };
+  const [previousRuns, allChanges] = await Promise.all([
+    countWindowRuns({
+      projectId: input.projectId,
+      start: previousStart.toISOString(),
+      end: start,
+      engines: input.engines,
+    }),
+    loadAiPromptChanges({
+      projectId: input.projectId,
+      start: previousStart.toISOString(),
+      split: start,
+      end,
+      engines: input.engines,
+    }),
+  ]);
+  if (previousRuns === 0)
+    return {
+      eligible: false,
+      reason: "no_previous_runs",
+      current: { from: input.from, to: input.to },
+      previous,
+      movers: [],
+    };
+  const changes = allChanges.filter((change) => change.delta !== 0);
   const top = sortBy(changes, [
     (change) => Math.abs(change.delta),
     "desc",
@@ -185,10 +206,7 @@ export async function loadAiVisibilityMovers(
   return {
     eligible: true,
     current: { from: input.from, to: input.to },
-    previous: {
-      from: previousStart.toISOString().slice(0, 10),
-      to: previousEnd.toISOString().slice(0, 10),
-    },
+    previous,
     movers: top.flatMap((change) => {
       const label = labels.find((row) => row.id === change.promptId);
       if (!label) return [];

@@ -57,7 +57,7 @@ export const getAiVisibilityMetricsTool = {
   config: {
     title: "Get AI visibility metrics",
     description:
-      "Read AI visibility metrics for a date window from stored answers of finished runs, split by engine, topic, or prompt. Branded prompts are excluded. Each row has: visibility (% of answers that mention the brand), reachIndex (visibility averaged across the engines that answered, each engine weighted equally), avgPosition (average rank of the brand among tracked brands in answers that mention it; 1 = best), citationRate (% of answers that cite the brand's site), and a sentiment split of own-brand mentions from an AI assessment (positive, neutral, negative, unassessed). Rates are null when there are no answers. Also returns movers: the prompts whose visibility rose or fell most versus the equal-length window before, which needs a window of at least 7 days (otherwise eligible is false). excludedAnswers counts failed collections left out of the rates. Uses no credits. For one run's answers, use get_ai_visibility_results; for period-over-period totals, use get_ai_visibility_trend.",
+      "Read AI visibility metrics for a date window from stored answers of finished runs, split by engine, topic, or prompt. Branded prompts are excluded. Each row has: visibility (% of answers that mention the brand), reachIndex (visibility averaged across the engines that answered, each engine weighted equally), avgPosition (average rank of the brand among tracked brands in answers that mention it; 1 = best), citationRate (% of answers that cite the brand's site), and a sentiment split of own-brand mentions from an AI assessment (positive, neutral, negative, unassessed). Rates are null when there are no answers. Also returns movers: the prompts whose visibility rose or fell most versus the equal-length window before, which needs a window of at least 7 days (otherwise eligible is false with reason min_7_days, or no_previous_runs when the previous window has no finished runs); unchanged prompts are omitted. excludedAnswers counts failed collections left out of the rates. Uses no credits. For one run's answers, use get_ai_visibility_results; for period-over-period totals, use get_ai_visibility_trend.",
     inputSchema,
     outputSchema: z.looseObject({
       from: z.string(),
@@ -121,7 +121,9 @@ export const getAiVisibilityMetricsTool = {
       `By ${args.groupBy}: ${rows.length} row${rows.length === 1 ? "" : "s"}${truncated ? ` (top ${MAX_PROMPT_ROWS} by answers)` : ""}.`,
       movers.eligible
         ? `${movers.movers.length} prompt movers vs the previous window.`
-        : "Movers need a window of at least 7 days.",
+        : movers.reason === "no_previous_runs"
+          ? "Movers need finished runs in the previous window."
+          : "Movers need a window of at least 7 days.",
     ];
     return mcpResponse({
       text: lines.join("\n"),
