@@ -6,6 +6,13 @@ import { AppError } from "@/server/lib/errors";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 
 function extractProjectId(data: unknown) {
+  if (data instanceof FormData) {
+    const projectId = data.get("projectId");
+    return typeof projectId === "string" && projectId.length > 0
+      ? projectId
+      : null;
+  }
+
   if (!data || typeof data !== "object" || !("projectId" in data)) {
     return null;
   }
