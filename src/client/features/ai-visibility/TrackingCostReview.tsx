@@ -230,6 +230,11 @@ export function TrackingCostReview({
                 {/* No per-answer price: engines cost different amounts. */}
                 {`${cost.observations} ${cost.observations === 1 ? "answer" : "answers"}${mode === "schedule" ? ` · about ${aiMoney(cost.monthlyCostUsd)} a month (${cost.checksPerMonth} ${cost.checksPerMonth === 1 ? "run" : "runs"})` : ` · live answers, ready in ${aiLiveRunDuration(cost.observations)}`}`}
               </FieldDescription>
+              {cost.assessmentCostUsd > 0 && (
+                <FieldDescription>
+                  {`Plus about ${aiMoney(cost.assessmentCostUsd)} for sentiment analysis, billed as used.`}
+                </FieldDescription>
+              )}
               {/* Pausing keeps the next check, so only a tracker never scheduled has none. */}
               {mode === "check" && tracker.nextCheckAt && (
                 <FieldDescription>

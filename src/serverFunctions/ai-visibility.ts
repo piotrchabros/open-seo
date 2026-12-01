@@ -16,7 +16,7 @@ import {
   runAiCheckSchema,
   getAiRunSchema,
   aiPageResultsSchema,
-  aiSourcesSchema,
+  aiPageSourcesSchema,
   aiAnswerSchema,
   aiExportSchema,
   aiTrendSchema,
@@ -137,7 +137,7 @@ export const getAiVisibilityResults = createServerFn({ method: "POST" })
 
 export const getAiVisibilitySources = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
-  .validator(aiSourcesSchema)
+  .validator(aiPageSourcesSchema)
   .handler(({ data, context }) =>
     AiVisibilityService.getSources({ ...data, projectId: context.projectId }),
   );

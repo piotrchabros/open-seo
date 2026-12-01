@@ -15,7 +15,12 @@ import {
   getAiVisibilityResults,
   listAiResearchKeywords,
 } from "@/serverFunctions/ai-visibility";
+import {
+  getAiVisibilityMetrics,
+  getAiVisibilityMovers,
+} from "@/serverFunctions/aiVisibilityMetrics";
 import type { AiRun, AiTrackerState } from "@/shared/ai-visibility";
+import type { AiMetricsInput } from "@/types/schemas/ai-visibility";
 
 export const aiVisibilityKey = (projectId: string) => [
   "aiVisibility",
@@ -79,6 +84,46 @@ export const aiTrendQueryOptions = (projectId: string, days: AiTrendDays) =>
   queryOptions({
     queryKey: [...aiVisibilityKey(projectId), "results", "trend", days],
     queryFn: () => getAiVisibilityTrend({ data: { projectId, days } }),
+  });
+
+type AiMetricsWindow = Pick<AiMetricsInput, "from" | "to" | "engines">;
+
+// Under "results" so a finished run refreshes them with the other answers.
+export const aiMetricsQueryOptions = (
+  projectId: string,
+  { from, to, engines, topic }: AiMetricsWindow & { topic?: string },
+) =>
+  queryOptions({
+    queryKey: [
+      ...aiVisibilityKey(projectId),
+      "results",
+      "metrics",
+      from,
+      to,
+      engines,
+      topic,
+    ],
+    queryFn: () =>
+      getAiVisibilityMetrics({
+        data: { projectId, from, to, engines, topic },
+      }),
+  });
+
+export const aiMoversQueryOptions = (
+  projectId: string,
+  { from, to, engines }: AiMetricsWindow,
+) =>
+  queryOptions({
+    queryKey: [
+      ...aiVisibilityKey(projectId),
+      "results",
+      "movers",
+      from,
+      to,
+      engines,
+    ],
+    queryFn: () =>
+      getAiVisibilityMovers({ data: { projectId, from, to, engines } }),
   });
 
 /** Every answer in a run, so each prompt can show its per-engine result. */

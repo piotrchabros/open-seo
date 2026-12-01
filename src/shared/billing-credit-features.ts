@@ -7,7 +7,12 @@ export type CreditFeature =
   | "ai_citations"
   | "ai_prompt_responses"
   | "local_seo"
-  | "agent";
+  | "agent"
+  | "ai_mention_assessment"
+  | "ai_prompt_classification"
+  | "brand_analysis"
+  | "content_generation"
+  | "knowledge_ingest";
 
 const CREDIT_FEATURE_LABELS: Record<string, string> = {
   keyword_research: "Keyword Research",
@@ -23,6 +28,11 @@ const CREDIT_FEATURE_LABELS: Record<string, string> = {
   // key — keep the label so old billing breakdowns don't render "Other".
   onboarding: "Onboarding",
   agent: "SAM Agent",
+  ai_mention_assessment: "AI Mention Assessment",
+  ai_prompt_classification: "AI Prompt Classification",
+  brand_analysis: "Brand Analysis",
+  content_generation: "Content Generation",
+  knowledge_ingest: "Knowledge Ingest",
 };
 
 export function creditFeatureLabel(key: string) {

@@ -1,19 +1,24 @@
-import { groupByProp, sort } from "remeda";
+import { groupBy, groupByProp, sort } from "remeda";
+import { AppError } from "@/server/lib/errors";
 import {
   aiAnswerCoverage,
   summarizeAiBrands,
 } from "@/shared/ai-visibility-results";
+import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import type {
   AiAnswer,
-  AiObservationRow,
+  AiAnswerGroup,
   AiResults,
   AiRun,
+  AiSentiment,
   AiSourceRow,
   AiSources,
 } from "@/shared/ai-visibility";
 import type {
   AiPageResultsInput,
+  AiPageSourcesInput,
   AiResultsInput,
+  AiSourcePeriod,
   AiSourcesInput,
 } from "@/types/schemas/ai-visibility";
 import {
@@ -23,7 +28,8 @@ import {
 } from "../repositories/AiVisibilityRepository";
 import type { ObservationWithPrompt } from "../repositories/AiVisibilityRepository";
 import { markdownToText } from "../providers/dataforseoEvidence";
-import { AiVisibilityError, publicAiAnswerError } from "./aiVisibilityErrors";
+import { AiVisibilityError } from "./aiVisibilityErrors";
+import { rowsFor, type Evidence } from "./aiVisibilityRows";
 import {
   aiBrandNames,
   aiMentionSpans,
@@ -51,47 +57,14 @@ export function aiRunView(
   };
 }
 
-type Evidence = Awaited<ReturnType<typeof repo.getEvidence>>;
+type ResultSetInput = Omit<AiResultsInput, "cursor" | "limit"> & {
+  /** Runs created in [start, end); replaces the latest-run default. */
+  window?: { start: string; end: string };
+  brand?: string;
+  sentiment?: AiSentiment;
+};
 
-function rowsFor(
-  observations: ObservationWithPrompt[],
-  evidence: Evidence,
-): AiObservationRow[] {
-  const sources = groupByProp(evidence.sources, "observationId");
-  const matches = groupByProp(evidence.matches, "observationId");
-  return observations.map((o) => ({
-    id: o.id,
-    runId: o.runId,
-    promptId: o.promptId,
-    prompt: o.prompt,
-    topic: o.topic,
-    branded: o.branded,
-    engine: o.engine,
-    status: o.status,
-    answerStatus:
-      o.status !== "completed"
-        ? null
-        : o.answerMarkdown
-          ? "answered"
-          : "no_answer",
-    collectedAt: o.collectedAt,
-    error: publicAiAnswerError(o.error),
-    citationCount: sources[o.id]?.length ?? 0,
-    brands: (matches[o.id] ?? []).map((m) => ({
-      // Runs collected before the aiBrands fallback stored "" for unnamed competitors.
-      name: m.name || m.domain,
-      domain: m.domain,
-      own: m.own,
-      mentioned: m.mentioned,
-      cited: m.cited,
-      firstMention: m.firstMention,
-    })),
-  }));
-}
-
-async function loadAiResultSet(
-  rawInput: Omit<AiResultsInput, "cursor" | "limit">,
-) {
+async function loadAiResultSet(rawInput: ResultSetInput) {
   const input = {
     ...rawInput,
     runId: rawInput.runId ?? undefined,
@@ -104,13 +77,20 @@ async function loadAiResultSet(
       "PROMPT_REQUIRED",
       "Provide promptId when requesting answer history.",
     );
-  const runs = await repo.listRuns(
-    input.projectId,
-    input.includeHistory ? 50 : 20,
-  );
+  const windowMode = !!input.window && !input.runId && !input.includeHistory;
+  const runs =
+    windowMode && input.window
+      ? await repo.listRunsInWindow(
+          input.projectId,
+          input.window.start,
+          input.window.end,
+        )
+      : await repo.listRuns(input.projectId, input.includeHistory ? 50 : 20);
   let run = input.runId
     ? await repo.getRun(input.projectId, input.runId)
-    : await repo.getLatestScheduledRun(input.projectId);
+    : windowMode
+      ? (runs[0] ?? null)
+      : await repo.getLatestScheduledRun(input.projectId);
   if (input.runId && !run)
     throw new AiVisibilityError(
       "RUN_NOT_FOUND",
@@ -118,7 +98,7 @@ async function loadAiResultSet(
     );
   if (input.includeHistory && !input.runId) run = runs[0] ?? null;
   const runIds =
-    input.includeHistory && !input.runId
+    (input.includeHistory || windowMode) && !input.runId
       ? runs.map((r) => r.id)
       : run
         ? [run.id]
@@ -134,17 +114,27 @@ async function loadAiResultSet(
   const evidence = await repo.getEvidence(scoped.map((o) => o.id));
   const rows = rowsFor(scoped, evidence);
   // A gap: a competitor appears where your brand is neither named nor cited.
-  const filtered = input.competitorGap
-    ? rows.filter((row) => {
-        const own = row.brands.find((b) => b.own);
-        return (
-          !!own &&
-          !own.mentioned &&
-          !own.cited &&
-          row.brands.some((b) => !b.own && (b.mentioned || b.cited))
-        );
-      })
-    : rows;
+  const { brand, sentiment } = input;
+  const filtered = rows.filter((row) => {
+    if (input.competitorGap) {
+      const own = row.brands.find((b) => b.own);
+      const gap =
+        !!own &&
+        !own.mentioned &&
+        !own.cited &&
+        row.brands.some((b) => !b.own && (b.mentioned || b.cited));
+      if (!gap) return false;
+    }
+    if (!brand && !sentiment) return true;
+    return row.brands.some(
+      (b) =>
+        b.mentioned &&
+        (!brand ||
+          brand === "any" ||
+          (brand === "own" ? b.own : b.domain === brand)) &&
+        (!sentiment || b.sentiment === sentiment),
+    );
+  });
   const result = {
     runId: run?.id ?? null,
     run: run
@@ -163,7 +153,7 @@ async function loadAiResultSet(
       competitorGap: input.competitorGap,
       branded: input.branded,
     },
-    truncated: input.includeHistory && runs.length === 50,
+    truncated: (input.includeHistory || windowMode) && runs.length === 50,
   };
   return { result, runs, run, observations: scoped, evidence };
 }
@@ -193,10 +183,36 @@ export async function loadAiResults(input: AiResultsInput): Promise<AiResults> {
  * metadata. The MCP results contract remains paged.
  */
 export async function loadAiPageResults(input: AiPageResultsInput) {
-  const { result, runs } = await loadAiResultSet(input);
+  const { from, to, ...rest } = input;
+  if (from && to && from > to)
+    throw new AppError("VALIDATION_ERROR", "from must not be after to.");
+  const window = from && to ? aiDayWindow(from, to) : undefined;
+  const { result, runs } = await loadAiResultSet({ ...rest, window });
+  const rows = result.rows.slice(0, input.limit);
+  const grouped = groupBy(
+    rows.map((row) => {
+      const run = runs.find((r) => r.id === row.runId);
+      return {
+        row,
+        date: (row.collectedAt ?? run?.createdAt ?? "").slice(0, 10),
+      };
+    }),
+    ({ row, date }) => `${date}|${row.promptId}`,
+  );
+  const groups: AiAnswerGroup[] = sort(
+    Object.values(grouped).map((items) => ({
+      date: items[0].date,
+      promptId: items[0].row.promptId,
+      prompt: items[0].row.prompt,
+      topic: items[0].row.topic,
+      rows: items.map((i) => i.row),
+    })),
+    (a, b) => b.date.localeCompare(a.date) || a.prompt.localeCompare(b.prompt),
+  );
   return {
     ...result,
-    rows: result.rows.slice(0, input.limit),
+    rows,
+    groups,
     historyRuns: input.includeHistory
       ? runs.map(({ id, createdAt, trigger }) => ({ id, createdAt, trigger }))
       : [],
@@ -288,9 +304,36 @@ function answerView(
   };
 }
 
-export async function loadAiSources(input: AiSourcesInput): Promise<AiSources> {
+const PERIOD_DAYS: Record<Exclude<AiSourcePeriod, "all">, number> = {
+  "7d": 7,
+  "14d": 14,
+  "1m": 30,
+  "3m": 90,
+  "6m": 180,
+  "1y": 365,
+};
+
+function periodWindow(period: AiSourcePeriod) {
+  const now = Date.now();
+  const day = 86_400_000;
+  return {
+    start:
+      period === "all"
+        ? "0000-01-01T00:00:00.000Z"
+        : new Date(now - PERIOD_DAYS[period] * day).toISOString(),
+    end: new Date(now + day).toISOString(),
+  };
+}
+
+export async function loadAiSources(
+  input: AiSourcesInput & Pick<AiPageSourcesInput, "period">,
+): Promise<AiSources> {
   // Pagination belongs to the source aggregation, never the underlying answers.
-  const { result: first, evidence } = await loadAiResultSet(input);
+  const { result: first, evidence } = await loadAiResultSet({
+    ...input,
+    window:
+      input.period && !input.runId ? periodWindow(input.period) : undefined,
+  });
   const groups = new Map<
     string,
     {

@@ -14,6 +14,7 @@ import {
   getAiVisibilityTrendTool,
   exportAiVisibilityDataTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
+import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import {
   type CallToolResult,
   McpServer,
@@ -292,6 +293,7 @@ export function registerOpenSeoTools(
   register(getAiVisibilityAnswerTool);
   register(getAiVisibilitySourcesTool);
   register(getAiVisibilityTrendTool);
+  register(getAiVisibilityMetricsTool);
   register(exportAiVisibilityDataTool);
   register(createRankTrackerTool);
   register(getRankTrackerTool);

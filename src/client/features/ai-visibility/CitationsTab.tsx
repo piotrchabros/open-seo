@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
-import { SafeExternalLink } from "@/client/components/SafeExternalLink";
+import { ArrowRight } from "lucide-react";
+import { toast } from "sonner";
+import { ExportMenu } from "@/client/components/ExportMenu";
 import { SegmentedToggle } from "@/client/components/SegmentedToggle";
 import { SkeletonTableRows } from "@/client/components/SkeletonPresets";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
@@ -14,23 +15,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/client/components/ui/table";
+import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import { getAiVisibilitySources } from "@/serverFunctions/ai-visibility";
 import {
   AI_ENGINE_LABELS,
   type AiEngine,
-  type AiPrompt,
-  type AiSourceRow,
   type AiTrackerState,
 } from "@/shared/ai-visibility";
-import { EngineLabel } from "./EngineLabel";
+import type { AiPageSourcesInput } from "@/types/schemas/ai-visibility";
+import { SourcesTable } from "./SourcesTable";
 import { EngineFilter } from "./EngineFilter";
 import { AiQueryError, aiVisibilityKey } from "./shared";
 
@@ -52,13 +45,16 @@ export function CitationsTab({
   const [selectedEngines, setSelectedEngines] = useState<AiEngine[] | null>(
     null,
   );
+  const [period, setPeriod] = useState<SourcePeriod>("1m");
+  const [exporting, setExporting] = useState(false);
+  const queryClient = useQueryClient();
   const [cursor, setCursor] = useState<string | undefined>();
   const engines = selectedEngines ?? state.engines;
   const query = useQuery({
     queryKey: [
       ...aiVisibilityKey(projectId),
       "sources",
-      runId,
+      period,
       groupBy,
       ownership,
       engines,
@@ -68,7 +64,7 @@ export function CitationsTab({
       getAiVisibilitySources({
         data: {
           projectId,
-          runId,
+          period,
           groupBy,
           branded: "all",
           ownership,
@@ -79,10 +75,87 @@ export function CitationsTab({
     enabled: Boolean(runId),
   });
   const reset = () => setCursor(undefined);
+  const handleExport = async (format: ExportFormat) => {
+    setExporting(true);
+    try {
+      const data = await queryClient.fetchQuery({
+        queryKey: [
+          ...aiVisibilityKey(projectId),
+          "sources-export",
+          period,
+          groupBy,
+          ownership,
+          engines,
+        ],
+        queryFn: () =>
+          getAiVisibilitySources({
+            data: {
+              projectId,
+              period,
+              groupBy,
+              branded: "all",
+              ownership,
+              engines,
+              limit: 1000,
+            },
+          }),
+        staleTime: 0,
+      });
+      const byDomain = groupBy === "domain";
+      await exportRows({
+        format,
+        feature: "ai_visibility_sources",
+        headers: [
+          byDomain ? "Domain" : "URL",
+          "Domain",
+          "Title",
+          "Ownership",
+          "Answers",
+          "Prompts",
+          ...engines.map((engine) => AI_ENGINE_LABELS[engine]),
+        ],
+        rows: data.rows.map((row) => [
+          byDomain ? row.domain : (row.url ?? ""),
+          row.domain,
+          row.title ?? "",
+          row.ownership,
+          row.answerCount,
+          row.promptCount,
+          ...engines.map(
+            (engine) =>
+              row.engines.find((item) => item.engine === engine)?.answerCount ??
+              0,
+          ),
+        ]),
+        filename: `ai-visibility-sources-${groupBy}-${period}`,
+      });
+    } catch {
+      toast.error("Could not export citations");
+    } finally {
+      setExporting(false);
+    }
+  };
   return (
     <>
       {runId && (
-        <DataTableToolbar>
+        <DataTableToolbar
+          actions={
+            <ExportMenu
+              actions={["sheets", "csv"]}
+              onExport={(format) => void handleExport(format)}
+              busy={exporting}
+            />
+          }
+        >
+          <SegmentedToggle
+            showLabels
+            items={PERIOD_ITEMS}
+            value={period}
+            onChange={(value) => {
+              setPeriod(value);
+              reset();
+            }}
+          />
           <SegmentedToggle
             showLabels
             items={[
@@ -190,149 +263,21 @@ export function CitationsTab({
   );
 }
 
+type SourcePeriod = NonNullable<AiPageSourcesInput["period"]>;
+
+const PERIOD_ITEMS: { value: SourcePeriod; icon: null; label: string }[] = [
+  { value: "7d", icon: null, label: "7d" },
+  { value: "14d", icon: null, label: "14d" },
+  { value: "1m", icon: null, label: "1m" },
+  { value: "3m", icon: null, label: "3m" },
+  { value: "6m", icon: null, label: "6m" },
+  { value: "1y", icon: null, label: "1y" },
+  { value: "all", icon: null, label: "All" },
+];
+
 const OWNERSHIP_ITEMS = [
   { value: "all", label: "All ownership" },
   { value: "own", label: "Your domains" },
   { value: "competitor", label: "Competitor domains" },
   { value: "other", label: "Third-party domains" },
 ] as const;
-
-function SourcesTable({
-  projectId,
-  prompts,
-  rows,
-  groupBy,
-  engines,
-}: {
-  projectId: string;
-  prompts: AiPrompt[];
-  rows: AiSourceRow[];
-  groupBy: "url" | "domain";
-  engines: AiEngine[];
-}) {
-  const [expanded, setExpanded] = useState<string | null>(null);
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>
-            {groupBy === "domain" ? "Domain" : "Cited page"}
-          </TableHead>
-          <TableHead>Ownership</TableHead>
-          <TableHead>Answers</TableHead>
-          <TableHead>Prompts</TableHead>
-          <TableHead>Engines</TableHead>
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <SourceRow
-            key={row.key}
-            projectId={projectId}
-            prompts={prompts.filter((prompt) =>
-              row.promptIds.includes(prompt.id),
-            )}
-            row={row}
-            engines={engines}
-            expanded={expanded === row.key}
-            onExpand={() => setExpanded(expanded === row.key ? null : row.key)}
-          />
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function SourceRow({
-  projectId,
-  prompts,
-  row,
-  engines,
-  expanded,
-  onExpand,
-}: {
-  projectId: string;
-  prompts: AiPrompt[];
-  row: AiSourceRow;
-  engines: AiEngine[];
-  expanded: boolean;
-  onExpand: () => void;
-}) {
-  return (
-    <>
-      <TableRow
-        className="cursor-pointer"
-        onClick={(event) => {
-          // Opening the cited page should not also toggle the row.
-          if (!(event.target instanceof Element && event.target.closest("a")))
-            onExpand();
-        }}
-      >
-        <TableCell className="min-w-60 max-w-lg whitespace-normal">
-          <SafeExternalLink
-            url={row.url || `https://${row.domain}`}
-            label={row.title || row.url || row.domain}
-            className="flex items-start gap-1.5 break-all text-sm text-primary hover:underline"
-          />
-          <p className="mt-1 text-xs text-muted-foreground">{row.domain}</p>
-        </TableCell>
-        <TableCell className="whitespace-nowrap text-xs">
-          {row.ownership === "own"
-            ? "Your domain"
-            : row.ownership === "competitor"
-              ? "Competitor"
-              : "Third party"}
-        </TableCell>
-        <TableCell>{row.answerCount}</TableCell>
-        <TableCell>{row.promptCount}</TableCell>
-        <TableCell>
-          <div className="flex flex-wrap items-center gap-3">
-            {engines.map((tracked) => {
-              const count = row.engines.find(
-                (item) => item.engine === tracked,
-              )?.answerCount;
-              return (
-                <span
-                  key={tracked}
-                  title={AI_ENGINE_LABELS[tracked]}
-                  className={`flex items-center gap-1 text-xs tabular-nums ${count ? "" : "text-muted-foreground/60"}`}
-                >
-                  <EngineLabel engine={tracked} />
-                  {count ?? "–"}
-                </span>
-              );
-            })}
-          </div>
-        </TableCell>
-        <TableCell className="w-10">
-          {/* The click bubbles to the row, which does the toggling. */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-expanded={expanded}
-            aria-label={`Show prompts that cited ${row.title || row.url || row.domain}`}
-          >
-            {expanded ? <ChevronDown /> : <ChevronRight />}
-          </Button>
-        </TableCell>
-      </TableRow>
-      {expanded &&
-        prompts.map((prompt) => (
-          <TableRow key={prompt.id} className="bg-muted/30">
-            {/* The link fills the cell so the whole row opens the prompt. */}
-            <TableCell colSpan={6} className="p-0 whitespace-normal">
-              <Link
-                to="/p/$projectId/ai-visibility/prompts/$promptId"
-                params={{ projectId, promptId: prompt.id }}
-                className="block py-1.5 pr-4 pl-8 text-sm whitespace-pre-wrap"
-                data-ph-mask
-              >
-                {prompt.text}
-              </Link>
-            </TableCell>
-          </TableRow>
-        ))}
-    </>
-  );
-}

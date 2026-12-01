@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   steps: vi.fn(),
 }));
 vi.mock("cloudflare:workers", () => ({ WorkflowEntrypoint: vi.fn() }));
+vi.mock("@/server/features/ai-visibility/services/aiMentionAssessment", () => ({
+  planMentionAssessment: vi.fn().mockResolvedValue([]),
+  assessMentionBatch: vi.fn(),
+}));
 vi.mock("@/server/features/ai-visibility/services/aiResearchKeywords", () => ({
   runAiResearchSetup: vi.fn(),
 }));

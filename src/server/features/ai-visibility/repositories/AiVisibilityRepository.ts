@@ -1,4 +1,16 @@
-import { and, asc, desc, eq, inArray, isNull, lte, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  getTableColumns,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  ne,
+} from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
@@ -9,6 +21,7 @@ import {
   aiObservations,
   aiSources,
   aiMatches,
+  aiMatchAssessments,
   projects,
   projectCompetitors,
 } from "@/db/schema";
@@ -71,6 +84,28 @@ async function listRuns(projectId: string, limit = 20) {
     .select()
     .from(aiRuns)
     .where(eq(aiRuns.projectId, projectId))
+    .orderBy(desc(aiRuns.createdAt), desc(aiRuns.id))
+    .limit(limit);
+}
+
+/** Runs created in [start, end), newest first, excluding runs not yet started. */
+async function listRunsInWindow(
+  projectId: string,
+  start: string,
+  end: string,
+  limit = 50,
+) {
+  return db
+    .select()
+    .from(aiRuns)
+    .where(
+      and(
+        eq(aiRuns.projectId, projectId),
+        gte(aiRuns.createdAt, start),
+        lt(aiRuns.createdAt, end),
+        ne(aiRuns.status, "queued"),
+      ),
+    )
     .orderBy(desc(aiRuns.createdAt), desc(aiRuns.id))
     .limit(limit);
 }
@@ -148,7 +183,12 @@ async function getObservation(id: string) {
 
 async function getEvidence(observationIds: string[]) {
   const sources: (typeof aiSources.$inferSelect)[] = [];
-  const matches: (typeof aiMatches.$inferSelect)[] = [];
+  const matches: (typeof aiMatches.$inferSelect & {
+    sentiment: (typeof aiMatchAssessments.$inferSelect)["sentiment"] | null;
+    citationQuality:
+      | (typeof aiMatchAssessments.$inferSelect)["citationQuality"]
+      | null;
+  })[] = [];
   // Keep every IN list under D1's bind limit; result sets remain bounded by run size.
   for (let offset = 0; offset < observationIds.length; offset += 80) {
     const ids = observationIds.slice(offset, offset + 80);
@@ -158,7 +198,18 @@ async function getEvidence(observationIds: string[]) {
         .from(aiSources)
         .where(inArray(aiSources.observationId, ids))
         .orderBy(asc(aiSources.position)),
-      db.select().from(aiMatches).where(inArray(aiMatches.observationId, ids)),
+      db
+        .select({
+          ...getTableColumns(aiMatches),
+          sentiment: aiMatchAssessments.sentiment,
+          citationQuality: aiMatchAssessments.citationQuality,
+        })
+        .from(aiMatches)
+        .leftJoin(
+          aiMatchAssessments,
+          eq(aiMatchAssessments.matchId, aiMatches.id),
+        )
+        .where(inArray(aiMatches.observationId, ids)),
     ]);
     sources.push(...s);
     matches.push(...m);
@@ -293,6 +344,7 @@ export const AiVisibilityRepository = {
   getRun,
   getRunInternal,
   listRuns,
+  listRunsInWindow,
   getActiveRun,
   getLatestScheduledRun: async (projectId: string) =>
     (
