@@ -10,6 +10,7 @@ import {
   Link2,
   MapPin,
   MessageSquare,
+  ScanSearch,
   Search,
   TrendingUp,
 } from "lucide-react";
@@ -80,6 +81,11 @@ const projectNavItems = [
     to: "/p/$projectId/prompt-explorer" as const,
     label: "Prompt Explorer",
     icon: MessageSquare,
+  },
+  {
+    to: "/p/$projectId/readiness" as const,
+    label: "AI Readiness",
+    icon: ScanSearch,
   },
   {
     to: "/p/$projectId/reports" as const,
@@ -157,6 +163,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/local-seo"),
         byPath("/p/$projectId/saved"),
         byPath("/p/$projectId/audit"),
+        byPath("/p/$projectId/readiness"),
       ],
     },
     {
