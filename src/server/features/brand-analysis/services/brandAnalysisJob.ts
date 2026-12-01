@@ -10,6 +10,7 @@ import {
   aiMentionSpans,
 } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import { rowsFor } from "@/server/features/ai-visibility/services/aiVisibilityRows";
+import { KnowledgeService } from "@/server/features/knowledge/services/KnowledgeService";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
 import { releaseAllowance } from "@/server/billing/allowances";
@@ -97,14 +98,6 @@ type Explanation = {
   whyWeMiss: string;
   evidenceIds: string[];
 };
-
-// TODO(US6): the knowledge base will supply excerpts relevant to the topic.
-async function loadKnowledgeExcerpts(
-  _projectId: string,
-  _topic: string,
-): Promise<string[]> {
-  return [];
-}
 
 /** Explains the project's brand gaps per topic, then audits what answers say about it. */
 export async function runBrandAnalysisJob(
@@ -281,7 +274,11 @@ async function explainTopic(
     repo.getAnswers(job.projectId, topic.sampleIds),
     ProjectContextService.getProjectContext(job.projectId),
     ProjectProfileService.getProfile(job.projectId),
-    loadKnowledgeExcerpts(job.projectId, topic.topic),
+    KnowledgeService.getTopicExcerpts({
+      organizationId: job.customer.organizationId,
+      projectId: job.projectId,
+      topic: topic.topic,
+    }),
   ]);
   const output = await generateBilled(job, explanationSchema, EXPLAIN_PROMPT, {
     topic: topic.topic,
