@@ -3,6 +3,8 @@ import { EmptyState } from "@/client/components/EmptyState";
 import { PageHeader } from "@/client/components/PageHeader";
 import { QueryState } from "@/client/components/QueryState";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
+import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import type { ErrorCode } from "@/shared/error-codes";
 import { AnalysisHistory } from "./AnalysisHistory";
 import { BrandAnalysisHeader } from "./BrandAnalysisHeader";
 import { BrandAnalysisSummaryCards } from "./BrandAnalysisSummaryCards";
@@ -54,8 +56,7 @@ export function BrandAnalysisPage({
               ) : status === "failed" ? (
                 <Alert variant="destructive">
                   <AlertDescription>
-                    This analysis failed. Run it again, or pick an earlier run
-                    from the history.
+                    {`This analysis failed.${failureReason(data.run?.error ?? null)} Run it again, or pick an earlier run from the history.`}
                   </AlertDescription>
                 </Alert>
               ) : (
@@ -90,4 +91,10 @@ export function BrandAnalysisPage({
       </QueryState>
     </div>
   );
+}
+
+function failureReason(code: ErrorCode | null) {
+  return code && code !== "INTERNAL_ERROR"
+    ? ` ${getStandardErrorMessage(new Error(code))}`
+    : "";
 }

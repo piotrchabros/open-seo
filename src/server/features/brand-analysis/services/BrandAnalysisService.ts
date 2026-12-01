@@ -112,6 +112,7 @@ async function takeOverStaleRun(projectId: string, organizationId: string) {
       status: "failed",
       answersAnalysed: null,
       completedAt: new Date().toISOString(),
+      error: "INTERNAL_ERROR",
     }))
   )
     return;
@@ -205,6 +206,7 @@ async function start(
       status: "failed",
       answersAnalysed: null,
       completedAt: new Date().toISOString(),
+      error: "INTERNAL_ERROR",
     });
     await release();
     throw error;
@@ -276,6 +278,7 @@ async function get(input: {
       createdAt: found.createdAt,
       completedAt: found.completedAt,
       consistencyAudited: found.consistencyAudited,
+      error: found.error,
     };
   }
 
@@ -292,9 +295,11 @@ async function get(input: {
       statements: [],
     };
 
+  // A failed run may have saved topics before it broke; they are not results.
+  const completed = run.status === "completed";
   const [topics, statements, sentiment, brandMentioned] = await Promise.all([
-    BrandAnalysisRepository.listTopics(projectId, run.id),
-    BrandAnalysisRepository.listStatements(projectId, run.id),
+    completed ? BrandAnalysisRepository.listTopics(projectId, run.id) : [],
+    completed ? BrandAnalysisRepository.listStatements(projectId, run.id) : [],
     BrandAnalysisRepository.getSentimentTrend(
       projectId,
       run.windowStart,

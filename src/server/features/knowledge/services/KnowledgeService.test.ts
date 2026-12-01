@@ -4,7 +4,10 @@ import { KnowledgeService } from "./KnowledgeService";
 
 const { testDb, createWorkflow } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
-  return { testDb: await createTestDb(), createWorkflow: vi.fn() };
+  return {
+    testDb: await createTestDb(),
+    createWorkflow: vi.fn<(options: { id: string; params: object }) => void>(),
+  };
 });
 vi.mock("cloudflare:workers", () => ({
   env: {
@@ -198,4 +201,31 @@ it("a URL document keeps the page's paragraph breaks", async () => {
     args: [documentId],
   });
   expect(result.rows[0].content).toBe("First paragraph.\nSecond one.");
+});
+
+it("retrying a failed document restarts its tagging even when it was added long ago", async () => {
+  const { catalogId } = await KnowledgeService.createCatalog({
+    ...scope,
+    name: "Docs",
+    base: "project",
+  });
+  const { documentId } = await KnowledgeService.addText({
+    customer,
+    catalogId,
+    name: "Doc",
+    text: "x",
+  });
+  const hourAgo = new Date(Date.now() - 60 * 60_000).toISOString();
+  await testDb.client.execute({
+    sql: "UPDATE knowledge_documents SET status = 'failed', created_at = ?, updated_at = ? WHERE id = ?",
+    args: [hourAgo, hourAgo, documentId],
+  });
+
+  await KnowledgeService.retryTagging({ customer, documentId });
+
+  const { documents } = await KnowledgeService.list({ ...scope, base: "all" });
+  expect(documents.find((d) => d.id === documentId)?.status).toBe("processing");
+  const [{ id, params }] = createWorkflow.mock.lastCall!;
+  expect(id).not.toBe(documentId);
+  expect(params).toMatchObject({ documentId });
 });

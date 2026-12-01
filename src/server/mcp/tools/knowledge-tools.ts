@@ -126,7 +126,7 @@ export const listKnowledgeTool = {
       base === "trash" && catalogs.length > 0
         ? `Trashed catalogs (restore with manage_knowledge_catalogs action "restore"):\n${catalogsTable}`
         : catalogsTable;
-    const documentsText =
+    const documentsTable =
       documents.length > 0
         ? formatMcpTable(documents, [
             { header: "ID", value: (d) => d.id },
@@ -151,6 +151,10 @@ export const listKnowledgeTool = {
             },
           ])
         : "No documents.";
+    const documentsText =
+      base !== "trash" && documents.some((d) => d.status === "failed")
+        ? `${documentsTable}\n(retry a failed document with add_knowledge_document retryDocumentId)`
+        : documentsTable;
     const { chars, limit } = result.usage;
     return mcpResponse({
       text: [
@@ -185,7 +189,10 @@ const addInputSchema = {
   catalogId: z
     .string()
     .min(1)
-    .describe("Catalog id from list_knowledge to add the document to."),
+    .optional()
+    .describe(
+      "Catalog id from list_knowledge to add the document to. Required with text or url.",
+    ),
   name: knowledgeDocumentNameSchema
     .optional()
     .describe(
@@ -197,6 +204,13 @@ const addInputSchema = {
   url: knowledgeUrlSchema
     .optional()
     .describe("Public page to read and add. Pass exactly one of text or url."),
+  retryDocumentId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "A failed document's id from list_knowledge, to retry tagging it. Pass instead of text and url.",
+    ),
 } as const;
 
 type AddArgs = z.infer<z.ZodObject<typeof addInputSchema>>;
@@ -206,7 +220,7 @@ export const addKnowledgeDocumentTool = {
   config: {
     title: "Add knowledge document",
     description:
-      "Add a document to a knowledge base catalog from pasted text or a public URL (file upload is not available over MCP). Pass exactly one of text (with name) or url. The characters count against the organization's plan limit. Tagging which materials the document covers runs in the background: poll list_knowledge until its status is ready or failed.",
+      "Add a document to a knowledge base catalog from pasted text or a public URL (file upload is not available over MCP). Pass exactly one of text (with name) or url. The characters count against the organization's plan limit. Tagging which materials the document covers runs in the background: poll list_knowledge until its status is ready or failed. To retry a document whose status is failed, pass its id as retryDocumentId (tagging uses credits again).",
     inputSchema: addInputSchema,
     outputSchema: z.looseObject({
       documentId: z.string(),
@@ -221,14 +235,38 @@ export const addKnowledgeDocumentTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: AddArgs, context) => {
-    const { projectId, catalogId, name, text, url } = args;
+    const { projectId, catalogId, name, text, url, retryDocumentId } = args;
+    const customer = { ...context.billing, projectId };
+    const meta = buildProjectMeta(context, projectId, knowledgePath(projectId));
+    if (retryDocumentId) {
+      if (text || url) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Pass retryDocumentId without text or url.",
+        );
+      }
+      const { documentId } = await KnowledgeService.retryTagging({
+        customer,
+        documentId: retryDocumentId,
+      });
+      return mcpResponse({
+        text: `Retrying tagging of document ${documentId}. It is processing; poll list_knowledge until its status is ready or failed.`,
+        meta,
+        structuredContent: { documentId, status: "processing" as const },
+      });
+    }
     if (!text === !url) {
       throw new AppError(
         "VALIDATION_ERROR",
         "Provide exactly one of text or url.",
       );
     }
-    const customer = { ...context.billing, projectId };
+    if (!catalogId) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "catalogId is required with text or url.",
+      );
+    }
     let documentId: string;
     if (text) {
       if (!name) {
@@ -250,7 +288,7 @@ export const addKnowledgeDocumentTool = {
     }
     return mcpResponse({
       text: `Added document ${documentId}. It is processing; poll list_knowledge until its status is ready or failed.`,
-      meta: buildProjectMeta(context, projectId, knowledgePath(projectId)),
+      meta,
       structuredContent: { documentId, status: "processing" as const },
     });
   }),

@@ -61,6 +61,8 @@ type KnowledgeRow = {
   updatedAt: string;
   /** Whether the row can be picked when selection is on; only ready documents. */
   selectable: boolean;
+  /** A document whose tagging failed, so it can be tagged again. */
+  retryable: boolean;
 };
 
 function documentType(doc: KnowledgeDocumentView) {
@@ -88,6 +90,7 @@ function buildColumns(
   base: KnowledgeListBase,
   onDelete: (row: KnowledgeRow) => void,
   onRestore: (row: KnowledgeRow) => void,
+  onRetry: ((row: KnowledgeRow) => void) | undefined,
   showActions: boolean,
 ) {
   return [
@@ -155,12 +158,19 @@ function buildColumns(
                     Restore
                   </DropdownMenuItem>
                 ) : (
-                  <DropdownMenuItem
-                    variant="destructive"
-                    onClick={() => onDelete(row.original)}
-                  >
-                    Delete
-                  </DropdownMenuItem>
+                  <>
+                    {row.original.retryable && onRetry ? (
+                      <DropdownMenuItem onClick={() => onRetry(row.original)}>
+                        Retry tagging
+                      </DropdownMenuItem>
+                    ) : null}
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => onDelete(row.original)}
+                    >
+                      Delete
+                    </DropdownMenuItem>
+                  </>
                 )}
               </RowActionsMenu>
             ),
@@ -204,6 +214,7 @@ export function KnowledgeTable({
   taggingAvailable,
   onDelete,
   onRestore,
+  onRetry,
   selection,
 }: {
   documents: KnowledgeDocumentView[];
@@ -212,6 +223,7 @@ export function KnowledgeTable({
   taggingAvailable: boolean;
   onDelete?: (ids: { documentIds: string[] }) => void;
   onRestore?: (ids: { catalogIds: string[]; documentIds: string[] }) => void;
+  onRetry?: (documentId: string) => void;
   /** Turns on checkboxes; only ready documents can be selected. */
   selection?: {
     selected: Set<string>;
@@ -237,6 +249,7 @@ export function KnowledgeTable({
           status: null,
           updatedAt: catalog.deletedAt ?? catalog.updatedAt,
           selectable: false,
+          retryable: false,
         }),
       ),
       ...documents.map(
@@ -251,6 +264,7 @@ export function KnowledgeTable({
           status: documentStatus(doc, taggingAvailable),
           updatedAt: doc.deletedAt ?? doc.updatedAt,
           selectable: doc.status === "ready",
+          retryable: doc.status === "failed",
         }),
       ),
     ];
@@ -273,6 +287,7 @@ export function KnowledgeTable({
             ? { catalogIds: [row.id], documentIds: [] }
             : { catalogIds: [], documentIds: [row.id] },
         ),
+      onRetry && ((row) => onRetry(row.id)),
       Boolean(onDelete && onRestore),
     );
     return selectable
@@ -284,7 +299,7 @@ export function KnowledgeTable({
           ...dataColumns,
         ]
       : dataColumns;
-  }, [base, onDelete, onRestore, selectable, anchorRef]);
+  }, [base, onDelete, onRestore, onRetry, selectable, anchorRef]);
 
   const selected = selection?.selected;
   const rowSelection = useMemo<RowSelectionState>(

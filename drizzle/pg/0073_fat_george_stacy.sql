@@ -1,0 +1,1 @@
+ALTER TABLE "brand_analysis_runs" ADD COLUMN "error" text;

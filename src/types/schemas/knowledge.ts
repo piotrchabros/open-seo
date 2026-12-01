@@ -168,6 +168,11 @@ export const addKnowledgeUrlSchema = z.object({
   name: knowledgeDocumentNameSchema.optional(),
 });
 
+export const retryKnowledgeDocumentSchema = z.object({
+  projectId: projectIdField,
+  documentId: idField,
+});
+
 const knowledgeUploadSchema = z.object({
   projectId: projectIdField,
   catalogId: idField,

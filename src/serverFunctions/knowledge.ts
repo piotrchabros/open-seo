@@ -11,6 +11,7 @@ import {
   moveCatalogSchema,
   parseKnowledgeUpload,
   renameCatalogSchema,
+  retryKnowledgeDocumentSchema,
 } from "@/types/schemas/knowledge";
 
 export const listKnowledge = createServerFn({ method: "GET" })
@@ -144,5 +145,20 @@ export const addKnowledgeUrl = createServerFn({ method: "POST" })
       catalogId: data.catalogId,
       url: data.url,
       name: data.name,
+    }),
+  );
+
+export const retryKnowledgeTagging = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(retryKnowledgeDocumentSchema)
+  .handler(async ({ data, context }) =>
+    KnowledgeService.retryTagging({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      documentId: data.documentId,
     }),
   );

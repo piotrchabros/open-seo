@@ -62,7 +62,7 @@ Deleting a catalog or document moves it to **Trash**. There is no confirmation p
 
 Uploading and reading documents uses no credits. Tagging makes one AI call per document and is billed as used, shown as "Knowledge Ingest" in your billing breakdown.
 
-If you run out of credits, the document is marked **Failed** with "Not enough credits to tag this document." and tagging is not retried. Delete the document and add it again once you have credits. A failed tag does not stop the text from being stored.
+If you run out of credits, the document is marked **Failed** with "Not enough credits to tag this document." and tagging is not retried automatically. A failed tag does not stop the text from being stored. A failed document has a **Retry tagging** action in its row menu in the app; use it once you have credits, and the tagging is charged again.
 
 On hosted OpenSEO, a character limit applies to your whole organization across all projects:
 
@@ -79,7 +79,7 @@ The **Add documents** dialog shows how much you have used. When you reach the li
 With [OpenSEO MCP](/docs/mcp) connected:
 
 - `list_knowledge` lists documents by base (project, shared, all or trash), by catalog, or by a search term. It returns up to 100 documents and tells you how many it left out.
-- `add_knowledge_document` adds a document from pasted text or a URL. File upload is only available in the app. Tagging uses credits.
+- `add_knowledge_document` adds a document from pasted text or a URL, or retries tagging of a failed document when you pass its id as `retryDocumentId`. File upload is only available in the app. Tagging uses credits.
 
 - `manage_knowledge_catalogs` creates, renames, moves (between the shared and project base), trashes and restores catalogs.
 

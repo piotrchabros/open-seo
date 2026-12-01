@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one repository for the brand analysis tables: runs, topics, evidence and statements */
 import {
   and,
   count,
@@ -27,6 +28,7 @@ import {
   brandAnalysisTopics,
 } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
+import type { ErrorCode } from "@/shared/error-codes";
 import type { BrandGapEvidenceAnswer } from "@/types/schemas/brandAnalysis";
 
 type TopicInput = Omit<typeof brandAnalysisTopics.$inferInsert, "runId"> & {
@@ -230,6 +232,7 @@ async function completeRun(
     answersAnalysed: number | null;
     completedAt: string;
     consistencyAudited?: boolean;
+    error?: ErrorCode;
   },
 ) {
   const rows = await db
@@ -262,6 +265,7 @@ async function listRuns(projectId: string, limit = 30) {
       createdAt: brandAnalysisRuns.createdAt,
       completedAt: brandAnalysisRuns.completedAt,
       consistencyAudited: brandAnalysisRuns.consistencyAudited,
+      error: brandAnalysisRuns.error,
       critical: bucket(sql`${brandAnalysisTopics.gapPct} > 66`),
       moderate: bucket(sql`${brandAnalysisTopics.gapPct} BETWEEN 33 AND 66`),
       low: bucket(sql`${brandAnalysisTopics.gapPct} BETWEEN 1 AND 32`),

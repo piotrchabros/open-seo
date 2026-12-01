@@ -18,7 +18,7 @@ import { releaseAllowance } from "@/server/billing/allowances";
 import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
 import { withResearchAdmission } from "@/server/billing/researchSpend";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
-import { AppError, asAppError } from "@/server/lib/errors";
+import { AppError, asAppError, describeError } from "@/server/lib/errors";
 import {
   buildChatAgentModel,
   requireOpenRouterAccess,
@@ -179,11 +179,13 @@ export async function runBrandAnalysisJob(
       refreshRecommendationsQuietly(projectId),
     );
   } catch (error) {
+    const code = asAppError(error)?.code ?? "INTERNAL_ERROR";
     await pgStep(step, "fail", FREE_STEP, async () => {
       await repo.completeRun(projectId, runId, {
         status: "failed",
         answersAnalysed: null,
         completedAt: new Date().toISOString(),
+        error: code,
       });
       await releaseAllowance({
         organizationId,
@@ -422,7 +424,10 @@ async function generateBilled<S extends z.ZodType>(
     );
     return schema.parse(result.output);
   } catch (error) {
-    if (asAppError(error)?.code === "INSUFFICIENT_CREDITS") return null;
-    throw error;
+    const code = asAppError(error)?.code;
+    if (code === "INSUFFICIENT_CREDITS") return null;
+    console.error("[brand-analysis] model call failed", describeError(error));
+    // Only the message crosses the step boundary, so it carries the code.
+    throw new Error(code ?? "INTERNAL_ERROR", { cause: error });
   }
 }

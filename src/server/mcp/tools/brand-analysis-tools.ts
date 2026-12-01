@@ -5,6 +5,7 @@ import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
+import { errorCodeSchema } from "@/shared/error-codes";
 import {
   formatMcpTable,
   truncatedCell,
@@ -117,7 +118,7 @@ export const getBrandAnalysisTool = {
   config: {
     title: "Get brand analysis",
     description:
-      "Get a brand analysis started by run_brand_analysis: topics where competitors lead (gap size, severity, why the leader wins, why the brand is missed), sentiment trend, statements conflicting with the project's context, and allowance usage. While the status is queued or running the analysis is still in progress, so poll again with the runId. Omit runId to get the project's latest run. Uses no credits or allowance.",
+      "Get a brand analysis started by run_brand_analysis: topics where competitors lead (gap size, severity, why the leader wins, why the brand is missed), sentiment trend, statements conflicting with the project's context, and allowance usage. While the status is queued or running the analysis is still in progress, so poll again with the runId; a failed run carries run.error (an error code) and no topics. Omit runId to get the project's latest run. Uses no credits or allowance.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       usage: z.looseObject({
@@ -131,6 +132,7 @@ export const getBrandAnalysisTool = {
           status: z.enum(BRAND_ANALYSIS_RUN_STATUSES),
           windowStart: z.string(),
           windowEnd: z.string(),
+          error: errorCodeSchema.nullable(),
         })
         .nullable(),
       counts: z.looseObject({
@@ -162,7 +164,7 @@ export const getBrandAnalysisTool = {
       : run.status === "queued" || run.status === "running"
         ? `Brand analysis ${run.id} is ${run.status}. Poll get_brand_analysis again with this runId.`
         : run.status === "failed"
-          ? `Brand analysis ${run.id} failed.`
+          ? `Brand analysis ${run.id} failed${run.error ? ` (${run.error})` : ""}. Run it again with run_brand_analysis.`
           : [
               `Brand analysis ${run.id} (${run.windowStart} to ${run.windowEnd}): ${view.counts.gaps} gap topics of ${view.counts.topics}, ${view.counts.uniqueLeaders} leaders, ${view.counts.statements} conflicting statements.`,
               formatMcpTable(view.topics, TOPIC_COLUMNS),
