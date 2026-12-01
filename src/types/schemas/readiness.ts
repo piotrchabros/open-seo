@@ -44,24 +44,20 @@ export const readinessUrlsSchema = z
   .min(1)
   .max(25);
 
-/** @public Used by the readiness server functions and route (next PR). */
 export const readinessProjectSchema = z.object({
   projectId: z.string().min(1),
 });
 
-/** @public Used by the readiness server functions and route (next PR). */
 export const startReadinessAuditSchema = z.object({
   projectId: z.string().min(1),
   urls: readinessUrlsSchema,
 });
 
-/** @public Used by the readiness server functions and route (next PR). */
 export const getReadinessAuditSchema = z.object({
   projectId: z.string().min(1),
   auditId: z.string().min(1),
 });
 
-/** @public Used by the readiness server functions and route (next PR). */
 export const readinessSearchSchema = z.object({
   audit: z.string().optional(),
 });
