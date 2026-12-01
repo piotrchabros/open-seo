@@ -17,7 +17,7 @@ import {
 } from "@/types/schemas/brandAnalysis";
 
 const brandAnalysisPath = (projectId: string) =>
-  `/p/${projectId}/ai-visibility`;
+  `/p/${projectId}/brand-analysis`;
 
 // ─── run_brand_analysis ──────────────────────────────────────────────────────
 

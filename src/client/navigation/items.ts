@@ -14,6 +14,7 @@ import {
   ListChecks,
   MapPin,
   Megaphone,
+  Radar,
   MessageSquare,
   ScanSearch,
   Search,
@@ -123,6 +124,11 @@ const projectNavItems = [
     icon: Megaphone,
   },
   {
+    to: "/p/$projectId/brand-analysis" as const,
+    label: "Brand Analysis",
+    icon: Radar,
+  },
+  {
     to: "/p/$projectId/knowledge" as const,
     label: "Knowledge",
     icon: BookOpen,
@@ -184,6 +190,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/ai-visibility"),
         byPath("/p/$projectId/prompt-intelligence"),
         byPath("/p/$projectId/ai-ads"),
+        byPath("/p/$projectId/brand-analysis"),
       ],
     },
     {

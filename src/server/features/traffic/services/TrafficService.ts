@@ -1,3 +1,4 @@
+import { env } from "cloudflare:workers";
 import { AppError } from "@/server/lib/errors";
 import { sha256Hex } from "@/server/lib/audit/ids";
 import { discoverSitemapEntries } from "@/server/lib/audit/discovery";
@@ -5,6 +6,7 @@ import {
   normalizeAndValidateStartUrl,
   resolveStartUrlRedirects,
 } from "@/server/lib/audit/url-policy";
+import { startGrowthJob } from "@/server/workflows/growthJobs";
 import { BOT_HITS_PATH, type TrafficMethod } from "@/shared/traffic";
 import { TrafficAggregatesRepository } from "../repositories/TrafficAggregatesRepository";
 import { TrafficRepository } from "../repositories/TrafficRepository";
@@ -27,7 +29,8 @@ export type { TrafficCrawlHealth } from "./trafficViews";
 
 const RETENTION_DAYS = 30;
 const SITEMAP_MAX_URLS = 10_000;
-const SITEMAP_SYNC_BATCH = 25;
+// Each site syncs in its own GrowthJobWorkflow instance; the cron only starts them.
+const SITEMAP_SYNC_MAX_STARTS = 500;
 const RECENT_DAYS = 7;
 const PERIOD_DAYS = { "7d": 7, "30d": 30, "90d": 90 } as const;
 
@@ -244,21 +247,23 @@ async function purgeOldHits() {
 }
 
 async function syncDueSitemaps() {
-  const startOfToday = `${dayString(new Date())}T00:00:00.000Z`;
+  const today = dayString(new Date());
   const due = await TrafficRepository.listSitesDueForSitemapSync(
-    startOfToday,
-    SITEMAP_SYNC_BATCH,
+    `${today}T00:00:00.000Z`,
+    SITEMAP_SYNC_MAX_STARTS,
   );
   for (const site of due) {
-    if (!site.domain) continue;
     try {
-      await fetchAndStoreSitemap(
-        { id: site.siteId },
-        site.domain,
-        site.sitemapUrl,
-      );
+      await startGrowthJob(env, {
+        kind: "sitemapSync",
+        projectId: site.projectId,
+        organizationId: site.organizationId,
+        subjectId: `sitemap-sync-${site.projectId}-${today}`,
+      });
     } catch (error) {
-      console.error("traffic.sitemap_sync_failed", site.siteId, error);
+      // The engine refused (or today's job already exists): stop; the rest stay due tomorrow.
+      console.error("traffic.sitemap_sync_start_failed", site.projectId, error);
+      break;
     }
   }
 }

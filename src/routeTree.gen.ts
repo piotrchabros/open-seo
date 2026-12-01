@@ -57,6 +57,7 @@ import { Route as AppPProjectIdIndexRouteImport } from './routes/_app/p/$project
 import { Route as AppPProjectIdAiAdsRouteImport } from './routes/_app/p/$projectId/ai-ads'
 import { Route as AppPProjectIdAiVisibilityRouteImport } from './routes/_app/p/$projectId/ai-visibility'
 import { Route as AppPProjectIdBacklinksRouteImport } from './routes/_app/p/$projectId/backlinks'
+import { Route as AppPProjectIdBrandAnalysisRouteImport } from './routes/_app/p/$projectId/brand-analysis'
 import { Route as AppPProjectIdBrandLookupRouteImport } from './routes/_app/p/$projectId/brand-lookup'
 import { Route as AppPProjectIdContextRouteImport } from './routes/_app/p/$projectId/context'
 import { Route as AppPProjectIdDomainRouteImport } from './routes/_app/p/$projectId/domain'
@@ -340,6 +341,12 @@ const AppPProjectIdBacklinksRoute = AppPProjectIdBacklinksRouteImport.update({
   path: '/backlinks',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdBrandAnalysisRoute =
+  AppPProjectIdBrandAnalysisRouteImport.update({
+    id: '/brand-analysis',
+    path: '/brand-analysis',
+    getParentRoute: () => AppPProjectIdRouteRoute,
+  } as any)
 const AppPProjectIdBrandLookupRoute =
   AppPProjectIdBrandLookupRouteImport.update({
     id: '/brand-lookup',
@@ -609,6 +616,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
+  '/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
@@ -693,6 +701,7 @@ export interface FileRoutesByTo {
   '/s/$token': typeof STokenIndexRoute
   '/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
+  '/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
@@ -780,6 +789,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/_app/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/_app/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
+  '/_app/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/_app/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/_app/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/_app/p/$projectId/domain': typeof AppPProjectIdDomainRoute
@@ -869,6 +879,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/ai-ads'
     | '/p/$projectId/ai-visibility'
     | '/p/$projectId/backlinks'
+    | '/p/$projectId/brand-analysis'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/context'
     | '/p/$projectId/domain'
@@ -953,6 +964,7 @@ export interface FileRouteTypes {
     | '/s/$token'
     | '/p/$projectId/ai-ads'
     | '/p/$projectId/backlinks'
+    | '/p/$projectId/brand-analysis'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/context'
     | '/p/$projectId/domain'
@@ -1039,6 +1051,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/ai-ads'
     | '/_app/p/$projectId/ai-visibility'
     | '/_app/p/$projectId/backlinks'
+    | '/_app/p/$projectId/brand-analysis'
     | '/_app/p/$projectId/brand-lookup'
     | '/_app/p/$projectId/context'
     | '/_app/p/$projectId/domain'
@@ -1454,6 +1467,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdBacklinksRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/brand-analysis': {
+      id: '/_app/p/$projectId/brand-analysis'
+      path: '/brand-analysis'
+      fullPath: '/p/$projectId/brand-analysis'
+      preLoaderRoute: typeof AppPProjectIdBrandAnalysisRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/brand-lookup': {
       id: '/_app/p/$projectId/brand-lookup'
       path: '/brand-lookup'
@@ -1844,6 +1864,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdAiAdsRoute: typeof AppPProjectIdAiAdsRoute
   AppPProjectIdAiVisibilityRoute: typeof AppPProjectIdAiVisibilityRouteWithChildren
   AppPProjectIdBacklinksRoute: typeof AppPProjectIdBacklinksRoute
+  AppPProjectIdBrandAnalysisRoute: typeof AppPProjectIdBrandAnalysisRoute
   AppPProjectIdBrandLookupRoute: typeof AppPProjectIdBrandLookupRoute
   AppPProjectIdContextRoute: typeof AppPProjectIdContextRoute
   AppPProjectIdDomainRoute: typeof AppPProjectIdDomainRoute
@@ -1872,6 +1893,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdAiAdsRoute: AppPProjectIdAiAdsRoute,
   AppPProjectIdAiVisibilityRoute: AppPProjectIdAiVisibilityRouteWithChildren,
   AppPProjectIdBacklinksRoute: AppPProjectIdBacklinksRoute,
+  AppPProjectIdBrandAnalysisRoute: AppPProjectIdBrandAnalysisRoute,
   AppPProjectIdBrandLookupRoute: AppPProjectIdBrandLookupRoute,
   AppPProjectIdContextRoute: AppPProjectIdContextRoute,
   AppPProjectIdDomainRoute: AppPProjectIdDomainRoute,

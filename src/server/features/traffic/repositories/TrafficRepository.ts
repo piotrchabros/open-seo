@@ -203,15 +203,14 @@ async function listSitemapUrls(siteId: string) {
 async function listSitesDueForSitemapSync(beforeIso: string, limit: number) {
   return db
     .select({
-      siteId: trafficSites.id,
       projectId: trafficSites.projectId,
-      domain: projects.domain,
-      sitemapUrl: trafficSites.sitemapUrl,
+      organizationId: projects.organizationId,
     })
     .from(trafficSites)
     .innerJoin(projects, eq(projects.id, trafficSites.projectId))
     .where(
       and(
+        isNotNull(projects.domain),
         isNotNull(trafficSites.sitemapSyncedAt),
         lt(trafficSites.sitemapSyncedAt, beforeIso),
       ),

@@ -7,22 +7,24 @@ import { NonRetryableError } from "cloudflare:workflows";
 import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
 import { runBrandAnalysisJob } from "@/server/features/brand-analysis/services/brandAnalysisJob";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
-import { finishGrowthJob, type GrowthJobParams } from "./growthJobs";
+import { finishGrowthJob, type GrowthJobPayload } from "./growthJobs";
 import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
 import { runKnowledgeIngestJob } from "@/server/features/knowledge/services/knowledgeIngestJob";
 import { runPromptClassification } from "@/server/features/prompt-intelligence/services/promptClassificationJob";
+import { runSitemapSyncJob } from "@/server/features/traffic/services/sitemapSyncJob";
 
 // One binding multiplexes the growth suite's jobs (readiness, schema, prompt
 // classification, brand analysis, articles, knowledge ingest). Each story
 // replaces its case with a handler that takes yieldingStep(engineStep) and runs
 // every step through pgStep; paid steps use retries.limit 0 (see SINGLE_ATTEMPT
 // in AiVisibilityWorkflow.ts), free steps may retry.
+// The daily sitemap sync (traffic) also runs here, without a billing customer.
 export class GrowthJobWorkflow extends WorkflowEntrypoint<
   Env,
-  GrowthJobParams
+  GrowthJobPayload
 > {
-  async run(event: WorkflowEvent<GrowthJobParams>, engineStep: WorkflowStep) {
+  async run(event: WorkflowEvent<GrowthJobPayload>, engineStep: WorkflowStep) {
     try {
       return await this.runJob(event, engineStep);
     } finally {
@@ -37,7 +39,7 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
   }
 
   private async runJob(
-    event: WorkflowEvent<GrowthJobParams>,
+    event: WorkflowEvent<GrowthJobPayload>,
     engineStep: WorkflowStep,
   ) {
     const payload = event.payload;
@@ -55,7 +57,9 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
       case "knowledgeIngest":
         return runKnowledgeIngestJob(payload, yieldingStep(engineStep));
       case "promptClassification":
-        return runPromptClassification(yieldingStep(engineStep), event.payload);
+        return runPromptClassification(yieldingStep(engineStep), payload);
+      case "sitemapSync":
+        return runSitemapSyncJob(payload, yieldingStep(engineStep));
     }
   }
 }
