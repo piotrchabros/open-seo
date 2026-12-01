@@ -12,6 +12,7 @@ export async function listSourceDomainMetrics(projectId: string) {
       monthlyVisits: aiSourceDomainMetrics.monthlyVisits,
       domainRating: aiSourceDomainMetrics.domainRating,
       fetchedAt: aiSourceDomainMetrics.fetchedAt,
+      pendingMetric: aiSourceDomainMetrics.pendingMetric,
     })
     .from(aiSourceDomainMetrics)
     .where(eq(aiSourceDomainMetrics.projectId, projectId));
@@ -23,12 +24,13 @@ export async function upsertSourceDomainMetrics(
     domain: string;
     monthlyVisits: number | null;
     domainRating: number | null;
+    pendingMetric: "domain_rating" | "monthly_visits" | null;
+    fetchedAt: string;
   }[],
-  fetchedAt: string,
 ) {
-  // D1 allows 100 bound parameters per statement: 6 per row.
+  // D1 allows 100 bound parameters per statement: 7 per row.
   await runBatch((tx) =>
-    chunk(rows, 15).map((part) =>
+    chunk(rows, 14).map((part) =>
       tx
         .insert(aiSourceDomainMetrics)
         .values(
@@ -36,7 +38,6 @@ export async function upsertSourceDomainMetrics(
             id: crypto.randomUUID(),
             projectId,
             ...row,
-            fetchedAt,
           })),
         )
         .onConflictDoUpdate({
@@ -47,7 +48,8 @@ export async function upsertSourceDomainMetrics(
           set: {
             monthlyVisits: sql`excluded.monthly_visits`,
             domainRating: sql`excluded.domain_rating`,
-            fetchedAt,
+            fetchedAt: sql`excluded.fetched_at`,
+            pendingMetric: sql`excluded.pending_metric`,
           },
         }),
     ),

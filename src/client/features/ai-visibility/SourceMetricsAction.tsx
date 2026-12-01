@@ -63,14 +63,15 @@ function SourceMetricsDialog({
       loadAiVisibilitySourceMetrics({
         data: { projectId, ...input, maxCostUsd },
       }),
-    onSuccess: async () => {
+    onSuccess: () => {
       onClose();
       toast.success("Visits and domain rank loaded");
-      await queryClient.invalidateQueries({
-        queryKey: aiVisibilityKey(projectId),
-      });
     },
     onError: (error) => toast.error(getStandardErrorMessage(error)),
+    // A failed load may still have cached one metric: refresh the table and
+    // the estimate either way.
+    onSettled: () =>
+      queryClient.invalidateQueries({ queryKey: aiVisibilityKey(projectId) }),
   });
   const canLoad = Boolean(
     estimate?.available && estimate.uncachedDomainCount > 0,

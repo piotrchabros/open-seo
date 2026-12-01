@@ -1,0 +1,1 @@
+ALTER TABLE `ai_source_domain_metrics` ADD `pending_metric` text;
