@@ -16,6 +16,7 @@ import {
   Megaphone,
   Radar,
   MessageSquare,
+  PenLine,
   ScanSearch,
   Search,
   TrendingUp,
@@ -133,6 +134,11 @@ const projectNavItems = [
     label: "Knowledge",
     icon: BookOpen,
   },
+  {
+    to: "/p/$projectId/content" as const,
+    label: "Content",
+    icon: PenLine,
+  },
 ] as const;
 
 // Project-independent. Rendered inside the project "AI Tools" group when a project
@@ -210,7 +216,10 @@ export function getProjectNavGroups(projectId: string) {
     {
       label: "Build visibility",
       // Content and Knowledge are added here as their routes land.
-      items: [byPath("/p/$projectId/knowledge")],
+      items: [
+        byPath("/p/$projectId/content"),
+        byPath("/p/$projectId/knowledge"),
+      ],
     },
     {
       label: "AI Tools",

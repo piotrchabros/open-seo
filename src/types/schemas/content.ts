@@ -251,3 +251,7 @@ export type ContentOverview = ContentRecommendationList & {
   indexationRate: number | null;
   library: ContentLibraryRow[];
 };
+
+export const contentSearchSchema = z.object({
+  tab: z.enum(["content", "templates"]).catch("content").default("content"),
+});
