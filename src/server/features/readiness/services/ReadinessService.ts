@@ -6,17 +6,23 @@ import {
 } from "@/server/billing/allowances";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { ReadinessRepository } from "@/server/features/readiness/repositories/ReadinessRepository";
-import { normalizeAndValidateStartUrl } from "@/server/lib/audit/url-policy";
+import { AUDIT_STOPPED_ERROR } from "@/server/features/readiness/services/readinessAuditJob";
 import { AppError } from "@/server/lib/errors";
+import { decodeCursor, encodeCursor } from "@/server/lib/pageCursor";
 import { READINESS_FIX_TEXT } from "@/server/lib/readiness/checks";
+import { validatePageUrl } from "@/server/lib/readiness/fetchPage";
 import { RECOMMENDED_READING_AGE } from "@/server/lib/readiness/readingAge";
-import { startGrowthJob } from "@/server/workflows/growthJobs";
+import {
+  finishGrowthJob,
+  growthJobStopped,
+  startGrowthJob,
+} from "@/server/workflows/growthJobs";
 import {
   READINESS_CHECKS,
   type ReadinessAuditDetail,
   type ReadinessAuditSummary,
   type ReadinessCheck,
-  type ReadinessHistoryRow,
+  type ReadinessHistoryPage,
   type ReadinessOverview,
   type ReadinessResultView,
 } from "@/types/schemas/readiness";
@@ -32,6 +38,7 @@ type ResultWithChecks = Awaited<
 >[number];
 
 const ALLOWANCE = "readiness_url";
+const HISTORY_PAGE_SIZE = 50;
 
 function summarize(
   audit: AuditRow,
@@ -87,16 +94,22 @@ async function startAudit(input: {
 }) {
   const { customer } = input;
   const { projectId, organizationId } = customer;
-  const normalized = await Promise.all(
-    input.urls.map(normalizeAndValidateStartUrl),
-  );
-  const urls = [...new Set(normalized)];
+  const prepared = await Promise.all(input.urls.map(validatePageUrl));
+  const byUrl = new Map(prepared.map((p) => [p.url, p]));
   const auditId = crypto.randomUUID();
-  const results = urls.map((url) => ({ id: crypto.randomUUID(), url }));
-  const resultIds = results.map((r) => r.id);
+  // A private or blocked host can never be fetched: stored unreachable, no allowance.
+  const results = [...byUrl.values()].map(({ url, error }) => ({
+    id: crypto.randomUUID(),
+    url,
+    status: error ? ("unreachable" as const) : ("pending" as const),
+    error,
+  }));
+  const claimedIds = results
+    .filter((r) => r.status === "pending")
+    .map((r) => r.id);
   const release = () =>
     Promise.all(
-      resultIds.map((subjectId) =>
+      claimedIds.map((subjectId) =>
         releaseAllowance({ organizationId, allowance: ALLOWANCE, subjectId }),
       ),
     );
@@ -104,7 +117,7 @@ async function startAudit(input: {
   await claimAllowance({
     organizationId,
     allowance: ALLOWANCE,
-    subjectIds: resultIds,
+    subjectIds: claimedIds,
   });
 
   try {
@@ -145,16 +158,42 @@ async function startAudit(input: {
     throw error;
   }
 
-  return { auditId, urlCount: urls.length };
+  return { auditId, urlCount: results.length };
+}
+
+/** Fails audits whose workflow stopped without settling them, and gives their unchecked URLs' allowance back. */
+async function reconcileStaleAudits(projectId: string, organizationId: string) {
+  for (const audit of await ReadinessRepository.listActiveAudits(projectId)) {
+    if (!(await growthJobStopped(env, audit.id, audit.createdAt))) continue;
+    console.warn(`[readiness] ${audit.id} workflow stopped; failing the audit`);
+    const unchecked = await ReadinessRepository.failPendingResults(
+      projectId,
+      audit.id,
+      AUDIT_STOPPED_ERROR,
+    );
+    await Promise.all(
+      unchecked.map((subjectId) =>
+        releaseAllowance({ organizationId, allowance: ALLOWANCE, subjectId }),
+      ),
+    );
+    // Last, so a crash above leaves the audit active and the next read retries.
+    await ReadinessRepository.completeAudit(projectId, audit.id, {
+      status: "failed",
+      completedAt: new Date().toISOString(),
+      durationMs: null,
+    });
+    await finishGrowthJob(projectId, audit.id);
+  }
 }
 
 async function getOverview(input: {
   projectId: string;
   organizationId: string;
 }): Promise<ReadinessOverview> {
+  await reconcileStaleAudits(input.projectId, input.organizationId);
   const [usage, audits, latest] = await Promise.all([
     getAllowanceUsage(input.organizationId, ALLOWANCE),
-    ReadinessRepository.listAudits(input.projectId, 1),
+    ReadinessRepository.listAudits(input.projectId, { limit: 1 }),
     ReadinessRepository.listLatestCheckedResults(input.projectId),
   ]);
 
@@ -197,10 +236,13 @@ async function getOverview(input: {
 }
 
 /** The given audit, or the latest when omitted (null if there is none). */
-async function getAudit(
-  projectId: string,
-  auditId?: string,
-): Promise<ReadinessAuditDetail | null> {
+async function getAudit(input: {
+  projectId: string;
+  organizationId: string;
+  auditId?: string;
+}): Promise<ReadinessAuditDetail | null> {
+  const { projectId, auditId } = input;
+  await reconcileStaleAudits(projectId, input.organizationId);
   const id = auditId ?? (await ReadinessRepository.getLatestAuditId(projectId));
   if (!id) return null;
   const found = await ReadinessRepository.getAudit(projectId, id);
@@ -219,9 +261,21 @@ async function getAudit(
   };
 }
 
-async function listAudits(projectId: string): Promise<ReadinessHistoryRow[]> {
-  const rows = await ReadinessRepository.listAudits(projectId);
-  return rows.map((row) => ({ ...toSummary(row), urls: row.urls }));
+async function listAudits(input: {
+  projectId: string;
+  cursor?: string;
+}): Promise<ReadinessHistoryPage> {
+  const rows = await ReadinessRepository.listAudits(input.projectId, {
+    limit: HISTORY_PAGE_SIZE + 1,
+    cursor: input.cursor ? decodeCursor(input.cursor) : undefined,
+  });
+  const page = rows.slice(0, HISTORY_PAGE_SIZE);
+  const last = page.at(-1);
+  return {
+    audits: page.map((row) => ({ ...toSummary(row), urls: row.urls })),
+    nextCursor:
+      last && rows.length > HISTORY_PAGE_SIZE ? encodeCursor(last) : null,
+  };
 }
 
 export const ReadinessService = {

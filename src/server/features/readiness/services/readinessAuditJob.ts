@@ -15,7 +15,8 @@ import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 
-const STOPPED_ERROR = "The audit stopped before this URL was checked.";
+export const AUDIT_STOPPED_ERROR =
+  "The audit stopped before this URL was checked.";
 
 /** Checks each URL of a queued audit in its own step; a URL that could not be checked gives its allowance unit back. */
 export async function runReadinessAuditJob(
@@ -137,7 +138,7 @@ export async function runReadinessAuditJob(
       const unchecked = await ReadinessRepository.failPendingResults(
         projectId,
         auditId,
-        STOPPED_ERROR,
+        AUDIT_STOPPED_ERROR,
       );
       await Promise.all(unchecked.map(release));
       await ReadinessRepository.completeAudit(projectId, auditId, {

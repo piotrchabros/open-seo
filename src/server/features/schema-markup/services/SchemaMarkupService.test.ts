@@ -30,7 +30,13 @@ const { testDb, createWorkflow, mocks } = await vi.hoisted(async () => {
 vi.mock("cloudflare:workers", () => ({
   env: {
     DATABASE_PROVIDER: "d1",
-    GROWTH_JOB_WORKFLOW: { create: createWorkflow },
+    GROWTH_JOB_WORKFLOW: {
+      create: createWorkflow,
+      // No test runs a real workflow, so the engine never knows the instance.
+      get: async () => {
+        throw new Error("instance not found");
+      },
+    },
     BROWSER: {},
   },
 }));
@@ -55,6 +61,10 @@ vi.mock("@/server/billing/subscription", () => ({
 }));
 vi.mock("@/server/lib/audit/rendered-page", () => ({
   RenderedPageService: { renderPage: mocks.renderPage },
+}));
+// The project has no site audit, so a site check discovers its own pages.
+vi.mock("@/server/features/audit/repositories/AuditRepository", () => ({
+  AuditRepository: { getLatestAuditForProject: async () => undefined },
 }));
 vi.mock("@/server/lib/posthog", () => ({ captureServerEvent: vi.fn() }));
 vi.mock("@/server/email/onboarding-drip", () => ({
@@ -118,7 +128,7 @@ beforeEach(async () => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (url.hostname === "cloudflare-dns.com")
         return Response.json({ Status: 0, Answer: [] });
-      if (url.pathname === "/robots.txt")
+      if (url.pathname === "/robots.txt" || url.pathname.endsWith(".xml"))
         return new Response("", { status: 404 });
       const body = url.pathname === "/" ? (homeHtml ?? html) : html;
       return new Response(body, { headers: { "content-type": "text/html" } });
@@ -208,4 +218,46 @@ it("reads a JavaScript-shell page's JSON-LD after rendering it and settles the r
   await runLatestCheck();
   expect(await stages()).toEqual({ WebSite: "generate" });
   expect(mocks.finalizeHold).toHaveBeenCalledOnce();
+});
+
+it("a site without a sitemap is checked through the links on its root page", async () => {
+  homeHtml = page('<a href="/a">A</a><a href="/b">B</a>');
+  await SchemaMarkupService.startCheck({
+    customer,
+    mode: "site",
+    url: "https://openseo.so/",
+  });
+  await runLatestCheck();
+
+  const { latestCheck, usage } =
+    await SchemaMarkupService.getOverview(customer);
+  expect(latestCheck?.pages.map((p) => [p.url, p.status])).toEqual([
+    ["https://openseo.so/", "no_schema"],
+    ["https://openseo.so/a", "no_schema"],
+    ["https://openseo.so/b", "no_schema"],
+  ]);
+  expect(usage.used).toBe(3);
+});
+
+it("fails a check whose workflow stopped and gives its page allowance back", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    await SchemaMarkupService.startCheck({
+      customer,
+      mode: "site",
+      url: "https://openseo.so/",
+    });
+    const fresh = await SchemaMarkupService.getOverview(customer);
+    expect(fresh.latestCheck?.status).toBe("queued");
+    expect(fresh.usage.used).toBe(1);
+
+    vi.advanceTimersByTime(2 * 60_000);
+    const { latestCheck, usage } =
+      await SchemaMarkupService.getOverview(customer);
+    expect(latestCheck?.status).toBe("failed");
+    expect(latestCheck?.pages.map((p) => p.status)).toEqual(["unreachable"]);
+    expect(usage.used).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });

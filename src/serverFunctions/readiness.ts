@@ -3,6 +3,7 @@ import { ReadinessService } from "@/server/features/readiness/services/Readiness
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   getReadinessAuditSchema,
+  readinessHistoryInputSchema,
   readinessProjectSchema,
   startReadinessAuditSchema,
 } from "@/types/schemas/readiness";
@@ -36,12 +37,19 @@ export const getReadinessAudit = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
   .validator(getReadinessAuditSchema)
   .handler(async ({ data, context }) =>
-    ReadinessService.getAudit(context.projectId, data.auditId),
+    ReadinessService.getAudit({
+      projectId: context.projectId,
+      organizationId: context.organizationId,
+      auditId: data.auditId,
+    }),
   );
 
 export const listReadinessAudits = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
-  .validator(readinessProjectSchema)
-  .handler(async ({ context }) =>
-    ReadinessService.listAudits(context.projectId),
+  .validator(readinessHistoryInputSchema)
+  .handler(async ({ data, context }) =>
+    ReadinessService.listAudits({
+      projectId: context.projectId,
+      cursor: data.cursor,
+    }),
   );

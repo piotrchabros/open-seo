@@ -1,20 +1,34 @@
-import { queryOptions } from "@tanstack/react-query";
-import { getSchemaOverview } from "@/serverFunctions/schema";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { getSchemaOverview, listSchemaChecks } from "@/serverFunctions/schema";
 import type { SchemaOverviewFilters } from "@/types/schemas/schemaMarkup";
 
 export const schemaQueryKey = (projectId: string) =>
   ["schema", projectId] as const;
 
-export const schemaOverviewQueryOptions = (
+const isActive = (status: string | undefined) =>
+  status === "queued" || status === "running";
+
+export const schemaOverviewQueryOptions = (projectId: string) =>
+  queryOptions({
+    queryKey: [...schemaQueryKey(projectId), "overview"],
+    queryFn: () => getSchemaOverview({ data: { projectId } }),
+    refetchInterval: (query) =>
+      isActive(query.state.data?.latestCheck?.status) ? 3000 : false,
+  });
+
+export const schemaChecksInfiniteOptions = (
   projectId: string,
   filters: SchemaOverviewFilters,
 ) =>
-  queryOptions({
-    queryKey: [...schemaQueryKey(projectId), "overview", filters],
-    queryFn: () => getSchemaOverview({ data: { projectId, ...filters } }),
+  infiniteQueryOptions({
+    queryKey: [...schemaQueryKey(projectId), "history", filters],
+    queryFn: ({ pageParam }) =>
+      listSchemaChecks({ data: { projectId, ...filters, cursor: pageParam } }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
     refetchInterval: (query) =>
-      query.state.data?.history.some(
-        (check) => check.status === "queued" || check.status === "running",
+      query.state.data?.pages.some((page) =>
+        page.checks.some((check) => isActive(check.status)),
       )
         ? 3000
         : false,

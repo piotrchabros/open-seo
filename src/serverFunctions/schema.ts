@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { SchemaMarkupService } from "@/server/features/schema-markup/services/SchemaMarkupService";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
+  schemaHistoryInputSchema,
   schemaOverviewInputSchema,
   schemaRecommendationInputSchema,
   startSchemaCheckSchema,
@@ -26,12 +27,22 @@ export const startSchemaCheck = createServerFn({ method: "POST" })
 export const getSchemaOverview = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
   .validator(schemaOverviewInputSchema)
-  .handler(async ({ data, context }) =>
+  .handler(async ({ context }) =>
     SchemaMarkupService.getOverview({
       projectId: context.projectId,
       organizationId: context.organizationId,
+    }),
+  );
+
+export const listSchemaChecks = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(schemaHistoryInputSchema)
+  .handler(async ({ data, context }) =>
+    SchemaMarkupService.listChecks({
+      projectId: context.projectId,
       result: data.result,
       type: data.type,
+      cursor: data.cursor,
     }),
   );
 

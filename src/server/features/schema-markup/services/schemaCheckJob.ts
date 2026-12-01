@@ -7,6 +7,8 @@ import {
 import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
 import { claimAllowance, releaseAllowance } from "@/server/billing/allowances";
+import { discoverSitemapEntries } from "@/server/lib/audit/discovery";
+import { isCrawlableUrl } from "@/server/lib/audit/url-policy";
 import { AppError } from "@/server/lib/errors";
 import { isHome } from "@/server/lib/readiness/checks";
 import { fetchReadinessPage } from "@/server/lib/readiness/fetchPage";
@@ -18,7 +20,6 @@ import {
   matchesType,
   recommendationTypeFor,
 } from "@/server/lib/schema-org/rules";
-import { discoverSiteUrls } from "@/server/lib/scrape";
 import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
@@ -33,6 +34,8 @@ import {
 
 const SITE_MAX_PAGES = 50;
 const AUDIT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const CHECK_STOPPED_ERROR =
+  "The check stopped before this page was checked.";
 
 const domainOf = (url: string) =>
   new URL(url).hostname.toLowerCase().replace(/^www\./, "");
@@ -51,11 +54,36 @@ const isOpen = (stage: SchemaRecommendationStage) =>
   SCHEMA_OPEN_STAGES.some((s) => s === stage);
 
 /**
+ * Sitemap URLs (nested indexes followed), else the same-origin followed links
+ * on the root page (one hop). Bounded by SITE_MAX_PAGES here and by the
+ * allowance in the claim step.
+ */
+async function discoverSitePages(rootUrl: string): Promise<string[]> {
+  const fromSitemap = await discoverSitemapEntries(new URL(rootUrl).origin, {
+    maxUrls: SITE_MAX_PAGES,
+  });
+  if (fromSitemap.length > 0) return fromSitemap.map((entry) => entry.url);
+
+  // Validated against private hosts, as is every redirect hop.
+  const page = await fetchReadinessPage(rootUrl);
+  if (!page.ok) return [];
+  const { analyzeHtml } = await import("@/server/lib/audit/page-analyzer");
+  return analyzeHtml(page.html, page.finalUrl, page.status, 0)
+    .links.filter(
+      (link) =>
+        link.isInternal && !link.isNofollow && isCrawlableUrl(link.targetUrl),
+    )
+    .map((link) => link.targetUrl)
+    .slice(0, SITE_MAX_PAGES);
+}
+
+/**
  * Reads the JSON-LD of one page or up to 50 pages of a site, one step per
  * page, then resolves the recommendations it finds deployed and raises new
  * ones. In site mode each page beyond the root claims an allowance unit; a
- * page that could not be checked gives its unit back. Page mode also reads
- * the domain's home page (no allowance) so site-wide recommendations are
+ * page that could not be checked gives its unit back. Every page has a pending
+ * row until it is checked, so a check that stops leaves none unaccounted for.
+ * Page mode also reads the domain's home page (no allowance) so site-wide recommendations are
  * judged against the site, not just the one page. A JavaScript-shell page is
  * rendered in its own single-attempt step, which holds rendering credits on
  * hosted installs.
@@ -129,9 +157,6 @@ export async function runSchemaCheckJob(
     });
     return "checked";
   };
-  // Releasing a page that never claimed a unit is a no-op.
-  let pageIds = [rootPageId];
-
   try {
     const started = await pgStep(step, "start", FREE_STEP, () =>
       SchemaMarkupRepository.markRunning(projectId, checkId),
@@ -156,7 +181,7 @@ export async function runSchemaCheckJob(
                   p.statusCode < 300,
               )
               .map((p) => p.url)
-          : (await discoverSiteUrls(started.rootUrl, SITE_MAX_PAGES)).urls;
+          : await discoverSitePages(started.rootUrl);
       } else if (!isHome(new URL(started.rootUrl))) {
         // Site-wide recommendations are judged on the home page too, so a
         // re-check from a deep page does not miss markup that lives there.
@@ -166,12 +191,18 @@ export async function runSchemaCheckJob(
         0,
         SITE_MAX_PAGES,
       );
-      return urls.map((url, i) => ({
+      const pages = urls.map((url, i) => ({
         id: i === 0 ? rootPageId : crypto.randomUUID(),
         url,
       }));
+      await SchemaMarkupRepository.replacePendingPages(
+        projectId,
+        checkId,
+        rootPageId,
+        pages.slice(1),
+      );
+      return pages;
     });
-    pageIds = discovered.map((p) => p.id);
 
     // The service claimed the root page's unit before starting the job; stop
     // at the first page the month's allowance no longer covers.
@@ -196,6 +227,11 @@ export async function runSchemaCheckJob(
               }
               pages.push(page);
             }
+            await SchemaMarkupRepository.deletePages(
+              projectId,
+              checkId,
+              discovered.slice(pages.length).map((p) => p.id),
+            );
             return pages;
           })
         : discovered;
@@ -229,7 +265,9 @@ export async function runSchemaCheckJob(
           includeDismissed: true,
         }),
       ]);
-      const checked = pages.filter((p) => p.status !== "unreachable");
+      const checked = pages.filter(
+        (p) => p.status !== "unreachable" && p.status !== "pending",
+      );
       const now = new Date().toISOString();
 
       // A page recommendation is judged on its own page, a site one on every
@@ -347,14 +385,13 @@ export async function runSchemaCheckJob(
     );
   } catch (error) {
     await pgStep(step, "fail", FREE_STEP, async () => {
-      // Read saved pages from the database: a replayed Workflow skips the
-      // cached page steps, so in-memory state would miss them.
-      const saved = new Set(
-        (await SchemaMarkupRepository.listPages(projectId, checkId)).map(
-          (p) => p.id,
-        ),
+      // Releasing a page that never claimed a unit is a no-op.
+      const unchecked = await SchemaMarkupRepository.failPendingPages(
+        projectId,
+        checkId,
+        CHECK_STOPPED_ERROR,
       );
-      await Promise.all(pageIds.filter((id) => !saved.has(id)).map(release));
+      await Promise.all(unchecked.map(release));
       await SchemaMarkupRepository.completeCheck(projectId, checkId, {
         status: "failed",
         completedAt: new Date().toISOString(),

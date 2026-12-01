@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import {
   getReadinessAudit,
   getReadinessOverview,
@@ -19,10 +19,13 @@ export const readinessOverviewQueryOptions = (projectId: string) =>
       isPending(query.state.data?.lastAudit?.status) ? 3000 : false,
   });
 
-export const readinessAuditsQueryOptions = (projectId: string) =>
-  queryOptions({
+export const readinessAuditsInfiniteOptions = (projectId: string) =>
+  infiniteQueryOptions({
     queryKey: [...readinessQueryKey(projectId), "audits"],
-    queryFn: () => listReadinessAudits({ data: { projectId } }),
+    queryFn: ({ pageParam }) =>
+      listReadinessAudits({ data: { projectId, cursor: pageParam } }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
   });
 
 export const readinessAuditQueryOptions = (

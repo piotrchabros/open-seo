@@ -1,14 +1,15 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
-import { QueryState } from "@/client/components/QueryState";
+import { QueryError } from "@/client/components/QueryState";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
+import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import { formatStartedAt } from "@/client/features/audit/shared";
-import { readinessAuditsQueryOptions } from "@/client/features/readiness/queries";
+import { readinessAuditsInfiniteOptions } from "@/client/features/readiness/queries";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import type { ReadinessHistoryRow } from "@/types/schemas/readiness";
 
@@ -78,32 +79,11 @@ export function ReadinessHistory({
   selectedAuditId?: string;
   onSelect: (id: string) => void;
 }) {
-  const query = useQuery(readinessAuditsQueryOptions(projectId));
-  return (
-    <QueryState
-      query={query}
-      errorFallback="Failed to load AI readiness history"
-    >
-      {(history) => (
-        <HistoryTable
-          history={history}
-          selectedAuditId={selectedAuditId}
-          onSelect={onSelect}
-        />
-      )}
-    </QueryState>
+  const query = useInfiniteQuery(readinessAuditsInfiniteOptions(projectId));
+  const history = useMemo(
+    () => query.data?.pages.flatMap((page) => page.audits) ?? [],
+    [query.data],
   );
-}
-
-function HistoryTable({
-  history,
-  selectedAuditId,
-  onSelect,
-}: {
-  history: ReadinessHistoryRow[];
-  selectedAuditId?: string;
-  onSelect: (id: string) => void;
-}) {
   const [search, setSearch] = useState("");
   const [sorting, setSorting] = useState<SortingState>([
     { id: "createdAt", desc: true },
@@ -126,6 +106,17 @@ function HistoryTable({
   return (
     <DataTable
       table={table}
+      isLoading={query.isPending}
+      error={
+        query.isError ? (
+          <QueryError
+            error={query.error}
+            fallback="Failed to load AI readiness history"
+            onRetry={() => void query.refetch()}
+            isRetrying={query.isFetching}
+          />
+        ) : undefined
+      }
       empty={{ title: "No audits yet" }}
       isFiltered={needle !== ""}
       onClearFilters={() => setSearch("")}
@@ -148,6 +139,20 @@ function HistoryTable({
             className="w-56"
           />
         </DataTableToolbar>
+      }
+      footer={
+        query.hasNextPage ? (
+          <div className="flex justify-center border-t border-border p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              pending={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+            >
+              Load more
+            </Button>
+          </div>
+        ) : undefined
       }
     />
   );

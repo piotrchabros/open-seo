@@ -1,8 +1,13 @@
-import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { QueryError } from "@/client/components/QueryState";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
@@ -28,7 +33,7 @@ import {
   type SchemaOverviewFilters,
   type SchemaPageStatus,
 } from "@/types/schemas/schemaMarkup";
-import { schemaQueryKey } from "./queries";
+import { schemaChecksInfiniteOptions, schemaQueryKey } from "./queries";
 
 const EXPORT_ACTIONS: ExportFormat[] = ["csv", "json", "sheets"];
 const ALL = "all";
@@ -38,6 +43,7 @@ const STATUS_LABELS: Record<SchemaPageStatus, string> = {
   has_issues: "Has issues",
   no_schema: "No schema",
   unreachable: "Unreachable",
+  pending: "Checking…",
 };
 
 type HistoryRow = {
@@ -148,16 +154,17 @@ function FilterSelect({
 
 export function SchemaHistory({
   projectId,
-  history,
   filters,
   onFiltersChange,
 }: {
   projectId: string;
-  history: SchemaCheckView[];
   filters: SchemaOverviewFilters;
   onFiltersChange: (filters: SchemaOverviewFilters) => void;
 }) {
   const queryClient = useQueryClient();
+  const query = useInfiniteQuery(
+    schemaChecksInfiniteOptions(projectId, filters),
+  );
   const [search, setSearch] = useState("");
   const [sorting, setSorting] = useState<SortingState>([
     { id: "checkedAt", desc: true },
@@ -229,7 +236,10 @@ export function SchemaHistory({
     }),
   ];
 
-  const allRows = toRows(history);
+  const allRows = useMemo(
+    () => toRows(query.data?.pages.flatMap((page) => page.checks) ?? []),
+    [query.data],
+  );
   const needle = search.trim().toLowerCase();
   const rows = needle
     ? allRows.filter((row) => row.url.toLowerCase().includes(needle))
@@ -254,6 +264,17 @@ export function SchemaHistory({
   return (
     <DataTable
       table={table}
+      isLoading={query.isPending}
+      error={
+        query.isError ? (
+          <QueryError
+            error={query.error}
+            fallback="Couldn't load the check history."
+            onRetry={() => void query.refetch()}
+            isRetrying={query.isFetching}
+          />
+        ) : undefined
+      }
       empty={{ title: "No pages checked yet" }}
       isFiltered={isFiltered}
       onClearFilters={() => {
@@ -281,7 +302,9 @@ export function SchemaHistory({
             value={filters.result ?? ALL}
             options={[
               { value: ALL, label: "All results" },
-              ...SCHEMA_PAGE_STATUSES.map((status) => ({
+              ...SCHEMA_PAGE_STATUSES.filter(
+                (status) => status !== "pending",
+              ).map((status) => ({
                 value: status,
                 label: STATUS_LABELS[status],
               })),
@@ -325,6 +348,20 @@ export function SchemaHistory({
             Group by site
           </Button>
         </DataTableToolbar>
+      }
+      footer={
+        query.hasNextPage ? (
+          <div className="flex justify-center border-t border-border p-3">
+            <Button
+              variant="outline"
+              size="sm"
+              pending={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+            >
+              Load more
+            </Button>
+          </div>
+        ) : undefined
       }
     />
   );

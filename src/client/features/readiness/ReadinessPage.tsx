@@ -5,10 +5,14 @@ import { EmptyState } from "@/client/components/EmptyState";
 import { FormDialog } from "@/client/components/FormDialog";
 import { PageHeader } from "@/client/components/PageHeader";
 import { QueryState } from "@/client/components/QueryState";
+import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
 import { Card, CardContent } from "@/client/components/ui/card";
 import { Textarea } from "@/client/components/ui/textarea";
-import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import {
+  getErrorCode,
+  getStandardErrorMessage,
+} from "@/client/lib/error-messages";
 import { startReadinessAudit } from "@/serverFunctions/readiness";
 import {
   READINESS_CHECK_LABELS,
@@ -101,6 +105,7 @@ export function ReadinessPage({
       {adding && (
         <AddAuditDialog
           projectId={projectId}
+          usage={overviewQuery.data?.usage}
           initialUrl={initialUrl}
           onClose={() => {
             setAdding(false);
@@ -179,11 +184,13 @@ function SummaryCard({
 
 function AddAuditDialog({
   projectId,
+  usage,
   initialUrl,
   onClose,
   onStarted,
 }: {
   projectId: string;
+  usage?: ReadinessOverview["usage"];
   initialUrl?: string;
   onClose: () => void;
   onStarted: (auditId: string) => void;
@@ -193,6 +200,8 @@ function AddAuditDialog({
   const urls = parseUrls(text);
   const mutation = useMutation({
     mutationFn: () => startReadinessAudit({ data: { projectId, urls } }),
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: readinessQueryKey(projectId) }),
     onSuccess: async ({ auditId }) => {
       await queryClient.invalidateQueries({
         queryKey: readinessQueryKey(projectId),
@@ -201,6 +210,8 @@ function AddAuditDialog({
       onStarted(auditId);
     },
   });
+
+  const errorCode = getErrorCode(mutation.error);
 
   return (
     <FormDialog
@@ -239,14 +250,27 @@ function AddAuditDialog({
         >
           {urls.length} / {MAX_URLS} URLs, one per line
         </p>
-        {mutation.isError && (
-          <p className="text-sm text-destructive">
-            {getStandardErrorMessage(
-              mutation.error,
-              "Could not start the audit.",
-            )}
+        {usage && usage.limit !== null && (
+          <p className="text-xs text-muted-foreground">
+            {usage.used} / {usage.limit} URLs this month · resets{" "}
+            {formatDate(usage.resetsAt)}
           </p>
         )}
+        {mutation.isError &&
+          (errorCode === "ALLOWANCE_EXHAUSTED" ? (
+            <Alert variant="warning">
+              <AlertDescription>
+                {getStandardErrorMessage(mutation.error)}
+              </AlertDescription>
+            </Alert>
+          ) : (
+            <p className="text-sm text-destructive">
+              {getStandardErrorMessage(
+                mutation.error,
+                "Could not start the audit.",
+              )}
+            </p>
+          ))}
       </div>
     </FormDialog>
   );
