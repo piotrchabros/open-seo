@@ -288,7 +288,11 @@ async function generateMarkup(input: {
     projectId,
     recommendationId,
   );
-  if (!rec) throw new AppError("NOT_FOUND");
+  if (!rec)
+    throw new AppError(
+      "NOT_FOUND",
+      "Schema recommendation not found in this project.",
+    );
 
   const generated = await buildMarkup(
     projectId,
@@ -301,7 +305,11 @@ async function generateMarkup(input: {
     ["generate", "deploy"],
     { stage: "deploy", generatedMarkup: generated.markup },
   );
-  if (!moved) throw new AppError("CONFLICT");
+  if (!moved)
+    throw new AppError(
+      "CONFLICT",
+      "Markup can only be generated for a recommendation in the generate or deploy stage; this one is already in re-check, resolved or dismissed.",
+    );
   return generated;
 }
 
@@ -338,14 +346,22 @@ async function markDeployed(input: {
     projectId,
     recommendationId,
   );
-  if (!rec) throw new AppError("NOT_FOUND");
+  if (!rec)
+    throw new AppError(
+      "NOT_FOUND",
+      "Schema recommendation not found in this project.",
+    );
   const moved = await SchemaMarkupRepository.transitionRecommendation(
     projectId,
     recommendationId,
     ["deploy"],
     { stage: "recheck", deployedAt: new Date().toISOString() },
   );
-  if (!moved) throw new AppError("CONFLICT");
+  if (!moved)
+    throw new AppError(
+      "CONFLICT",
+      "Only a recommendation in the deploy stage can be marked deployed: generate its markup first with generate_schema_markup.",
+    );
 
   try {
     return await startCheck({
@@ -371,7 +387,11 @@ async function dismiss(input: { projectId: string; recommendationId: string }) {
     SCHEMA_OPEN_STAGES,
     { stage: "dismissed" },
   );
-  if (!rec) throw new AppError("NOT_FOUND");
+  if (!rec)
+    throw new AppError(
+      "NOT_FOUND",
+      "Schema recommendation not found, or it is no longer open.",
+    );
 }
 
 export const SchemaMarkupService = {

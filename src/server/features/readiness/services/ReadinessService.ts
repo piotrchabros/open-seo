@@ -246,7 +246,11 @@ async function getAudit(input: {
   const id = auditId ?? (await ReadinessRepository.getLatestAuditId(projectId));
   if (!id) return null;
   const found = await ReadinessRepository.getAudit(projectId, id);
-  if (!found) throw new AppError("NOT_FOUND");
+  if (!found)
+    throw new AppError(
+      "NOT_FOUND",
+      "Readiness audit not found in this project.",
+    );
 
   const checked = found.results.filter((r) => r.status === "checked");
   return {

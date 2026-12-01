@@ -123,7 +123,11 @@ async function saveResult(projectId: string, input: SaveResultInput) {
       ),
     )
     .limit(1);
-  if (!owned) throw new AppError("NOT_FOUND");
+  if (!owned)
+    throw new AppError(
+      "NOT_FOUND",
+      "Readiness result not found in this project.",
+    );
 
   await runBatch((tx) => [
     tx

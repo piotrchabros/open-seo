@@ -81,7 +81,8 @@ async function assertOwned(projectId: string, checkId: string) {
       and(eq(schemaChecks.id, checkId), eq(schemaChecks.projectId, projectId)),
     )
     .limit(1);
-  if (!owned) throw new AppError("NOT_FOUND");
+  if (!owned)
+    throw new AppError("NOT_FOUND", "Schema check not found in this project.");
 }
 
 /** Writes a page with its types and issues atomically, replacing an earlier attempt; NOT_FOUND when the check is not this project's. */

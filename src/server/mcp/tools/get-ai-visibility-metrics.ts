@@ -8,6 +8,13 @@ import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
+import {
+  formatMcpTable,
+  positionCell,
+  truncatedCell,
+  type McpTableColumn,
+} from "@/server/mcp/table";
+import type { AiVisibilityMetricRow } from "@/shared/ai-visibility-metrics";
 import { aiMetricsInputSchema } from "@/types/schemas/ai-visibility";
 
 const MAX_PROMPT_ROWS = 100;
@@ -51,6 +58,36 @@ const rowSchema = z.looseObject({
   citationRate: z.number().nullable(),
   sentiment: sentimentSchema,
 });
+
+const ROW_COLUMNS: McpTableColumn<AiVisibilityMetricRow>[] = [
+  { header: "Key", value: (r) => r.key },
+  { header: "Label", value: (r) => r.label, format: truncatedCell(60) },
+  { header: "Answers", value: (r) => r.answers },
+  { header: "Visibility %", value: (r) => r.visibility },
+  { header: "Reach %", value: (r) => r.reachIndex },
+  {
+    header: "Avg position",
+    value: (r) => r.avgPosition,
+    format: positionCell,
+  },
+  { header: "Citation rate %", value: (r) => r.citationRate },
+];
+
+type Mover = {
+  promptId: string;
+  text: string;
+  before: number;
+  after: number;
+  delta: number;
+};
+
+const MOVER_COLUMNS: McpTableColumn<Mover>[] = [
+  { header: "Prompt ID", value: (m) => m.promptId },
+  { header: "Prompt", value: (m) => m.text, format: truncatedCell(60) },
+  { header: "Before %", value: (m) => m.before },
+  { header: "After %", value: (m) => m.after },
+  { header: "Delta (pts)", value: (m) => m.delta },
+];
 
 export const getAiVisibilityMetricsTool = {
   name: "get_ai_visibility_metrics",
@@ -125,6 +162,16 @@ export const getAiVisibilityMetricsTool = {
           ? "Movers need finished runs in the previous window."
           : "Movers need a window of at least 7 days.",
     ];
+    lines.splice(
+      2,
+      0,
+      rows.length > 0
+        ? formatMcpTable(rows, ROW_COLUMNS)
+        : "No answers in this window.",
+    );
+    if (movers.eligible && movers.movers.length > 0) {
+      lines.push(formatMcpTable(movers.movers, MOVER_COLUMNS));
+    }
     return mcpResponse({
       text: lines.join("\n"),
       meta: buildProjectMeta(

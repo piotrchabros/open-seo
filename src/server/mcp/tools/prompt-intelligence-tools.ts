@@ -6,6 +6,8 @@ import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
+import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
+import { AI_PROMPT_LIMIT } from "@/shared/ai-visibility";
 import {
   FUNNEL_STAGE_LABELS,
   FUNNEL_STAGES,
@@ -155,6 +157,42 @@ export const getPromptIntelligenceTool = {
         : [
             "Ratings need an AI model key. Add an OpenRouter API key so prompts can be rated.",
           ]),
+      prompts.length > 0
+        ? formatMcpTable(prompts, [
+            { header: "ID", value: (p) => p.promptId },
+            {
+              header: "Prompt",
+              value: (p) => p.text,
+              format: truncatedCell(60),
+            },
+            {
+              header: "Topic",
+              value: (p) => p.topic,
+              format: truncatedCell(30),
+            },
+            {
+              header: "Priority",
+              value: (p) =>
+                p.priority === null
+                  ? null
+                  : `${p.priority}${p.prioritySource ? ` (${p.prioritySource})` : ""}`,
+            },
+            {
+              header: "Funnel stage",
+              value: (p) =>
+                p.funnelStage ? FUNNEL_STAGE_LABELS[p.funnelStage] : null,
+            },
+            {
+              header: "Health",
+              value: (p) =>
+                p.classification
+                  ? `${p.classification.health}${p.classification.healthFactor ? ` (${p.classification.healthFactor})` : ""}`
+                  : null,
+            },
+            { header: "Visibility %", value: (p) => p.visibility },
+            { header: "Citations", value: (p) => p.citations },
+          ])
+        : "No prompts match these filters.",
     ];
     return mcpResponse({
       text: lines.join("\n"),
@@ -214,7 +252,9 @@ const manageInputSchema = {
   action: bulkPromptActionSchema.shape.action.describe(
     "archive | restore | delete (permanent; only archived prompts can be deleted)",
   ),
-  promptIds: bulkPromptActionSchema.shape.promptIds,
+  promptIds: bulkPromptActionSchema.shape.promptIds.describe(
+    `Prompt ids from get_prompt_intelligence or get_ai_visibility_tracker (up to ${AI_PROMPT_LIMIT}).`,
+  ),
 } as const;
 
 type ManageArgs = z.infer<z.ZodObject<typeof manageInputSchema>>;

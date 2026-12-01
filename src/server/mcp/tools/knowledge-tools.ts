@@ -83,19 +83,29 @@ export const listKnowledgeTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: ListArgs, context) => {
+    const base = args.base ?? "all";
     const result = await KnowledgeService.list({
       organizationId: context.billing.organizationId,
       projectId: args.projectId,
-      base: args.base ?? "all",
+      base,
       catalogId: args.catalogId,
       q: args.q,
     });
     const documents = result.documents.slice(0, MAX_DOCUMENT_ROWS);
     const omitted = result.documents.length - documents.length;
     const total = KNOWLEDGE_MATERIALS.length;
-    const catalogsText =
-      result.catalogs.length > 0
-        ? formatMcpTable(result.catalogs, [
+    const needle = args.q?.trim().toLowerCase();
+    const catalogs = (
+      base === "trash" ? result.trashedCatalogs : result.catalogs
+    ).filter(
+      (c) =>
+        (base === "all" || base === "trash" || c.base === base) &&
+        (!args.catalogId || c.id === args.catalogId) &&
+        (!needle || c.name.toLowerCase().includes(needle)),
+    );
+    const catalogsTable =
+      catalogs.length > 0
+        ? formatMcpTable(catalogs, [
             { header: "ID", value: (c) => c.id },
             {
               header: "Name",
@@ -109,7 +119,13 @@ export const listKnowledgeTool = {
               value: (c) => `${c.coverage.length}/${total}`,
             },
           ])
-        : "No catalogs.";
+        : base === "trash"
+          ? "No trashed catalogs."
+          : "No catalogs.";
+    const catalogsText =
+      base === "trash" && catalogs.length > 0
+        ? `Trashed catalogs (restore with manage_knowledge_catalogs action "restore"):\n${catalogsTable}`
+        : catalogsTable;
     const documentsText =
       documents.length > 0
         ? formatMcpTable(documents, [
@@ -121,7 +137,14 @@ export const listKnowledgeTool = {
             },
             { header: "Catalog", value: (d) => d.catalogId },
             { header: "Chars", value: (d) => d.charCount },
-            { header: "Status", value: (d) => d.status },
+            {
+              header: "Status",
+              value: (d) =>
+                d.status === "failed" && d.error
+                  ? `failed: ${d.error}`
+                  : d.status,
+              format: truncatedCell(80),
+            },
             {
               header: "Coverage",
               value: (d) => `${d.coverage.length}/${total}`,
@@ -146,7 +169,7 @@ export const listKnowledgeTool = {
         knowledgePath(args.projectId),
       ),
       structuredContent: {
-        catalogs: result.catalogs,
+        catalogs,
         documents,
         documentsOmitted: omitted,
         usage: result.usage,
@@ -183,7 +206,7 @@ export const addKnowledgeDocumentTool = {
   config: {
     title: "Add knowledge document",
     description:
-      "Add a document to a knowledge base catalog from pasted text or a public URL (file upload is not available over MCP). Pass exactly one of text (with name) or url. The characters count against the organization's plan limit. Tagging which materials the document covers runs in the background: poll list_knowledge until its status is ready.",
+      "Add a document to a knowledge base catalog from pasted text or a public URL (file upload is not available over MCP). Pass exactly one of text (with name) or url. The characters count against the organization's plan limit. Tagging which materials the document covers runs in the background: poll list_knowledge until its status is ready or failed.",
     inputSchema: addInputSchema,
     outputSchema: z.looseObject({
       documentId: z.string(),
@@ -226,7 +249,7 @@ export const addKnowledgeDocumentTool = {
       }));
     }
     return mcpResponse({
-      text: `Added document ${documentId}. It is processing; poll list_knowledge until its status is ready.`,
+      text: `Added document ${documentId}. It is processing; poll list_knowledge until its status is ready or failed.`,
       meta: buildProjectMeta(context, projectId, knowledgePath(projectId)),
       structuredContent: { documentId, status: "processing" as const },
     });
