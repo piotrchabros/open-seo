@@ -4,9 +4,18 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
-import { getContentOverview, requestIndexing } from "@/serverFunctions/content";
+import {
+  createContentItem,
+  createContentItemFromUpload,
+  getContentItem,
+  getContentOverview,
+  requestIndexing,
+  saveContentStep,
+} from "@/serverFunctions/content";
+import type { ContentItemView } from "@/types/schemas/content";
 
 export const contentQueryKey = (projectId: string) =>
   ["content", projectId] as const;
@@ -49,6 +58,84 @@ export const contentOverviewQueryOptions = (
         ? 5000
         : false,
   });
+
+export const contentItemQueryOptions = (projectId: string, itemId: string) =>
+  queryOptions({
+    queryKey: [...contentQueryKey(projectId), "item", itemId],
+    queryFn: () => getContentItem({ data: { projectId, itemId } }),
+    refetchInterval: (query) =>
+      query.state.data?.generationStatus === "queued" ||
+      query.state.data?.generationStatus === "running"
+        ? 3000
+        : false,
+  });
+
+// The prompt proposed for a title item is not stored server-side; the create
+// mutation keeps it here for the wizard's Prompt step.
+export const contentProposedPromptKey = (itemId: string) =>
+  ["contentProposedPrompt", itemId] as const;
+
+type NewContentInput =
+  | { origin: "prompt"; promptId: string }
+  | { origin: "title"; title: string }
+  | { origin: "optimize"; sourceText?: string; sourceUrl?: string }
+  | { origin: "optimize"; file: File };
+
+/** Creates a content item, then opens it in the wizard. */
+export function useCreateContentItem(projectId: string) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: async (
+      input: NewContentInput,
+    ): Promise<{ itemId: string; proposedPrompt?: string }> => {
+      if ("file" in input) {
+        const data = new FormData();
+        data.append("projectId", projectId);
+        data.append("file", input.file);
+        return createContentItemFromUpload({ data });
+      }
+      return createContentItem({ data: { projectId, ...input } });
+    },
+    onSuccess: ({ itemId, proposedPrompt }) => {
+      void queryClient.invalidateQueries({
+        queryKey: contentQueryKey(projectId),
+      });
+      if (proposedPrompt) {
+        queryClient.setQueryData(
+          contentProposedPromptKey(itemId),
+          proposedPrompt,
+        );
+      }
+      void navigate({
+        to: "/p/$projectId/content/new",
+        params: { projectId },
+        search: { itemId, step: "prompt" },
+      });
+    },
+  });
+}
+
+type SaveContentStepInput = {
+  step: "knowledge" | "style" | "brief";
+  documentIds?: string[];
+  style?: ContentItemView["style"];
+  briefMarkdown?: string;
+};
+
+export function useSaveContentStep(projectId: string, itemId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SaveContentStepInput) =>
+      saveContentStep({ data: { projectId, itemId, ...input } }),
+    onSuccess: (view) => {
+      queryClient.setQueryData(
+        contentItemQueryOptions(projectId, itemId).queryKey,
+        view,
+      );
+    },
+  });
+}
 
 export function useRequestIndexing(projectId: string) {
   const queryClient = useQueryClient();

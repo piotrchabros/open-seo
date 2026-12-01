@@ -55,3 +55,24 @@ export const CONTENT_STYLES: Record<
       "Structure as situation, approach, results. Use only numbers and facts from the provided sources and state results with figures.",
   },
 };
+
+/** The brief a generation uses when the user wrote none. */
+export function defaultContentBrief(
+  item: { title: string; prompt: string | null },
+  style: ContentStyleKey,
+  sourceTitles: string[],
+): string {
+  const s = CONTENT_STYLES[style];
+  const lines = [`# ${item.title}`, ""];
+  if (item.prompt) lines.push(`Target prompt: ${item.prompt}`, "");
+  lines.push(
+    `Style: ${s.label}. ${s.description}`,
+    "",
+    s.promptHints,
+    "",
+    sourceTitles.length
+      ? `Sources:\n${sourceTitles.map((t) => `- ${t}`).join("\n")}`
+      : "Sources: none selected.",
+  );
+  return `${lines.join("\n")}\n`;
+}

@@ -14,9 +14,19 @@ import { useSamAccess } from "@/client/features/sam/useSamAccess";
  */
 export function OpenRouterKeyGate({
   projectId,
+  description = (
+    <>
+      AI visibility uses OpenRouter to research your brand and suggest the
+      prompts worth tracking, so you don&apos;t have to write them yourself. The
+      tracking results, what ChatGPT and other AI engines actually answer, come
+      from your DataForSEO account.
+    </>
+  ),
   children,
 }: {
   projectId: string;
+  /** Why this feature needs the key; the setup steps follow it. */
+  description?: ReactNode;
   children: ReactNode;
 }) {
   const access = useSamAccess(projectId);
@@ -40,12 +50,7 @@ export function OpenRouterKeyGate({
         title="Add an OpenRouter API key"
         description={
           <>
-            <p>
-              AI visibility uses OpenRouter to research your brand and suggest
-              the prompts worth tracking, so you don&apos;t have to write them
-              yourself. The tracking results, what ChatGPT and other AI engines
-              actually answer, come from your DataForSEO account.
-            </p>
+            <p>{description}</p>
             <p>
               Create a key on OpenRouter, set it as{" "}
               <code>OPENROUTER_API_KEY</code>, restart OpenSEO, then confirm

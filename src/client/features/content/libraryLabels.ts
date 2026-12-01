@@ -1,5 +1,6 @@
 import type {
   ContentIndexState,
+  ContentLibraryRow,
   ContentItemOrigin,
   ContentItemStatus,
 } from "@/types/schemas/content";
@@ -23,3 +24,13 @@ export const ORIGIN_HINTS: Partial<Record<ContentItemOrigin, string>> = {
   title: "From a title",
   optimize: "Optimizing an existing page",
 };
+
+export const isLive = (row: ContentLibraryRow) =>
+  row.status === "published" || row.status === "tracked";
+
+export const formatDate = (value: string) =>
+  new Date(value).toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });

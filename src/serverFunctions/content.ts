@@ -2,10 +2,29 @@ import { createServerFn } from "@tanstack/react-start";
 import { ContentService } from "@/server/features/content/services/ContentService";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
+  contentItemRefSchema,
   contentOverviewSchema,
+  createContentItemSchema,
+  parseContentUpload,
   requestIndexingSchema,
+  saveContentStepSchema,
+  saveContentVersionSchema,
   updateContentStatusSchema,
 } from "@/types/schemas/content";
+
+function customerOf(context: {
+  organizationId: string;
+  userId: string;
+  userEmail: string;
+  projectId: string;
+}) {
+  return {
+    organizationId: context.organizationId,
+    userId: context.userId,
+    userEmail: context.userEmail,
+    projectId: context.projectId,
+  };
+}
 
 export const getContentOverview = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
@@ -18,17 +37,64 @@ export const getContentOverview = createServerFn({ method: "GET" })
     }),
   );
 
+export const getContentItem = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(contentItemRefSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.getItem({
+      projectId: context.projectId,
+      organizationId: context.organizationId,
+      itemId: data.itemId,
+    }),
+  );
+
+export const createContentItem = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(createContentItemSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.createItem({ ...data, customer: customerOf(context) }),
+  );
+
+export const createContentItemFromUpload = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(parseContentUpload)
+  .handler(async ({ data, context }) =>
+    ContentService.createItemFromFile({
+      customer: customerOf(context),
+      file: data.file,
+    }),
+  );
+
+export const saveContentStep = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(saveContentStepSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.saveStep({ ...data, customer: customerOf(context) }),
+  );
+
+export const generateArticle = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(contentItemRefSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.generateArticle({
+      customer: customerOf(context),
+      itemId: data.itemId,
+    }),
+  );
+
+export const saveContentVersion = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(saveContentVersionSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.saveVersion({ ...data, customer: customerOf(context) }),
+  );
+
 export const updateContentStatus = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(updateContentStatusSchema)
   .handler(async ({ data, context }) =>
     ContentService.updateStatus({
-      customer: {
-        organizationId: context.organizationId,
-        userId: context.userId,
-        userEmail: context.userEmail,
-        projectId: context.projectId,
-      },
+      customer: customerOf(context),
       itemId: data.itemId,
       status: data.status,
       publicationUrl: data.publicationUrl,
@@ -40,12 +106,7 @@ export const requestIndexing = createServerFn({ method: "POST" })
   .validator(requestIndexingSchema)
   .handler(async ({ data, context }) =>
     ContentService.requestIndexing({
-      customer: {
-        organizationId: context.organizationId,
-        userId: context.userId,
-        userEmail: context.userEmail,
-        projectId: context.projectId,
-      },
+      customer: customerOf(context),
       itemIds: data.itemIds,
     }),
   );

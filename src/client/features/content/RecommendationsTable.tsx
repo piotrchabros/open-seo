@@ -18,8 +18,9 @@ import type {
   ContentRecommendationType,
   ContentRecommendationView,
 } from "@/types/schemas/content";
+import { useSamAccess } from "@/client/features/sam/useSamAccess";
 import { PublishDialog } from "./PublishDialog";
-import { useRequestIndexing } from "./queries";
+import { useCreateContentItem, useRequestIndexing } from "./queries";
 
 const EXPORT_ACTIONS: ExportFormat[] = ["csv"];
 
@@ -114,6 +115,13 @@ export function RecommendationsTable({
   const [publishing, setPublishing] =
     useState<ContentRecommendationView | null>(null);
   const requestIndexing = useRequestIndexing(projectId);
+  const createItem = useCreateContentItem(projectId);
+  const samAccess = useSamAccess(projectId);
+  const cannotGenerate = createItem.isPending || samAccess.status !== "ready";
+  const generateHint =
+    samAccess.status === "setup"
+      ? "An OpenRouter API key is needed to generate articles."
+      : undefined;
 
   const columns = [
     columnHelper.accessor("type", {
@@ -191,6 +199,36 @@ export function RecommendationsTable({
               onClick={() => requestIndexing.mutate([itemId])}
             >
               Request indexing
+            </Button>
+          );
+        }
+        if (rec.type === "write" && rec.promptId) {
+          const promptId = rec.promptId;
+          return (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={cannotGenerate}
+              title={generateHint}
+              onClick={() => createItem.mutate({ origin: "prompt", promptId })}
+            >
+              Write
+            </Button>
+          );
+        }
+        if (rec.type === "optimize" && rec.url) {
+          const sourceUrl = rec.url;
+          return (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={cannotGenerate}
+              title={generateHint}
+              onClick={() =>
+                createItem.mutate({ origin: "optimize", sourceUrl })
+              }
+            >
+              Optimize
             </Button>
           );
         }

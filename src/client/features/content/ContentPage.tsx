@@ -20,6 +20,7 @@ import { contentSearchSchema } from "@/types/schemas/content";
 import { ContentChart } from "./ContentChart";
 import { ContentLoopBanner } from "./ContentLoopBanner";
 import { LibraryTable } from "./LibraryTable";
+import { NewArticleMenu } from "./NewArticleMenu";
 import {
   contentOverviewQueryOptions,
   contentRange,
@@ -48,6 +49,7 @@ export function ContentPage({
     <div className="space-y-6">
       <PageHeader
         title="Content"
+        actions={<NewArticleMenu projectId={projectId} />}
         description="Turn AI visibility gaps into published, indexed articles, and track the citations they earn."
       />
       <Tabs
