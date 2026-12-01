@@ -277,6 +277,20 @@ export interface AiSourceRow {
   engines: { engine: AiEngine; answerCount: number }[];
   observationIds: string[];
   truncated: boolean;
+  /** Absent = never loaded; null = loaded, no data. */
+  monthlyVisits?: number | null;
+  domainRating?: number | null;
+}
+export interface AiSourceMetricsEstimate {
+  /** DataForSEO is configured. */
+  available: boolean;
+  /** Distinct domains in the filtered view (at most 1000). */
+  domainCount: number;
+  /** Domains missing or cached more than 30 days ago. */
+  uncachedDomainCount: number;
+  costUsd: number;
+  /** 0 off hosted. */
+  costCredits: number;
 }
 export interface AiSources {
   runId: string | null;

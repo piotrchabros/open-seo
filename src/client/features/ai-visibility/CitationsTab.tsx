@@ -23,6 +23,7 @@ import {
   type AiTrackerState,
 } from "@/shared/ai-visibility";
 import type { AiPageSourcesInput } from "@/types/schemas/ai-visibility";
+import { SourceMetricsAction } from "./SourceMetricsAction";
 import { SourcesTable } from "./SourcesTable";
 import { EngineFilter } from "./EngineFilter";
 import { AiQueryError, aiVisibilityKey } from "./shared";
@@ -102,6 +103,10 @@ export function CitationsTab({
         staleTime: 0,
       });
       const byDomain = groupBy === "domain";
+      const showMetrics = data.rows.some(
+        (row) =>
+          row.domainRating !== undefined || row.monthlyVisits !== undefined,
+      );
       await exportRows({
         format,
         feature: "ai_visibility_sources",
@@ -113,6 +118,7 @@ export function CitationsTab({
           "Answers",
           "Prompts",
           ...engines.map((engine) => AI_ENGINE_LABELS[engine]),
+          ...(showMetrics ? ["Visits (est.)", "DR"] : []),
         ],
         rows: data.rows.map((row) => [
           byDomain ? row.domain : (row.url ?? ""),
@@ -126,6 +132,9 @@ export function CitationsTab({
               row.engines.find((item) => item.engine === engine)?.answerCount ??
               0,
           ),
+          ...(showMetrics
+            ? [row.monthlyVisits ?? "", row.domainRating ?? ""]
+            : []),
         ]),
         filename: `ai-visibility-sources-${groupBy}-${period}`,
       });
@@ -140,11 +149,25 @@ export function CitationsTab({
       {runId && (
         <DataTableToolbar
           actions={
-            <ExportMenu
-              actions={["sheets", "csv"]}
-              onExport={(format) => void handleExport(format)}
-              busy={exporting}
-            />
+            <>
+              {query.data?.rows.length ? (
+                <SourceMetricsAction
+                  projectId={projectId}
+                  input={{
+                    period,
+                    groupBy,
+                    branded: "all",
+                    ownership,
+                    engines,
+                  }}
+                />
+              ) : null}
+              <ExportMenu
+                actions={["sheets", "csv"]}
+                onExport={(format) => void handleExport(format)}
+                busy={exporting}
+              />
+            </>
           }
         >
           <SegmentedToggle

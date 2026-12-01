@@ -8,7 +8,11 @@ import {
   loadAiResults,
   loadAiSources,
 } from "./aiVisibilityResults";
-import { configuration } from "./aiVisibilityTestFixtures";
+import { configuration, customer } from "./aiVisibilityTestFixtures";
+import {
+  estimateAiSourceMetrics,
+  loadAiSourceMetrics,
+} from "./aiSourceMetrics";
 import { exportAiData } from "./aiVisibilityExport";
 import { getTrendObservations } from "../repositories/aiVisibilityTrendRepository";
 
@@ -19,6 +23,17 @@ const { testDb } = await vi.hoisted(async () => {
 const r2Put = vi.hoisted(() => vi.fn<(key: string, body: string) => void>());
 vi.mock("cloudflare:workers", () => ({
   env: { DATABASE_PROVIDER: "d1", R2: { put: r2Put } },
+}));
+const client = vi.hoisted(() => ({
+  backlinks: { bulkRanks: vi.fn() },
+  domain: { bulkTrafficEstimation: vi.fn() },
+}));
+vi.mock("@/server/lib/dataforseo/client", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  createDataforseoClient: () => client,
+}));
+vi.mock("@/server/lib/provider-access", () => ({
+  hasDataforseoAccess: async () => true,
 }));
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
@@ -111,7 +126,20 @@ async function seedRun(
 
 const query = { projectId, branded: "all" as const, limit: 25 };
 
-beforeEach(() => testDb.seedProject());
+beforeEach(async () => {
+  await testDb.seedProject();
+  client.backlinks.bulkRanks.mockImplementation(
+    async ({ targets }: { targets: string[] }) =>
+      targets.map((target) => ({ target, rank: 50 })),
+  );
+  client.domain.bulkTrafficEstimation.mockImplementation(
+    async ({ targets }: { targets: string[] }) =>
+      targets.map((target) => ({
+        target,
+        metrics: { organic: { etv: 1200.4 } },
+      })),
+  );
+});
 
 describe("AI visibility results", () => {
   it("rates brands over answered collections only; empty and failed ones are coverage", async () => {
@@ -311,5 +339,74 @@ describe("AI visibility export", () => {
         '"Question 1?","chatgpt","completed","","Ahrefs","https://ahrefs.com/blog","Ahrefs"',
       ),
     ]);
+  });
+});
+
+describe("AI source Visits & DR", () => {
+  const sources = {
+    ...query,
+    includeHistory: false,
+    competitorGap: false,
+    period: "all" as const,
+    groupBy: "domain" as const,
+    ownership: "all" as const,
+  };
+  const metrics = { ...sources, maxCostUsd: 1 };
+
+  it("the sources read joins cached Visits & DR and never calls DataForSEO", async () => {
+    await seedRun("baseline", [
+      {
+        markdown: "a",
+        sources: ["https://openseo.so/pricing", "https://www.ahrefs.com/blog"],
+      },
+    ]);
+
+    const before = await loadAiSources(sources);
+    expect(before.rows).toHaveLength(2);
+    for (const row of before.rows) {
+      expect(row.domainRating ?? null).toBeNull();
+      expect(row.monthlyVisits ?? null).toBeNull();
+    }
+
+    const estimate = await estimateAiSourceMetrics(sources);
+    await loadAiSourceMetrics(
+      { ...metrics, maxCostUsd: estimate.costUsd },
+      customer,
+    );
+    const ranksCalls = client.backlinks.bulkRanks.mock.calls.length;
+    const trafficCalls = client.domain.bulkTrafficEstimation.mock.calls.length;
+
+    const after = await loadAiSources(sources);
+    expect(after.rows).toHaveLength(2);
+    for (const row of after.rows) {
+      expect(row).toMatchObject({ domainRating: 50, monthlyVisits: 1200 });
+    }
+    expect(client.backlinks.bulkRanks).toHaveBeenCalledTimes(ranksCalls);
+    expect(client.domain.bulkTrafficEstimation).toHaveBeenCalledTimes(
+      trafficCalls,
+    );
+  });
+
+  it("a load fetches only domains not cached yet", async () => {
+    await seedRun("baseline", [
+      { markdown: "a", sources: ["https://openseo.so/pricing"] },
+    ]);
+    await loadAiSourceMetrics(metrics, customer);
+
+    await seedRun(
+      "baseline",
+      [{ markdown: "b", sources: ["https://www.ahrefs.com/blog"] }],
+      "2026-09-06T12:00:00.000Z",
+    );
+    const estimate = await estimateAiSourceMetrics(sources);
+    expect(estimate.uncachedDomainCount).toBe(1);
+    await loadAiSourceMetrics(
+      { ...metrics, maxCostUsd: estimate.costUsd },
+      customer,
+    );
+
+    expect(client.backlinks.bulkRanks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ targets: ["ahrefs.com"] }),
+    );
   });
 });

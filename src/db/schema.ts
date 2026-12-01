@@ -199,6 +199,7 @@ export const {
   aiPromptClassifications,
   aiPromptOverrides,
   aiSponsoredPlacements,
+  aiSourceDomainMetrics,
   localRankTrackers,
   localRankChecks,
   localRankKeywords,
