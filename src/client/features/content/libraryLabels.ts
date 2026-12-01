@@ -1,0 +1,25 @@
+import type {
+  ContentIndexState,
+  ContentItemOrigin,
+  ContentItemStatus,
+} from "@/types/schemas/content";
+
+export const STATUS_LABELS: Record<ContentItemStatus, string> = {
+  brief: "Brief",
+  draft: "Draft",
+  ready: "Ready",
+  published: "Published",
+  tracked: "Tracked",
+};
+
+export const INDEX_LABELS: Record<ContentIndexState, string> = {
+  submitted: "Submitted",
+  indexed: "Indexed",
+  not_indexed: "Not indexed",
+  unknown: "Unknown",
+};
+
+export const ORIGIN_HINTS: Partial<Record<ContentItemOrigin, string>> = {
+  title: "From a title",
+  optimize: "Optimizing an existing page",
+};
