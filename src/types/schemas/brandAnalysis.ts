@@ -134,6 +134,12 @@ export const brandGapEvidenceSchema = z.object({
   topicId: z.string().min(1),
 });
 
+export const createGapRecommendationSchema = z.object({
+  projectId: z.string().min(1),
+  topicId: z.string().min(1),
+  gapPct: z.number().min(0).max(100),
+});
+
 export const brandAnalysisSearchSchema = z.object({
   run: z.string().optional(),
 });

@@ -31,7 +31,10 @@ vi.mock("@/db", () => ({
   db: testDb.db,
   withPgClient: <T>(fn: () => Promise<T>) => fn(),
 }));
-vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
+vi.mock("@/db/runBatch", () => ({
+  runBatch: testDb.runBatch,
+  DB_BATCH_SIZE: 50,
+}));
 // Self-hosted, so the allowance and credit gates are no-ops.
 vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: async () => false,
@@ -260,4 +263,31 @@ it("a revision replaces the optimize recommendation and keeps the original's pro
   });
   expect(revision.promptId).toBe(promptId);
   expect(revision.publicationUrl).toBe("https://openseo.so/other");
+});
+
+it("accepting a title item's proposed prompt tracks it and links the item", async () => {
+  generateText.mockResolvedValueOnce({
+    output: { prompt: "Which tool tracks AI answers?" },
+  });
+  const { itemId, proposedPrompt } = await ContentService.createItem({
+    customer,
+    origin: "title",
+    title: "Tracking AI answers",
+  });
+  expect(proposedPrompt).toBe("Which tool tracks AI answers?");
+
+  const view = await ContentService.saveStep({
+    customer,
+    itemId,
+    step: "prompt",
+  });
+
+  const config = await AiVisibilityRepository.getConfiguration("project");
+  const tracked = config?.prompts.find((p) => p.id === view.promptId);
+  expect(tracked).toMatchObject({
+    text: "Which tool tracks AI answers?",
+    archived: false,
+  });
+  expect(view.prompt).toBe(proposedPrompt);
+  expect(view.proposedPrompt).toBeNull();
 });

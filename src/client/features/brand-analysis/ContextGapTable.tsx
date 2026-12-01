@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
+import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import {
   Sheet,
@@ -15,7 +17,12 @@ import {
   SheetTitle,
 } from "@/client/components/ui/sheet";
 import { formatStartedAt } from "@/client/features/audit/shared";
-import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import { contentQueryKey } from "@/client/features/content/queries";
+import {
+  getErrorCode,
+  getStandardErrorMessage,
+} from "@/client/lib/error-messages";
+import { createGapRecommendation } from "@/serverFunctions/brandAnalysis";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import { AI_ENGINE_LABELS } from "@/shared/ai-visibility";
 import {
@@ -86,6 +93,60 @@ function exportTopics(topics: BrandAnalysisTopicView[], format: ExportFormat) {
   });
 }
 
+function WriteForGapButton({
+  projectId,
+  topic,
+  disabled,
+}: {
+  projectId: string;
+  topic: BrandAnalysisTopicView;
+  disabled: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: () =>
+      createGapRecommendation({
+        data: { projectId, topicId: topic.id, gapPct: topic.gapPct },
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({
+        queryKey: contentQueryKey(projectId),
+      });
+      toast.success("Added to your content recommendations");
+    },
+    onError: (error) => {
+      toast.error(
+        getErrorCode(error) === "CONFLICT"
+          ? "You already have an article for this gap's prompt."
+          : getStandardErrorMessage(error, "Could not add the recommendation."),
+      );
+    },
+  });
+
+  if (mutation.isSuccess) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        nativeButton={false}
+        render={<Link to="/p/$projectId/content" params={{ projectId }} />}
+      >
+        Open content
+      </Button>
+    );
+  }
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={disabled || mutation.isPending}
+      onClick={() => mutation.mutate()}
+    >
+      Write for this gap
+    </Button>
+  );
+}
+
 function GapEvidenceSheet({
   projectId,
   topic,
@@ -118,6 +179,18 @@ function GapEvidenceSheet({
                 Answers where {topic.leaderName} was recommended instead of your
                 brand
               </SheetDescription>
+              <div>
+                <WriteForGapButton
+                  key={topic.id}
+                  projectId={projectId}
+                  topic={topic}
+                  disabled={
+                    evidence.isPending ||
+                    evidence.isError ||
+                    evidence.data.length === 0
+                  }
+                />
+              </div>
             </SheetHeader>
             <div className="px-4 pb-4">
               {evidence.isPending ? (

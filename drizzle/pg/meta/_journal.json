@@ -477,6 +477,13 @@
       "when": 1796112806839,
       "tag": "0067_sparkling_salo",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796113329892,
+      "tag": "0068_good_katie_power",
+      "breakpoints": true
     }
   ]
 }

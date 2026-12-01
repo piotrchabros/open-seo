@@ -139,7 +139,7 @@ export function parseContentUpload(data: unknown) {
 export const saveContentStepSchema = z.object({
   projectId,
   itemId: z.string().min(1),
-  step: z.enum(["knowledge", "style", "brief"]),
+  step: z.enum(["knowledge", "style", "brief", "prompt"]),
   documentIds: z.array(z.string().min(1)).max(50).optional(),
   style: z.enum(CONTENT_STYLE_KEYS).optional(),
   briefMarkdown: z.string().max(20_000).optional(),
@@ -203,6 +203,7 @@ export type ContentItemView = {
   /** Set when generationStatus is failed. */
   generationError: ErrorCode | null;
   promptId: string | null;
+  proposedPrompt: string | null;
   prompt: string | null;
   authorId: string;
   publicationUrl: string | null;

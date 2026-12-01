@@ -21,6 +21,7 @@ import {
   type BillingCustomerContext,
 } from "@/server/billing/subscription";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
+import { saveTracker } from "@/server/features/ai-visibility/services/aiVisibilitySetup";
 import { GscService } from "@/server/features/gsc/services/GscService";
 import { IndexNowService } from "@/server/features/indexnow/services/IndexNowService";
 import { KnowledgeRepository } from "@/server/features/knowledge/repositories/KnowledgeRepository";
@@ -297,6 +298,8 @@ async function createItem(
       throw new AppError("VALIDATION_ERROR", "Give the article a title.");
     await repo.createItem({ ...base, title: input.title, status: "brief" });
     proposedPrompt = await proposePrompt(customer, input.title);
+    if (proposedPrompt)
+      await repo.updateItem(projectId, itemId, { proposedPrompt }, now);
   } else {
     const original = input.revisesItemId
       ? await repo.getItem(projectId, input.revisesItemId)
@@ -400,6 +403,39 @@ async function saveStep(
       new Date().toISOString(),
     );
     if (!saved) throw itemNotFound();
+  } else if (input.step === "prompt") {
+    const item = await repo.getItem(projectId, itemId);
+    if (!item) throw itemNotFound();
+    if (item.origin !== "title")
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Only a titled article can accept a proposed prompt.",
+      );
+    if (item.promptId)
+      throw new AppError(
+        "CONFLICT",
+        "This article is already linked to a prompt.",
+      );
+    const text = item.proposedPrompt?.trim();
+    if (!text)
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "There is no proposed prompt to accept.",
+      );
+    // Like adding a prompt in Prompt Tracking, this creates the tracker if the project has none.
+    await saveTracker({ projectId, prompts: [{ text }] }, customer);
+    // A skipped duplicate or a restored archived prompt resolves the same way.
+    const config = await AiVisibilityRepository.getConfiguration(projectId);
+    const prompt = config?.prompts.find((p) => !p.archived && p.text === text);
+    if (!prompt)
+      throw new AppError("INTERNAL_ERROR", "Could not add the prompt.");
+    await repo.updateItem(
+      projectId,
+      itemId,
+      { promptId: prompt.id, proposedPrompt: null },
+      new Date().toISOString(),
+    );
+    await refreshRecommendations(projectId);
   } else {
     if (input.briefMarkdown === undefined)
       throw new AppError("VALIDATION_ERROR", "Write the brief.");
@@ -694,6 +730,7 @@ async function loadItem(
     generationStatus: item.generationStatus,
     generationError: item.generationError,
     promptId: item.promptId,
+    proposedPrompt: item.proposedPrompt,
     prompt: item.prompt,
     authorId: item.authorId,
     publicationUrl: item.publicationUrl,
