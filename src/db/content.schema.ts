@@ -7,6 +7,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
 import { CONTENT_STYLE_KEYS } from "@/shared/content-styles";
+import { ERROR_CODES } from "@/shared/error-codes";
 import {
   CONTENT_GENERATION_STATUSES,
   CONTENT_INDEX_STATES,
@@ -51,6 +52,10 @@ export const contentItems = sqliteTable(
       .default("brief"),
     generationStatus: text("generation_status", {
       enum: CONTENT_GENERATION_STATUSES,
+    }),
+    // Why the last generation failed, as an ErrorCode; null otherwise.
+    generationError: text("generation_error", {
+      enum: ERROR_CODES,
     }),
     // A user id without a FK: the item outlives the account and is
     // anonymized on deletion.

@@ -4,6 +4,7 @@ import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   contentItemRefSchema,
   contentOverviewSchema,
+  contentVersionRefSchema,
   createContentItemSchema,
   parseContentUpload,
   requestIndexingSchema,
@@ -45,6 +46,17 @@ export const getContentItem = createServerFn({ method: "GET" })
       projectId: context.projectId,
       organizationId: context.organizationId,
       itemId: data.itemId,
+    }),
+  );
+
+export const getContentVersion = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(contentVersionRefSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.getVersion({
+      projectId: context.projectId,
+      itemId: data.itemId,
+      versionId: data.versionId,
     }),
   );
 

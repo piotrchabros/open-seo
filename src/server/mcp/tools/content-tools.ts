@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
+import { errorCodeSchema } from "@/shared/error-codes";
 import { ContentService } from "@/server/features/content/services/ContentService";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
@@ -200,13 +201,14 @@ export const getContentItemTool = {
   config: {
     title: "Get content item",
     description:
-      "Read a content item: status, generation progress, citation count, the latest article body in Markdown and the sources it used. generationStatus is null once generation has finished; failed means it did not complete. Unverified paragraphs are wrapped in <mark data-unverified>.",
+      "Read a content item: status, generation progress, citation count, the latest article body in Markdown and the sources it used. generationStatus is null once generation has finished; failed means it did not complete, and generationError then holds the reason code. Unverified paragraphs are wrapped in <mark data-unverified>.",
     inputSchema: itemInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),
       title: z.string(),
       status: z.enum(CONTENT_ITEM_STATUSES),
       generationStatus: z.enum(CONTENT_GENERATION_STATUSES).nullable(),
+      generationError: errorCodeSchema.nullable(),
       citations: z.number(),
       latest: z
         .looseObject({ kind: z.string(), bodyMarkdown: z.string() })
@@ -226,7 +228,7 @@ export const getContentItemTool = {
       organizationId: context.auth.organizationId,
       itemId: args.itemId,
     });
-    const header = `${item.title} (${item.status}, generation: ${item.generationStatus ?? "done"}, ${item.citations} citations)`;
+    const header = `${item.title} (${item.status}, generation: ${item.generationStatus ?? "done"}${item.generationError ? ` (${item.generationError})` : ""}, ${item.citations} citations)`;
     return mcpResponse({
       text: item.latest ? `${header}\n\n${item.latest.bodyMarkdown}` : header,
       meta: buildProjectMeta(

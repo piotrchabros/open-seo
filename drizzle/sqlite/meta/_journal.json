@@ -624,6 +624,13 @@
       "when": 1796111438563,
       "tag": "0088_amusing_colossus",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "6",
+      "when": 1796112803909,
+      "tag": "0089_pink_the_professor",
+      "breakpoints": true
     }
   ]
 }
