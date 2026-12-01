@@ -11,11 +11,9 @@ import {
 } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 import type {
-  SchemaCheckMode,
   SchemaCheckStatus,
   SchemaCheckView,
   SchemaHistoryPage,
-  SchemaIssue,
   SchemaPageStatus,
   SchemaRecommendationStage,
 } from "@/types/schemas/schemaMarkup";
