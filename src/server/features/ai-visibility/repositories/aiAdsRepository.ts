@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, lt, min, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lt, min, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   aiObservations,
@@ -18,6 +18,7 @@ interface AdsWindow {
 }
 
 // Ads are dated by when the answer was collected, not by the run's created_at.
+// Only collections with an answer count: ads show "alongside tracked prompt answers".
 function windowFilters(w: AdsWindow) {
   return [
     eq(aiRuns.projectId, w.projectId),
@@ -25,6 +26,7 @@ function windowFilters(w: AdsWindow) {
     eq(aiObservations.status, "completed"),
     gte(aiObservations.collectedAt, w.start),
     lt(aiObservations.collectedAt, w.end),
+    isNotNull(aiObservations.answerMarkdown),
   ];
 }
 
@@ -96,6 +98,11 @@ export async function listAdvertiserFirstSeen(projectId: string) {
       eq(aiObservations.id, aiSponsoredPlacements.observationId),
     )
     .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
-    .where(eq(aiRuns.projectId, projectId))
+    .where(
+      and(
+        eq(aiRuns.projectId, projectId),
+        isNotNull(aiObservations.answerMarkdown),
+      ),
+    )
     .groupBy(aiSponsoredPlacements.advertiserDomain);
 }

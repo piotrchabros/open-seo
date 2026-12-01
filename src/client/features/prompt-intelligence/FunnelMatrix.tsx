@@ -1,4 +1,5 @@
 import { sort } from "remeda";
+import { ExportMenu } from "@/client/components/ExportMenu";
 import { Badge } from "@/client/components/ui/badge";
 import {
   Table,
@@ -9,6 +10,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/client/components/ui/table";
+import { exportRows } from "@/client/lib/exportRows";
 import {
   FUNNEL_STAGES,
   FUNNEL_STAGE_LABELS,
@@ -32,15 +34,39 @@ export function FunnelMatrix({
   );
   const grandTotal = stageTotals.reduce((sum, n) => sum + n, 0);
 
+  const exportCsv = () =>
+    exportRows({
+      format: "csv",
+      feature: "prompt_intelligence_funnel",
+      filename: "prompt-funnel-coverage",
+      headers: [
+        "Topic",
+        ...FUNNEL_STAGES.map((stage) => FUNNEL_STAGE_LABELS[stage]),
+        "Total",
+      ],
+      rows: [
+        ...topics.map((topic) => {
+          const counts = FUNNEL_STAGES.map(
+            (stage) => funnel[topic]?.[stage] ?? 0,
+          );
+          return [topic, ...counts, counts.reduce((sum, n) => sum + n, 0)];
+        }),
+        ["Total", ...stageTotals, grandTotal],
+      ],
+    });
+
   return (
     <div className="overflow-hidden rounded-lg border bg-card border-border">
-      <div className="border-b px-4 py-2 border-border">
-        <h2 className="text-sm font-medium">Funnel coverage</h2>
-        {leastCoveredStage && (
-          <p className="text-xs text-muted-foreground">
-            Least covered stage: {FUNNEL_STAGE_LABELS[leastCoveredStage]}
-          </p>
-        )}
+      <div className="flex items-center justify-between gap-2 border-b px-4 py-2 border-border">
+        <div>
+          <h2 className="text-sm font-medium">Funnel coverage</h2>
+          {leastCoveredStage && (
+            <p className="text-xs text-muted-foreground">
+              Least covered stage: {FUNNEL_STAGE_LABELS[leastCoveredStage]}
+            </p>
+          )}
+        </div>
+        <ExportMenu actions={["csv"]} onExport={() => void exportCsv()} />
       </div>
       <Table>
         <TableHeader>

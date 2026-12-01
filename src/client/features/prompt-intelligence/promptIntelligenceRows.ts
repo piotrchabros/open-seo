@@ -1,5 +1,9 @@
 import {
+  FUNNEL_STAGES,
+  PROMPT_FIT,
   PROMPT_HEALTH,
+  type FunnelStage,
+  type PromptFit,
   type PromptIntelligenceRow,
 } from "@/shared/prompt-intelligence";
 
@@ -11,6 +15,8 @@ export type TableRowData = {
   prompt: PromptIntelligenceRow | null;
   priority: number | null;
   health: number | null;
+  fit: PromptFit | null;
+  funnelStage: FunnelStage | null;
   visibility: number | null;
   citations: number;
   avgPosition: number | null;
@@ -27,6 +33,8 @@ export function toRowData(prompt: PromptIntelligenceRow): TableRowData {
     health: prompt.classification
       ? PROMPT_HEALTH.indexOf(prompt.classification.health)
       : null,
+    fit: prompt.classification?.fit ?? null,
+    funnelStage: prompt.funnelStage,
     visibility: prompt.visibility,
     citations: prompt.citations,
     avgPosition: prompt.avgPosition,
@@ -37,6 +45,16 @@ function average(values: (number | null)[]): number | null {
   const present = values.filter((v): v is number => v != null);
   if (present.length === 0) return null;
   return present.reduce((sum, v) => sum + v, 0) / present.length;
+}
+
+/** The most frequent non-null value; ties go to the earliest in `order`. */
+function dominant<T extends string>(
+  values: (T | null)[],
+  order: readonly T[],
+): T | null {
+  const counts = order.map((v) => values.filter((x) => x === v).length);
+  const best = Math.max(...counts);
+  return best === 0 ? null : (order[counts.indexOf(best)] ?? null);
 }
 
 export function groupByTopic(rows: TableRowData[]): TableRowData[] {
@@ -50,7 +68,15 @@ export function groupByTopic(rows: TableRowData[]): TableRowData[] {
     topic,
     prompt: null,
     priority: average(subRows.map((r) => r.priority)),
-    health: null,
+    health: average(subRows.map((r) => r.health)),
+    fit: dominant(
+      subRows.map((r) => r.fit),
+      PROMPT_FIT,
+    ),
+    funnelStage: dominant(
+      subRows.map((r) => r.funnelStage),
+      FUNNEL_STAGES,
+    ),
     visibility: average(subRows.map((r) => r.visibility)),
     citations: subRows.reduce((sum, r) => sum + r.citations, 0),
     avgPosition: average(subRows.map((r) => r.avgPosition)),

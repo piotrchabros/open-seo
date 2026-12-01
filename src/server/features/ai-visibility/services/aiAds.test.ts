@@ -23,6 +23,7 @@ async function seedObservations(
     collectedAt: string;
     adsCollected: boolean | null;
     domains: string[];
+    answered?: false;
   }[],
 ) {
   const config = configuration({
@@ -32,7 +33,7 @@ async function seedObservations(
   await repo.saveConfiguration(config);
   for (const [
     index,
-    { collectedAt, adsCollected, domains },
+    { collectedAt, adsCollected, domains, answered },
   ] of observations.entries()) {
     const observationId = `observation-${index}`;
     await repo.createRun(
@@ -60,7 +61,7 @@ async function seedObservations(
       observationId,
       values: {
         status: "completed",
-        answerMarkdown: "A",
+        answerMarkdown: answered === false ? null : "A",
         collectedAt,
         adsCollected,
       },
@@ -95,6 +96,21 @@ describe("getAiAds", () => {
     await expect(
       getAiAds({ ...window, engine: "chatgpt" }),
     ).resolves.toMatchObject({ collected: false });
+  });
+
+  it("ignores ads on collections with no AI answer", async () => {
+    await seedObservations("google_ai_overview", [
+      {
+        collectedAt: "2026-10-12T12:00:00.000Z",
+        adsCollected: true,
+        domains: ["unanswered.com"],
+        answered: false,
+      },
+    ]);
+
+    await expect(
+      getAiAds({ ...window, engine: "google_ai_overview" }),
+    ).resolves.toMatchObject({ collected: false, placements: [] });
   });
 
   it("counts an advertiser as new only when its project-wide first sighting is in the window", async () => {
