@@ -40,7 +40,15 @@ const POLL_INTERVAL_MS = 5_000;
 // Ratings that are still pending after this long stop being re-read.
 const POLL_WINDOW_MS = 2 * 60_000;
 
-export function PromptIntelligencePage({ projectId }: { projectId: string }) {
+export function PromptIntelligencePage({
+  projectId,
+  promptIds,
+  onClearPromptIds,
+}: {
+  projectId: string;
+  promptIds?: string[];
+  onClearPromptIds: () => void;
+}) {
   const trackerQuery = useQuery(aiTrackerQueryOptions(projectId));
   return (
     <div className="space-y-5">
@@ -76,6 +84,8 @@ export function PromptIntelligencePage({ projectId }: { projectId: string }) {
         <PromptIntelligenceContent
           projectId={projectId}
           state={trackerQuery.data}
+          promptIds={promptIds}
+          onClearPromptIds={onClearPromptIds}
         />
       )}
     </div>
@@ -85,9 +95,13 @@ export function PromptIntelligencePage({ projectId }: { projectId: string }) {
 function PromptIntelligenceContent({
   projectId,
   state,
+  promptIds,
+  onClearPromptIds,
 }: {
   projectId: string;
   state: AiTrackerState;
+  promptIds?: string[];
+  onClearPromptIds: () => void;
 }) {
   const [period, setPeriod] = useState(() => promptPeriod());
   const [selectedEngines, setSelectedEngines] = useState<AiEngine[] | null>(
@@ -178,6 +192,8 @@ function PromptIntelligenceContent({
           )}
           <PromptIntelligenceTable
             projectId={projectId}
+            promptIds={promptIds}
+            onClearPromptIds={onClearPromptIds}
             data={data}
             isLoading={query.isPending}
             isRefreshing={query.isPlaceholderData}
