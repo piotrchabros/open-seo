@@ -6,6 +6,19 @@ export interface AiSentimentSplit {
   negative: number;
   unassessed: number;
 }
+/** Own-brand citations (answered AND cited) by assessed quality. */
+export interface AiCitationQualitySplit {
+  primary: number;
+  supporting: number;
+  passing: number;
+  /** Cited, with no assessment or an assessment of "none". */
+  unassessed: number;
+}
+export interface AiBrandRank {
+  /** 1 = best. */
+  position: number;
+  brands: number;
+}
 export interface AiVisibilityMetricRow {
   key: string;
   label: string;
@@ -26,12 +39,14 @@ export interface AiVisibilityMetricRow {
   /** % */
   citationRate: number | null;
   sentiment: AiSentimentSplit;
+  citationQuality: AiCitationQualitySplit;
 }
 export interface AiVisibilityMetrics {
   from: string;
   to: string;
   engines: AiEngine[];
   overall: AiVisibilityMetricRow;
+  brandRank: AiBrandRank | null;
   byEngine: AiVisibilityMetricRow[];
   byTopic: AiVisibilityMetricRow[];
   byPrompt: AiVisibilityMetricRow[];

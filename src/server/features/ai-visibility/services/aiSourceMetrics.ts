@@ -23,13 +23,17 @@ import { loadAiSources } from "./aiVisibilityResults";
 
 const SOURCE_METRICS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+// Sorting never changes which domains are in scope, so callers may omit it.
+type SourcesScope = Omit<AiPageSourcesInput, "sort" | "order"> &
+  Partial<Pick<AiPageSourcesInput, "sort" | "order">>;
+
 const providerTarget = (domain: string) => domain.replace(/^www\./, "");
 
 /**
  * The domains in the filtered view whose metrics are missing, stale, or
  * half-loaded, split by the provider call each one still needs.
  */
-async function sourceMetricsScope(input: AiPageSourcesInput) {
+async function sourceMetricsScope(input: SourcesScope) {
   const { tracker } = await requireConfiguration(input.projectId);
   const sources = await loadAiSources({
     ...input,
@@ -110,7 +114,7 @@ async function sourceMetricsCost(
 }
 
 export async function estimateAiSourceMetrics(
-  input: AiPageSourcesInput,
+  input: SourcesScope,
 ): Promise<AiSourceMetricsEstimate> {
   const scope = await sourceMetricsScope(input);
   return {
@@ -122,7 +126,7 @@ export async function estimateAiSourceMetrics(
 }
 
 export async function loadAiSourceMetrics(
-  input: LoadAiSourceMetricsInput,
+  input: SourcesScope & Pick<LoadAiSourceMetricsInput, "maxCostUsd">,
   customer: BillingCustomerContext,
 ): Promise<{ loadedDomainCount: number }> {
   if (!(await hasDataforseoAccess()))

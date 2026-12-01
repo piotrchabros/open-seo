@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { aiMatchAssessments } from "@/db/schema";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import {
   loadAiVisibilityMetrics,
@@ -20,7 +21,9 @@ const projectId = "project";
 const createdAt = "2026-10-01T12:00:00.000Z";
 
 /** One completed run with a chatgpt answer per entry; each lists first-mention offsets, `null` for not mentioned. */
-async function seedRun(answers: { own: number | null; rivals: number[] }[]) {
+async function seedRun(
+  answers: { own: number | null; rivals: number[]; cited?: boolean }[],
+) {
   const config = configuration({ engines: ["chatgpt"], prompts: [] });
   const prompts = answers.map((_, index) => ({
     id: `prompt-${index}`,
@@ -67,11 +70,11 @@ async function seedRun(answers: { own: number | null; rivals: number[] }[]) {
       values: { status: "completed", answerMarkdown: "Answer" },
       sources: [],
       matches: brands.map(({ at, ...brand }) => ({
-        id: crypto.randomUUID(),
+        id: brand.own ? `match-${index}-own` : crypto.randomUUID(),
         observationId,
         ...brand,
         mentioned: at !== null,
-        cited: false,
+        cited: brand.own && (answer.cited ?? false),
         firstMention: at,
       })),
     });
@@ -95,6 +98,62 @@ describe("AI visibility metrics", () => {
     });
 
     expect(metrics.overall).toMatchObject({ avgPosition: 2, visibility: 66.7 });
+  });
+
+  it("splits own-brand citations by assessed quality", async () => {
+    await seedRun([
+      { own: 0, rivals: [], cited: true },
+      { own: 0, rivals: [], cited: true },
+      { own: 0, rivals: [], cited: true },
+      { own: 0, rivals: [] },
+    ]);
+    const assessment = (
+      index: number,
+      citationQuality: "primary" | "none" | "passing",
+    ) => ({
+      matchId: `match-${index}-own`,
+      sentiment: "neutral" as const,
+      citationQuality,
+      model: "test",
+      assessedAt: createdAt,
+    });
+    // Answer 3 is mentioned but not cited, so its "passing" does not count.
+    await testDb.db
+      .insert(aiMatchAssessments)
+      .values([
+        assessment(0, "primary"),
+        assessment(1, "none"),
+        assessment(3, "passing"),
+      ]);
+
+    const metrics = await loadAiVisibilityMetrics({
+      projectId,
+      from: "2026-09-28",
+      to: "2026-10-04",
+    });
+
+    expect(metrics.overall.citationQuality).toEqual({
+      primary: 1,
+      supporting: 0,
+      passing: 0,
+      unassessed: 2,
+    });
+  });
+
+  it("ranks the brand among tracked brands by visibility", async () => {
+    await seedRun([
+      { own: 50, rivals: [0, 10] },
+      { own: 0, rivals: [20] },
+      { own: null, rivals: [5] },
+    ]);
+
+    const metrics = await loadAiVisibilityMetrics({
+      projectId,
+      from: "2026-09-28",
+      to: "2026-10-04",
+    });
+
+    expect(metrics.brandRank).toEqual({ position: 3, brands: 3 });
   });
 
   it("holds back movers for windows under seven days", async () => {

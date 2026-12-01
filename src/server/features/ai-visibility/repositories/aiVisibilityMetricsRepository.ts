@@ -44,17 +44,21 @@ function windowFilters(input: MetricWindow) {
   ];
 }
 
+// A boolean column is used bare as a condition: it is 0/1 in SQLite and a
+// real boolean in Postgres, and `col = 1` would fail on the latter.
+const answered = sql`${aiObservations.status} = 'completed' AND ${aiObservations.answerMarkdown} IS NOT NULL`;
+const count = (condition: ReturnType<typeof sql>) =>
+  sql<number>`COALESCE(SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END), 0)`.mapWith(
+    Number,
+  );
+
 /** Per (prompt, engine) counts of the own brand's results in the window. */
 export async function getMetricTallies(input: MetricWindow) {
-  // A boolean column is used bare as a condition: it is 0/1 in SQLite and a
-  // real boolean in Postgres, and `col = 1` would fail on the latter.
-  const answered = sql`${aiObservations.status} = 'completed' AND ${aiObservations.answerMarkdown} IS NOT NULL`;
-  const count = (condition: ReturnType<typeof sql>) =>
-    sql<number>`COALESCE(SUM(CASE WHEN ${condition} THEN 1 ELSE 0 END), 0)`.mapWith(
-      Number,
-    );
   const mentioned = sql`${answered} AND ${aiMatches.mentioned}`;
   const ranked = sql`${answered} AND ${aiMatches.firstMention} IS NOT NULL`;
+  const cited = sql`${answered} AND ${aiMatches.cited}`;
+  const citedAs = (quality: "primary" | "supporting" | "passing") =>
+    count(sql`${cited} AND ${aiMatchAssessments.citationQuality} = ${quality}`);
 
   return db
     .select({
@@ -65,7 +69,13 @@ export async function getMetricTallies(input: MetricWindow) {
       answered: count(answered),
       failed: count(sql`${aiObservations.status} = 'failed'`),
       mentions: count(mentioned),
-      citations: count(sql`${answered} AND ${aiMatches.cited}`),
+      citations: count(cited),
+      citedPrimary: citedAs("primary"),
+      citedSupporting: citedAs("supporting"),
+      citedPassing: citedAs("passing"),
+      citedUnassessed: count(
+        sql`${cited} AND (${aiMatchAssessments.matchId} IS NULL OR ${aiMatchAssessments.citationQuality} = 'none')`,
+      ),
       // Same rule as summarizeAiBrands: 1 + tracked brands mentioned earlier.
       positionTotal:
         sql<number>`COALESCE(SUM(CASE WHEN ${ranked} THEN 1 + (SELECT count(*) FROM ai_matches m2 WHERE m2.observation_id = ${aiObservations.id} AND m2.first_mention IS NOT NULL AND m2.first_mention < ${aiMatches.firstMention}) ELSE 0 END), 0)`.mapWith(
@@ -103,6 +113,23 @@ export async function getMetricTallies(input: MetricWindow) {
       aiPrompts.topic,
       aiPrompts.text,
     );
+}
+
+/** Per tracked brand (domain) in the window: answered collections and mentions. */
+export async function getBrandVisibilityTallies(input: MetricWindow) {
+  return db
+    .select({
+      domain: aiMatches.domain,
+      own: aiMatches.own,
+      answered: count(answered),
+      mentions: count(sql`${answered} AND ${aiMatches.mentioned}`),
+    })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .innerJoin(aiMatches, eq(aiMatches.observationId, aiObservations.id))
+    .where(and(...windowFilters(input)))
+    .groupBy(aiMatches.domain, aiMatches.own);
 }
 
 /** Finished runs started in the window, for the "N runs" caption. */

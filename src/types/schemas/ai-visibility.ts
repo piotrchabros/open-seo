@@ -205,6 +205,9 @@ export const aiSourcesSchema = aiResultsSchema.extend({
 export const aiPageSourcesSchema = aiSourcesSchema.extend({
   period: aiSourcePeriodSchema.optional(),
   limit: z.number().int().min(1).max(1000).default(25),
+  search: z.string().trim().max(200).optional(),
+  sort: z.enum(["answers", "source", "visits", "rating"]).default("answers"),
+  order: z.enum(["asc", "desc"]).default("desc"),
 });
 export const loadAiSourceMetricsSchema = aiPageSourcesSchema.extend({
   maxCostUsd: z.number().min(0).max(100),

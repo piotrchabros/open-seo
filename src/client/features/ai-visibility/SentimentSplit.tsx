@@ -77,3 +77,19 @@ export function SentimentSplit({
     </div>
   );
 }
+
+/** Compact inline counts for table cells; zero buckets are left out. */
+export function SentimentCounts({
+  sentiment,
+}: {
+  sentiment: AiSentimentSplit;
+}) {
+  const parts = (["positive", "neutral", "negative"] as const)
+    .filter((key) => sentiment[key] > 0)
+    .map((key) => `${sentiment[key]} ${key}`);
+  return (
+    <span className="whitespace-nowrap text-xs text-muted-foreground">
+      {parts.length > 0 ? parts.join(" · ") : "—"}
+    </span>
+  );
+}

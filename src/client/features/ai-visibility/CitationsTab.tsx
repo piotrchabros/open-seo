@@ -2,12 +2,15 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import type { SortingState } from "@tanstack/react-table";
 import { toast } from "sonner";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { SegmentedToggle } from "@/client/components/SegmentedToggle";
 import { SkeletonTableRows } from "@/client/components/SkeletonPresets";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { Button } from "@/client/components/ui/button";
+import { Input } from "@/client/components/ui/input";
+import { useDebouncedDraft } from "@/client/hooks/useDebouncedDraft";
 import {
   Select,
   SelectContent,
@@ -22,7 +25,10 @@ import {
   type AiEngine,
   type AiTrackerState,
 } from "@/shared/ai-visibility";
-import type { AiPageSourcesInput } from "@/types/schemas/ai-visibility";
+import {
+  aiPageSourcesSchema,
+  type AiPageSourcesInput,
+} from "@/types/schemas/ai-visibility";
 import { SourceMetricsAction } from "./SourceMetricsAction";
 import { SourcesTable } from "./SourcesTable";
 import { EngineFilter } from "./EngineFilter";
@@ -50,6 +56,20 @@ export function CitationsTab({
   const [exporting, setExporting] = useState(false);
   const queryClient = useQueryClient();
   const [cursor, setCursor] = useState<string | undefined>();
+  const [search, setSearch] = useState("");
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "answers", desc: true },
+  ]);
+  const [searchDraft, setSearchDraft] = useDebouncedDraft(search, (next) => {
+    setSearch(next);
+    setCursor(undefined);
+  });
+  const sortInput = {
+    search: search.trim() || undefined,
+    sort: aiPageSourcesSchema.shape.sort.catch("answers").parse(sorting[0]?.id),
+    order:
+      sorting[0] && !sorting[0].desc ? ("asc" as const) : ("desc" as const),
+  };
   const engines = selectedEngines ?? state.engines;
   const query = useQuery({
     queryKey: [
@@ -59,6 +79,7 @@ export function CitationsTab({
       groupBy,
       ownership,
       engines,
+      sortInput,
       cursor,
     ],
     queryFn: () =>
@@ -70,6 +91,7 @@ export function CitationsTab({
           branded: "all",
           ownership,
           engines,
+          ...sortInput,
           cursor,
         },
       }),
@@ -87,6 +109,7 @@ export function CitationsTab({
           groupBy,
           ownership,
           engines,
+          sortInput,
         ],
         queryFn: () =>
           getAiVisibilitySources({
@@ -97,6 +120,7 @@ export function CitationsTab({
               branded: "all",
               ownership,
               engines,
+              ...sortInput,
               limit: 1000,
             },
           }),
@@ -159,6 +183,7 @@ export function CitationsTab({
                     branded: "all",
                     ownership,
                     engines,
+                    ...sortInput,
                   }}
                 />
               ) : null}
@@ -170,6 +195,13 @@ export function CitationsTab({
             </>
           }
         >
+          <Input
+            value={searchDraft}
+            onChange={(event) => setSearchDraft(event.target.value)}
+            placeholder="Search URL or domain"
+            aria-label="Search URL or domain"
+            className="h-8 w-56"
+          />
           <SegmentedToggle
             showLabels
             items={PERIOD_ITEMS}
@@ -261,6 +293,11 @@ export function CitationsTab({
             rows={query.data.rows}
             groupBy={groupBy}
             engines={state.engines}
+            sorting={sorting}
+            onSortingChange={(updater) => {
+              setSorting(updater);
+              reset();
+            }}
           />
           {query.data.truncated && (
             <p className="p-3 text-center text-xs text-muted-foreground">

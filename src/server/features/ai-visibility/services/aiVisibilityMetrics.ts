@@ -7,6 +7,7 @@ import {
 import { AI_ENGINE_LABELS } from "@/shared/ai-visibility";
 import {
   aiDayWindow,
+  type AiBrandRank,
   type AiVisibilityMetricRow,
   type AiVisibilityMetrics,
   type AiVisibilityMovers,
@@ -19,6 +20,7 @@ import {
 } from "@/types/schemas/ai-visibility";
 import {
   countWindowRuns,
+  getBrandVisibilityTallies,
   getMetricTallies,
   listPromptLabels,
 } from "../repositories/aiVisibilityMetricsRepository";
@@ -78,7 +80,29 @@ function metricRow(identity: RowIdentity, rows: TallyRow[]) {
       negative: sum(rows, "negative"),
       unassessed: sum(rows, "unassessed"),
     },
+    citationQuality: {
+      primary: sum(rows, "citedPrimary"),
+      supporting: sum(rows, "citedSupporting"),
+      passing: sum(rows, "citedPassing"),
+      unassessed: sum(rows, "citedUnassessed"),
+    },
   } satisfies AiVisibilityMetricRow;
+}
+
+/** The own brand's place among the brands tracked in the window, by visibility. Ties share a rank. */
+function brandRank(
+  rows: Awaited<ReturnType<typeof getBrandVisibilityTallies>>,
+): AiBrandRank | null {
+  const own = rows.filter((row) => row.own);
+  const ownAnswered = own.reduce((total, row) => total + row.answered, 0);
+  if (ownAnswered === 0) return null;
+  const ownRate =
+    own.reduce((total, row) => total + row.mentions, 0) / ownAnswered;
+  const competitors = rows.filter((row) => !row.own && row.answered > 0);
+  const ahead = competitors.filter(
+    (row) => row.mentions / row.answered > ownRate,
+  );
+  return { position: ahead.length + 1, brands: competitors.length + 1 };
 }
 
 export async function loadAiVisibilityMetrics(
@@ -94,9 +118,10 @@ export async function loadAiVisibilityMetrics(
     engines: input.engines,
     topic: input.topic,
   };
-  const [rows, runs] = await Promise.all([
+  const [rows, runs, brandRows] = await Promise.all([
     getMetricTallies(window),
     countWindowRuns(window),
+    getBrandVisibilityTallies(window),
   ]);
 
   const byEngine = aiEngineSchema.options.flatMap((engine) => {
@@ -146,6 +171,7 @@ export async function loadAiVisibilityMetrics(
       rows.some((row) => row.engine === engine && row.answered > 0),
     ),
     overall: metricRow({ key: "overall", label: "All engines" }, rows),
+    brandRank: brandRank(brandRows),
     byEngine,
     byTopic,
     byPrompt,

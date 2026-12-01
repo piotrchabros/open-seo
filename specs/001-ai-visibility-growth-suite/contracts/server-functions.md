@@ -13,10 +13,10 @@ All functions follow the same pattern:
 
 | Story | File | Function | Method | Input (beyond `projectId`) | Output |
 |---|---|---|---|---|---|
-| US1 | `serverFunctions/aiVisibilityMetrics.ts` | `getAiVisibilityMetrics` | GET | `from, to, engines?, topic?` | `{ overall, byEngine[], byTopic[], byPrompt[] }` with `visibility, reachIndex, avgPosition, citationRate, sentiment{pos,neu,neg,unassessed}` |
+| US1 | `serverFunctions/aiVisibilityMetrics.ts` | `getAiVisibilityMetrics` | GET | `from, to, engines?, topic?` | `{ overall, byEngine[], byTopic[], byPrompt[] }` with `visibility, reachIndex, avgPosition, citationRate, sentiment{pos,neu,neg,unassessed}, citationQuality{primary,supporting,passing,unassessed}`, plus `brandRank{position, brands} \| null` |
 | US1 | same | `getAiVisibilityMovers` | GET | `from, to, engines?` | `{ eligible: boolean, reason?, movers[{promptId, text, topic, before, after, delta}] }` |
 | US1 | `serverFunctions/ai-visibility.ts` (extend) | `getAiVisibilityResults` | POST | adds `from, to, brand?: 'own'\|domain\|'any', sentiment?` | answers grouped `{date, promptId, prompt, rows[]}` |
-| US1 | same (extend) | `getAiVisibilitySources` | POST | adds `period: '7d'\|'14d'\|'1m'\|'3m'\|'6m'\|'1y'\|'all'` | rows `{url, domain, mentions, byEngine{}, monthlyVisits?, domainRating?}` (Visits/DR are cached values only; this read never calls DataForSEO) |
+| US1 | same (extend) | `getAiVisibilitySources` | POST | adds `period: '7d'\|'14d'\|'1m'\|'3m'\|'6m'\|'1y'\|'all', search?, sort?: 'answers'\|'source'\|'visits'\|'rating', order?: 'asc'\|'desc'` | rows `{url, domain, mentions, byEngine{}, monthlyVisits?, domainRating?}` (Visits/DR are cached values only; this read never calls DataForSEO) |
 | US1 | same | `estimateAiVisibilitySourceMetrics` | GET | the `getAiVisibilitySources` filters (`limit` ignored) | `AiSourceMetricsEstimate { available, domainCount, uncachedDomainCount, costUsd, costCredits }` |
 | US1 | same | `loadAiVisibilitySourceMetrics` | POST | the `getAiVisibilitySources` filters + `maxCostUsd` | `{ loadedDomainCount }`; refuses when the current estimate is higher than `maxCostUsd`; fetches DataForSEO bulk ranks + bulk traffic estimation for domains not cached in the last 30 days |
 | US2 | `serverFunctions/readiness.ts` | `startReadinessAudit` | POST | `urls: string[1..25]` | `{ auditId }` or `ALLOWANCE_EXHAUSTED{limit, used, resetsAt}` |

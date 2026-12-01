@@ -168,6 +168,12 @@ export interface AiPromptResearchResult {
 }
 export type AiSentiment = "positive" | "neutral" | "negative";
 type AiCitationQuality = "primary" | "supporting" | "passing" | "none";
+export const AI_CITATION_QUALITY_LABELS: Record<AiCitationQuality, string> = {
+  primary: "Primary source",
+  supporting: "Supporting source",
+  passing: "Passing mention",
+  none: "Not cited",
+};
 export interface AiCostEstimate {
   promptCount: number;
   engineCount: number;

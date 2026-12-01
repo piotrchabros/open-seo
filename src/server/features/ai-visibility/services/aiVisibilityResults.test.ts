@@ -278,6 +278,26 @@ describe("AI visibility results", () => {
     ]);
   });
 
+  it("searches sources before paging so the total reflects the filter", async () => {
+    await seedRun("baseline", [
+      {
+        markdown: "a",
+        sources: ["https://openseo.so/pricing", "https://ahrefs.com/blog"],
+      },
+    ]);
+    const sources = await loadAiSources({
+      ...query,
+      includeHistory: false,
+      competitorGap: false,
+      groupBy: "url",
+      ownership: "all",
+      search: "AHREFS",
+      limit: 1,
+    });
+    expect(sources.totalCount).toBe(1);
+    expect(sources.rows).toMatchObject([{ url: "https://ahrefs.com/blog" }]);
+  });
+
   it("counts a period's citations across every run, past 50 runs", async () => {
     await seedDailyRuns(51, {
       markdown: "a",
