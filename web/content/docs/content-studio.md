@@ -35,11 +35,11 @@ The wizard has five steps. You can jump between them at any time, and every step
 
 ## Generate and review
 
-On the Article step, select **Generate article** (or **Generate revision** for an optimize item). Writing can take a minute and runs in the background, so you can leave the page. On hosted OpenSEO a line under the button shows how many articles you have written this month and when the allowance resets.
+On the Article step, select **Generate article** (or **Generate revision** for an optimize item). Writing can take a minute and runs in the background, so you can leave the page. On hosted OpenSEO a line under the button shows how many articles you have written this month and when the allowance resets, and the estimated credits for the article appear next to the button.
 
 OpenSEO writes from your brief, the selected documents, your project context and your company profile, in the language of your AI visibility tracker. It is told not to invent statistics, prices, customers or quotes.
 
-Any paragraph that none of your selected documents backs is highlighted in the preview, and the header counts how many passages need a source. In the Markdown these passages are wrapped in `<mark data-unverified>` tags, which most CMSs show as a highlight. Add a source or rewrite each one, then remove the tags before you publish.
+Any paragraph that none of your selected documents backs is highlighted in the preview, and the header counts how many passages need a source. In the Markdown these passages are wrapped in `<mark data-unverified>` tags, which most CMSs show as a highlight. Add a source or rewrite each one, and resolve every highlighted passage before you publish.
 
 - **Edit** lets you change the Markdown and save it as a new version.
 - **Regenerate** writes a new version after you confirm. It uses credits and one article from your monthly allowance.
@@ -54,7 +54,7 @@ An optimize item rewrites the original to pass more readiness checks while keepi
 
 ## Publish and index
 
-OpenSEO doesn't post to your site. Copy the Markdown from the Edit tab into your CMS, publish it, then select **Publish…** and paste the live URL. That marks the article as published, and from then on any AI answer that cites the URL counts toward it.
+OpenSEO doesn't post to your site. Use **Copy** or **Download** in the editor to get the Markdown, with the highlight tags already removed. Paste it into your CMS, publish it, then select **Publish…** and paste the live URL. That marks the article as published, and from then on any AI answer that cites the URL counts toward it.
 
 **Request indexing** sends published URLs to Bing and the other IndexNow search engines. Google doesn't use IndexNow. URLs outside your project's domain are skipped, and your site must host the project's IndexNow key file. If [Search Console](/docs/google-integrations) is connected, OpenSEO then inspects each URL and records whether Google has indexed it. Without Search Console the state stays **Submitted**.
 
@@ -104,7 +104,7 @@ Self-hosted OpenSEO has no allowance or knowledge limit. Usage is billed by Open
 The [MCP server](/docs/mcp) has three content tools:
 
 - `get_content_recommendations` lists the open recommendations.
-- `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It runs in the background and uses credits and allowance like the app.
+- `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It returns the estimated credits (empty when self-hosted), runs in the background and uses credits and allowance like the app. If a check refuses the request, nothing is created.
 - `get_content_item` returns an article's status, why its last generation failed if it did, its citation count and the latest Markdown.
 
 Optimizing, publishing and requesting indexing are only in the app.

@@ -236,6 +236,8 @@ export type ContentItemView = {
   knowledgeBudget: { used: number; limit: number | null };
   /** Monthly article allowance; limit null off hosted. */
   articleUsage: { used: number; limit: number | null; resetsAt: string };
+  /** Credits a generation needs before it starts (hosted pre-check); null off hosted, where OpenRouter bills the key directly. */
+  estimatedCredits: number | null;
   /** Optimize items: changes of the latest generated version, else []. */
   changes: ContentChangeView[];
   /** Optimize items only. */

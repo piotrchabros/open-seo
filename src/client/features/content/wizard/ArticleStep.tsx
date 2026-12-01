@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Copy, Download } from "lucide-react";
 import { toast } from "sonner";
 import { useAppForm } from "@/client/components/form/useAppForm";
 import {
@@ -21,6 +22,8 @@ import {
   TabsTrigger,
 } from "@/client/components/ui/tabs";
 import { InsufficientCreditsError } from "@/client/features/billing/InsufficientCreditsError";
+import { useCopy } from "@/client/hooks/useCopy";
+import { downloadFile } from "@/client/lib/download";
 import {
   getErrorCode,
   getStandardErrorMessage,
@@ -41,7 +44,7 @@ import { ArticleAllowance } from "./ArticleAllowance";
 import { ArticlePreview } from "./ArticlePreview";
 import { GenerationFailedAlert } from "./GenerationFailedAlert";
 import { OptimizeSummary } from "./OptimizeSummary";
-import { countUnverified } from "./unverifiedMarks";
+import { countUnverified, stripUnverifiedMarks } from "./unverifiedMarks";
 import { VersionHistory } from "./VersionHistory";
 import { WizardFooter, type WizardStepProps } from "./WizardFooter";
 
@@ -125,7 +128,7 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
               <Button onClick={() => generate.mutate()}>
                 {failed ? "Retry" : generateLabel}
               </Button>
-              <ArticleAllowance usage={item.articleUsage} />
+              <ArticleAllowance item={item} />
             </div>
           )}
         </>
@@ -173,7 +176,7 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
               This writes a new version and spends credits and one article from
               your monthly allowance. Your current version stays in the history.
             </AlertDialogDescription>
-            <ArticleAllowance usage={item.articleUsage} />
+            <ArticleAllowance item={item} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -243,6 +246,8 @@ function ArticleEditor({
     },
   });
   const unverified = countUnverified(body);
+  const { copy } = useCopy();
+  const publishable = stripUnverifiedMarks(body);
 
   return (
     <Tabs defaultValue="preview">
@@ -251,12 +256,38 @@ function ArticleEditor({
           <TabsTrigger value="preview">Preview</TabsTrigger>
           <TabsTrigger value="edit">Edit</TabsTrigger>
         </TabsList>
-        {unverified > 0 && (
-          <span className="text-sm text-amber-700 dark:text-amber-400">
-            {unverified} {unverified === 1 ? "passage needs" : "passages need"}{" "}
-            a source
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {unverified > 0 && (
+            <span className="text-sm text-amber-700 dark:text-amber-400">
+              {unverified}{" "}
+              {unverified === 1 ? "passage needs" : "passages need"} a source
+            </span>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              void copy(publishable, "Article copied as Markdown.")
+            }
+          >
+            <Copy data-icon="inline-start" />
+            Copy
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              downloadFile(
+                publishable,
+                articleFilename(item.title),
+                "text/markdown",
+              )
+            }
+          >
+            <Download data-icon="inline-start" />
+            Download
+          </Button>
+        </div>
       </div>
       <TabsContent value="preview" className="rounded-lg border p-4 text-sm">
         <ArticlePreview body={body} />
@@ -290,4 +321,13 @@ function ArticleEditor({
       </TabsContent>
     </Tabs>
   );
+}
+
+function articleFilename(title: string) {
+  const slug = title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80);
+  return `${slug || "article"}.md`;
 }

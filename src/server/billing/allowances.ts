@@ -146,6 +146,15 @@ export async function getAllowanceUsage(
   return { used: row?.used ?? 0, limit, resetsAt };
 }
 
+/** Refuses up front when no unit is left this month; claimAllowance still guards the race. No-op off hosted. */
+export async function assertAllowanceLeft(
+  organizationId: string,
+  allowance: GrowthAllowance,
+): Promise<void> {
+  const { used, limit } = await getAllowanceUsage(organizationId, allowance);
+  if (limit !== null && used >= limit) throw exhausted(allowance, limit, used);
+}
+
 /** Claims are kept 13 months, then purged by the daily maintenance cron. */
 export async function purgeExpiredAllowanceClaims(): Promise<void> {
   const now = new Date();

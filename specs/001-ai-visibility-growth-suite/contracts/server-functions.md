@@ -47,7 +47,7 @@ All functions follow the same pattern:
 | US7 | same | `generateArticle` | POST | `itemId` | `{ queued: true }` |
 | US7 | same | `saveContentVersion` / `updateContentStatus` | POST | `itemId, bodyMarkdown` / `itemId, status, publicationUrl?` | item |
 | US7 | same | `requestIndexing` | POST | `itemIds[]` | `{ submitted, skipped[], errors[] }` |
-| US7 | same | `getContentItem` | GET | `itemId` | item (latest version, brief, sources, coverage, change list, readiness before/after) |
+| US7 | same | `getContentItem` | GET | `itemId` | item (latest version, brief, sources, coverage, change list, readiness before/after, estimatedCredits) |
 | US7 | same | `createContentItemFromUpload` | POST (FormData) | `file` (pdf/docx/txt/md/html, ≤ 50,000 chars of text) | `{ itemId }` |
 | US8 | `serverFunctions/traffic.ts` | `getTrafficSetup` / `connectTrafficSite` / `rotateTrafficToken` / `disconnectTrafficSite` | GET/POST | `method` | `{ token? (once), hint, snippets{} }` |
 | US8 | same | `getTrafficOverview` / `getAiTraffic` / `getSeoCrawlerTraffic` / `getTrafficLogs` | GET | `from, to, bots?, statusClass?, cursor?` | see FR-082..086 |

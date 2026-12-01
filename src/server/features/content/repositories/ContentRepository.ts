@@ -131,6 +131,15 @@ async function createItem(
   ]);
 }
 
+/** Its versions, sources and recommendations cascade. */
+async function deleteItem(projectId: string, itemId: string): Promise<void> {
+  await db
+    .delete(contentItems)
+    .where(
+      and(eq(contentItems.id, itemId), eq(contentItems.projectId, projectId)),
+    );
+}
+
 async function getItem(projectId: string, itemId: string) {
   const [row] = await db
     .select(itemWithPrompt)
@@ -818,6 +827,7 @@ async function monthlyCounts(projectId: string, from: string, to: string) {
 
 export const ContentRepository = {
   createItem,
+  deleteItem,
   getItem,
   listItems,
   listItemsByIds,
