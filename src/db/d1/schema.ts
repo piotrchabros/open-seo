@@ -20,3 +20,5 @@ export * from "../every-app-transfer.schema";
 export * from "../growth-allowances.schema";
 export * from "../readiness.schema";
 export * from "../traffic.schema";
+export * from "../project-profile.schema";
+export * from "../schema-markup.schema";

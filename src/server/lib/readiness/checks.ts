@@ -56,7 +56,7 @@ const MAX_INTRO_WORDS = 60;
 const MIN_EXTERNAL_LINKS = 2;
 const MIN_AUTHORITY_SIGNALS = 3;
 
-function isHome(url: URL): boolean {
+export function isHome(url: URL): boolean {
   return /^\/?(index\.(html?|php))?$/i.test(url.pathname);
 }
 
@@ -65,7 +65,7 @@ function isAbout(url: URL): boolean {
   return ABOUT_SEGMENTS.has(last.toLowerCase().replace(/\.html?$/, ""));
 }
 
-function isQuestionHeading(text: string): boolean {
+export function isQuestionHeading(text: string): boolean {
   return text.endsWith("?") || QUESTION_HEADING.test(text);
 }
 
@@ -137,7 +137,7 @@ function checkBreadcrumb({ jsonLd, url }: ReadinessCheckInput) {
     : row("breadcrumb", "fail", "invalid");
 }
 
-function isOrganizationType(type: string): boolean {
+export function isOrganizationType(type: string): boolean {
   return (
     ORGANIZATION_TYPES.has(type) ||
     type.endsWith("Organization") ||

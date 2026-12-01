@@ -1,0 +1,340 @@
+import type { WorkflowStep } from "cloudflare:workers";
+import { AuditRepository } from "@/server/features/audit/repositories/AuditRepository";
+import { JS_SHELL_ERROR } from "@/server/features/readiness/services/readinessAuditJob";
+import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
+import { claimAllowance, releaseAllowance } from "@/server/billing/allowances";
+import { AppError } from "@/server/lib/errors";
+import { isHome } from "@/server/lib/readiness/checks";
+import { fetchReadinessPage } from "@/server/lib/readiness/fetchPage";
+import {
+  extractJsonLdNodes,
+  validateJsonLd,
+} from "@/server/lib/schema-org/extract";
+import {
+  matchesType,
+  recommendationTypeFor,
+} from "@/server/lib/schema-org/rules";
+import { discoverSiteUrls } from "@/server/lib/scrape";
+import { pgStep } from "@/server/workflows/pgStep";
+import type { GrowthJobParams } from "@/server/workflows/growthJobs";
+import { AuditStatus } from "@/shared/audit-status";
+import {
+  SCHEMA_OPEN_STAGES,
+  type SchemaGeneratableType,
+  type SchemaHistoryPage,
+  type SchemaReasonKey,
+  type SchemaRecommendationStage,
+} from "@/types/schemas/schemaMarkup";
+
+// Fetching a page is free, so a step may retry.
+const FREE_STEP = {
+  retries: { limit: 2, delay: "10 seconds" as const },
+  timeout: "2 minutes" as const,
+};
+// Claiming allowance units must not repeat.
+const SINGLE_ATTEMPT = {
+  retries: { limit: 0, delay: "1 second" as const },
+  timeout: "2 minutes" as const,
+};
+const SITE_MAX_PAGES = 50;
+const AUDIT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+const domainOf = (url: string) =>
+  new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+
+/** The page has a node of this type and none of its required properties are missing. */
+const passes = (page: SchemaHistoryPage, type: SchemaGeneratableType) =>
+  page.types.some((t) => matchesType(type, t)) &&
+  !page.issues.some(
+    (i) => i.severity === "critical" && matchesType(type, i.type),
+  );
+
+const keyOf = (type: string, pageUrl: string | null) =>
+  `${type}\n${pageUrl ?? ""}`;
+
+const isOpen = (stage: SchemaRecommendationStage) =>
+  SCHEMA_OPEN_STAGES.some((s) => s === stage);
+
+/**
+ * Reads the JSON-LD of one page or up to 50 pages of a site, one step per
+ * page, then resolves the recommendations it finds deployed and raises new
+ * ones. In site mode each page beyond the root claims an allowance unit; a
+ * page that could not be checked gives its unit back.
+ */
+export async function runSchemaCheckJob(
+  {
+    projectId,
+    organizationId,
+    subjectId: checkId,
+    rootPageId,
+  }: Pick<GrowthJobParams, "projectId" | "organizationId" | "subjectId"> & {
+    rootPageId: string;
+  },
+  step: WorkflowStep,
+): Promise<void> {
+  const release = (subjectId: string) =>
+    releaseAllowance({
+      organizationId,
+      allowance: "schema_site_page",
+      subjectId,
+    });
+  // Releasing a page that never claimed a unit is a no-op.
+  let pageIds = [rootPageId];
+
+  try {
+    const started = await pgStep(step, "start", FREE_STEP, () =>
+      SchemaMarkupRepository.markRunning(projectId, checkId),
+    );
+    if (!started) return;
+
+    const discovered = await pgStep(step, "discover", FREE_STEP, async () => {
+      let found: string[] = [];
+      if (started.mode === "site") {
+        const audit = await AuditRepository.getLatestAuditForProject(projectId);
+        const auditIsFresh =
+          audit?.status === AuditStatus.Completed &&
+          audit.completedAt !== null &&
+          Date.now() - Date.parse(audit.completedAt) <= AUDIT_MAX_AGE_MS &&
+          domainOf(audit.startUrl) === started.domain;
+        found = auditIsFresh
+          ? (await AuditRepository.getPagesForAudit(audit.id))
+              .filter(
+                (p) =>
+                  p.statusCode !== null &&
+                  p.statusCode >= 200 &&
+                  p.statusCode < 300,
+              )
+              .map((p) => p.url)
+          : (await discoverSiteUrls(started.rootUrl, SITE_MAX_PAGES)).urls;
+      }
+      const urls = [...new Set([started.rootUrl, ...found])].slice(
+        0,
+        SITE_MAX_PAGES,
+      );
+      return urls.map((url, i) => ({
+        id: i === 0 ? rootPageId : crypto.randomUUID(),
+        url,
+      }));
+    });
+    pageIds = discovered.map((p) => p.id);
+
+    // The service claimed the root page's unit before starting the job; stop
+    // at the first page the month's allowance no longer covers.
+    const admitted =
+      started.mode === "site"
+        ? await pgStep(step, "claim", SINGLE_ATTEMPT, async () => {
+            const pages = discovered.slice(0, 1);
+            for (const page of discovered.slice(1)) {
+              try {
+                await claimAllowance({
+                  organizationId,
+                  allowance: "schema_site_page",
+                  subjectIds: [page.id],
+                });
+              } catch (error) {
+                if (
+                  error instanceof AppError &&
+                  error.code === "ALLOWANCE_EXHAUSTED"
+                )
+                  break;
+                throw error;
+              }
+              pages.push(page);
+            }
+            return pages;
+          })
+        : discovered;
+
+    for (const [i, page] of admitted.entries()) {
+      await pgStep(step, `page-${i}`, FREE_STEP, async () => {
+        const saveUnreachable = async (error: string) => {
+          await SchemaMarkupRepository.savePage(projectId, checkId, {
+            id: page.id,
+            url: page.url,
+            status: "unreachable",
+            error,
+            types: [],
+            issues: [],
+          });
+          await release(page.id);
+        };
+
+        const fetched = await fetchReadinessPage(page.url);
+        if (!fetched.ok) {
+          await saveUnreachable(fetched.error);
+          return null;
+        }
+        const { analyzeHtml } =
+          await import("@/server/lib/audit/page-analyzer");
+        const analysis = analyzeHtml(
+          fetched.html,
+          fetched.finalUrl,
+          fetched.status,
+          0,
+        );
+        if (analysis.javascriptShell) {
+          await saveUnreachable(JS_SHELL_ERROR);
+          return null;
+        }
+        const { types, issues } = validateJsonLd(
+          extractJsonLdNodes(analysis.jsonLdScripts),
+        );
+        const status =
+          types.length === 0 && issues.length === 0
+            ? "no_schema"
+            : issues.some((issue) => issue.severity !== "recommended")
+              ? "has_issues"
+              : "ok";
+        // The page keeps the URL it was asked for, so a re-check of the same
+        // URL finds it even after redirects.
+        await SchemaMarkupRepository.savePage(projectId, checkId, {
+          id: page.id,
+          url: page.url,
+          status,
+          error: null,
+          types,
+          issues,
+        });
+        return null;
+      });
+    }
+
+    await pgStep(step, "recommend", FREE_STEP, async () => {
+      const [pages, existing] = await Promise.all([
+        SchemaMarkupRepository.listPages(projectId, checkId),
+        SchemaMarkupRepository.listRecommendations(projectId, {
+          domain: started.domain,
+          includeDismissed: true,
+        }),
+      ]);
+      const checked = pages.filter((p) => p.status !== "unreachable");
+      const now = new Date().toISOString();
+
+      // A page recommendation is judged on its own page, a site one on every
+      // checked page; a recommendation whose page was not checked stays as is.
+      const blocked = new Set<string>();
+      for (const rec of existing) {
+        const key = keyOf(rec.schemaType, rec.pageUrl);
+        if (!isOpen(rec.stage)) {
+          if (rec.stage === "dismissed") blocked.add(key);
+          continue;
+        }
+        const targets = rec.pageUrl
+          ? checked.filter((p) => p.url === rec.pageUrl)
+          : checked;
+        if (targets.some((p) => passes(p, rec.schemaType))) {
+          await SchemaMarkupRepository.transitionRecommendation(
+            projectId,
+            rec.id,
+            SCHEMA_OPEN_STAGES,
+            { stage: "resolved", resolvedAt: now },
+          );
+          continue;
+        }
+        blocked.add(key);
+        if (targets.length > 0 && rec.stage === "recheck") {
+          await SchemaMarkupRepository.transitionRecommendation(
+            projectId,
+            rec.id,
+            ["recheck"],
+            { stage: "deploy" },
+          );
+        }
+      }
+
+      const candidates: {
+        schemaType: SchemaGeneratableType;
+        pageUrl: string | null;
+        priority: number;
+        reasonKey: SchemaReasonKey;
+      }[] = [];
+      if (checked.length > 0) {
+        if (!checked.some((p) => passes(p, "Organization")))
+          candidates.push({
+            schemaType: "Organization",
+            pageUrl: null,
+            priority: 5,
+            reasonKey: "missing_organization",
+          });
+        if (!checked.some((p) => passes(p, "WebSite")))
+          candidates.push({
+            schemaType: "WebSite",
+            pageUrl: null,
+            priority: 4,
+            reasonKey: "missing_website",
+          });
+      }
+      for (const page of checked) {
+        if (!isHome(new URL(page.url)) && !passes(page, "BreadcrumbList"))
+          candidates.push({
+            schemaType: "BreadcrumbList",
+            pageUrl: page.url,
+            priority: 2,
+            reasonKey: "missing_breadcrumb",
+          });
+        for (const issue of page.issues) {
+          if (issue.severity !== "critical") continue;
+          const schemaType = recommendationTypeFor(issue.type);
+          // Site-wide types are raised above; other types stay in history.
+          if (
+            !schemaType ||
+            schemaType === "Organization" ||
+            schemaType === "WebSite"
+          )
+            continue;
+          candidates.push({
+            schemaType,
+            pageUrl: page.url,
+            priority: 4,
+            reasonKey: "critical_issues",
+          });
+        }
+      }
+
+      const rows = candidates
+        .filter((c) => {
+          const key = keyOf(c.schemaType, c.pageUrl);
+          if (blocked.has(key)) return false;
+          blocked.add(key);
+          return true;
+        })
+        .map((c) => ({
+          ...c,
+          id: crypto.randomUUID(),
+          projectId,
+          domain: started.domain,
+          scope: c.pageUrl ? ("page" as const) : ("site" as const),
+          sourceCheckId: checkId,
+          createdAt: now,
+          updatedAt: now,
+        }));
+      await SchemaMarkupRepository.insertRecommendations(rows);
+      return null;
+    });
+
+    await pgStep(step, "complete", FREE_STEP, async () => {
+      await SchemaMarkupRepository.completeCheck(projectId, checkId, {
+        status: "completed",
+        completedAt: new Date().toISOString(),
+      });
+      return null;
+    });
+  } catch (error) {
+    await pgStep(step, "fail", FREE_STEP, async () => {
+      // Read saved pages from the database: a replayed Workflow skips the
+      // cached page steps, so in-memory state would miss them.
+      const saved = new Set(
+        (await SchemaMarkupRepository.listPages(projectId, checkId)).map(
+          (p) => p.id,
+        ),
+      );
+      await Promise.all(pageIds.filter((id) => !saved.has(id)).map(release));
+      await SchemaMarkupRepository.completeCheck(projectId, checkId, {
+        status: "failed",
+        completedAt: new Date().toISOString(),
+      });
+      return null;
+    });
+    throw error;
+  }
+}

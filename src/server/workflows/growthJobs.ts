@@ -12,7 +12,7 @@ type GrowthJobBase = {
 export type GrowthJobParams = GrowthJobBase &
   (
     | { kind: "readinessAudit" }
-    | { kind: "schemaCheck" }
+    | { kind: "schemaCheck"; rootPageId: string }
     | { kind: "promptClassification" }
     | { kind: "brandAnalysis" }
     | { kind: "articleGeneration" }

@@ -228,12 +228,12 @@ These rules come from plan.md and the review guidelines:
 
 ### Implementation for User Story 3
 
-- [ ] T061 [P] [US3] Create `project_profiles` and `project_profile_links` in `src/db/project-profile.schema.ts` and `src/db/pg/project-profile.schema.ts`:
+- [x] T061 [P] [US3] Create `project_profiles` and `project_profile_links` in `src/db/project-profile.schema.ts` and `src/db/pg/project-profile.schema.ts`:
   - `project_profiles`: `project_id` PK FK 1:1, `legal_name`, `logo_url` "validated http(s)", `street`, `locality`, `region`, `postal_code`, `country_code`, `phone`, `email`, `founding_date` "`YYYY` or `YYYY-MM-DD`" (all nullable), plus `updated_at` and `updated_by`.
   - `project_profile_links`: `id`, `project_id` FK, `url`, unique per project.
 
   Generate both migrations.
-- [ ] T062 [P] [US3] Create the tables in `src/db/schema-markup.schema.ts` and `src/db/pg/schema-markup.schema.ts`:
+- [x] T062 [P] [US3] Create the tables in `src/db/schema-markup.schema.ts` and `src/db/pg/schema-markup.schema.ts`:
   - `schema_checks`: `mode` enum `page | site`, `root_url`, `domain`, `status` enum `queued | running | completed | failed`, timestamps.
   - `schema_check_pages`: `status` enum `checked | unreachable | no_schema | has_issues | ok`.
   - `schema_page_types`: PK `(page_id, type)`.
@@ -249,25 +249,25 @@ These rules come from plan.md and the review guidelines:
     - a partial unique index on `(project_id, domain, schema_type, coalesce(page_url,''))` where `stage NOT IN ('resolved','dismissed')`
 
   Generate both migrations.
-- [ ] T063 [P] [US3] Add Zod schemas in `src/types/schemas/schemaMarkup.ts` (`startSchemaCheckSchema` `{projectId, mode, url}`; recommendation id inputs; overview filters `result?, type?, groupBySite?`) and in `src/types/schemas/projectProfile.ts` (the typed profile fields plus `sameAs: url[]`).
-- [ ] T064 [P] [US3] Implement the rules table `src/server/lib/schema-org/rules.ts` with required and recommended properties for Organization, LocalBusiness, WebSite, WebPage, BreadcrumbList, FAQPage, HowTo, Article/BlogPosting, Product and Service. Add `validateJsonLd(nodes)` to `src/server/lib/schema-org/extract.ts`, returning types found plus issues `{type, property, severity}`.
-- [ ] T065 [P] [US3] Implement deterministic generators in `src/server/lib/schema-org/generate.ts`: `generateOrganization(profile, project)` (LocalBusiness when an address is set), `generateWebSite`, `generateBreadcrumb(url)`, `generateFaq(analysis)` from question headings and the paragraph after each, and `generateArticle(analysis, url)`. Each returns pretty JSON-LD plus `instructions[]` ("paste into `<head>` of …").
-- [ ] T066 [US3] Implement `src/server/features/project-profile/services/ProjectProfileService.ts` with a repository: `getProfile` and `updateProfile`, using `runBatch` to replace the links.
-- [ ] T067 [US3] Implement `src/server/features/schema-markup/repositories/SchemaMarkupRepository.ts`: check, page, type and issue writes (idempotent per page by deleting and reinserting its children), plus recommendation upsert and stage transitions, all scoped by `project_id`.
-- [ ] T068 [US3] Implement the `schemaCheck` handler in `src/server/features/schema-markup/services/schemaCheckJob.ts`.
+- [x] T063 [P] [US3] Add Zod schemas in `src/types/schemas/schemaMarkup.ts` (`startSchemaCheckSchema` `{projectId, mode, url}`; recommendation id inputs; overview filters `result?, type?, groupBySite?`) and in `src/types/schemas/projectProfile.ts` (the typed profile fields plus `sameAs: url[]`).
+- [x] T064 [P] [US3] Implement the rules table `src/server/lib/schema-org/rules.ts` with required and recommended properties for Organization, LocalBusiness, WebSite, WebPage, BreadcrumbList, FAQPage, HowTo, Article/BlogPosting, Product and Service. Add `validateJsonLd(nodes)` to `src/server/lib/schema-org/extract.ts`, returning types found plus issues `{type, property, severity}`.
+- [x] T065 [P] [US3] Implement deterministic generators in `src/server/lib/schema-org/generate.ts`: `generateOrganization(profile, project)` (LocalBusiness when an address is set), `generateWebSite`, `generateBreadcrumb(url)`, `generateFaq(analysis)` from question headings and the paragraph after each, and `generateArticle(analysis, url)`. Each returns pretty JSON-LD plus `instructions[]` ("paste into `<head>` of …").
+- [x] T066 [US3] Implement `src/server/features/project-profile/services/ProjectProfileService.ts` with a repository: `getProfile` and `updateProfile`, using `runBatch` to replace the links.
+- [x] T067 [US3] Implement `src/server/features/schema-markup/repositories/SchemaMarkupRepository.ts`: check, page, type and issue writes (idempotent per page by deleting and reinserting its children), plus recommendation upsert and stage transitions, all scoped by `project_id`.
+- [x] T068 [US3] Implement the `schemaCheck` handler in `src/server/features/schema-markup/services/schemaCheckJob.ts`.
   - **Page mode** fetches one URL.
   - **Site mode** discovers URLs with `discoverSiteUrls` (`src/server/lib/scrape.ts`), or from the latest `audit_pages` when that is newer than 7 days. It is capped by `claimAllowance('schema_site_page')` and runs fetch → `analyzeHtml` → `extractJsonLdNodes` → `validateJsonLd` → save.
   - After the check, it derives site-level recommendations (missing Organization/WebSite on the home page; missing Breadcrumb on deep pages; critical issues) with priority and `reason_key`. A recommendation in `recheck` becomes `resolved` when the type is now present without critical issues, and goes back to `deploy` otherwise.
 
   Register the handler in `GrowthJobWorkflow.ts`.
-- [ ] T069 [US3] Implement `src/server/features/schema-markup/services/SchemaMarkupService.ts` with `startCheck`, `getOverview` (recommendations plus history grouped by domain, with result and type filters), `generateMarkup` (stage `generate → deploy`, stores `generated_markup`), `markDeployed` (stage → `recheck`, starts a page-mode check of the affected URL), and `dismiss`.
-- [ ] T070 [US3] Add one invariant test in `src/server/features/schema-markup/services/SchemaMarkupService.test.ts`: the stage moves generate → deploy → recheck, and a re-check that finds a valid Organization node resolves the recommendation while a missing one returns it to `deploy`.
+- [x] T069 [US3] Implement `src/server/features/schema-markup/services/SchemaMarkupService.ts` with `startCheck`, `getOverview` (recommendations plus history grouped by domain, with result and type filters), `generateMarkup` (stage `generate → deploy`, stores `generated_markup`), `markDeployed` (stage → `recheck`, starts a page-mode check of the affected URL), and `dismiss`.
+- [x] T070 [US3] Add one invariant test in `src/server/features/schema-markup/services/SchemaMarkupService.test.ts`: the stage moves generate → deploy → recheck, and a re-check that finds a valid Organization node resolves the recommendation while a missing one returns it to `deploy`.
 - [ ] T071 [US3] Add the server functions in `src/serverFunctions/schema.ts` (`startSchemaCheck`, `getSchemaOverview`, `generateSchemaMarkup`, `markSchemaDeployed`, `dismissSchemaRecommendation`) and in `src/serverFunctions/projectProfile.ts` (`getProjectProfile`, `updateProjectProfile`).
 - [ ] T072 [P] [US3] Add the route `src/routes/_app/p/$projectId/schema.tsx` and a nav entry under "My Site".
 - [ ] T073 [P] [US3] Build `src/client/features/schema-markup/SchemaLoopBanner.tsx` (check → generate → deploy → re-check stepper showing the current stage; dismissible) and `src/client/features/schema-markup/SchemaCheckForm.tsx` (single page / whole site toggle, URL defaults to the project domain).
 - [ ] T074 [P] [US3] Build `src/client/features/schema-markup/SchemaRecommendations.tsx` (type, recommendation, site, why now, priority bars, Generate/Download/Mark deployed actions, and a code dialog with copy button and instructions) and `src/client/features/schema-markup/SchemaHistory.tsx` (filters for result and type, group by site, search, and a "Check again" row action).
 - [ ] T075 [P] [US3] Build `src/client/features/project-profile/ProjectProfileForm.tsx`, a TanStack Form for the typed profile fields and sameAs links, used from the schema page when the profile is incomplete. US6 mounts it later under Knowledge → Company profile.
-- [ ] T076 [US3] Add the MCP tools `check_schema_markup`, `get_schema_recommendations` and `generate_schema_markup` in `src/server/mcp/tools/schema-markup-tools.ts`, register them, and bump the plugin versions.
+- [x] T076 [US3] Add the MCP tools `check_schema_markup`, `get_schema_recommendations` and `generate_schema_markup` in `src/server/mcp/tools/schema-markup-tools.ts`, register them, and bump the plugin versions.
 
 **Checkpoint**: US3 works on its own. Fix text from the US2 audit can link to the schema page.
 

@@ -32,6 +32,7 @@ import {
   rankCheckRuns,
   readinessAudits,
   reportTemplates,
+  schemaChecks,
   reports,
   samSessions,
   session,
@@ -318,7 +319,21 @@ async function buildInventory(userId: string, organizationIds: string[]) {
           ),
         ),
     )
-  ).map((row) => row.id);
+  )
+    .concat(
+      await inProjects(() =>
+        db
+          .select({ id: schemaChecks.id })
+          .from(schemaChecks)
+          .where(
+            and(
+              inArray(schemaChecks.projectId, projectIds),
+              inArray(schemaChecks.status, ["queued", "running"]),
+            ),
+          ),
+      ),
+    )
+    .map((row) => row.id);
 
   return {
     projectIds,

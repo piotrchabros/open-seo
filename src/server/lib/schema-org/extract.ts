@@ -1,3 +1,6 @@
+import type { SchemaIssue } from "@/types/schemas/schemaMarkup";
+import { ruleFor } from "./rules";
+
 export type JsonLdNode = { types: string[]; data: Record<string, unknown> };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -41,4 +44,45 @@ export function extractJsonLdNodes(scripts: string[]): {
     }
   });
   return { nodes, errors };
+}
+
+function isPresent(value: unknown): boolean {
+  if (value === null || value === undefined) return false;
+  if (typeof value === "string") return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+/** Lists the found types and the rule violations of each typed node. */
+export function validateJsonLd(extracted: {
+  nodes: JsonLdNode[];
+  errors: string[];
+}): { types: string[]; issues: SchemaIssue[] } {
+  const types = new Set<string>();
+  const issues: SchemaIssue[] = [];
+  for (const node of extracted.nodes) {
+    for (const type of node.types) {
+      types.add(type);
+      const rule = ruleFor(type);
+      if (!rule) continue;
+      for (const property of rule.required) {
+        if (!isPresent(node.data[property])) {
+          issues.push({ type, property, severity: "critical" });
+        }
+      }
+      for (const property of rule.recommended) {
+        if (!isPresent(node.data[property])) {
+          issues.push({ type, property, severity: "recommended" });
+        }
+      }
+    }
+  }
+  const parseErrors = extracted.errors.map(
+    (): SchemaIssue => ({
+      type: "JSON-LD",
+      property: null,
+      severity: "parse_error",
+    }),
+  );
+  return { types: [...types], issues: [...issues, ...parseErrors] };
 }

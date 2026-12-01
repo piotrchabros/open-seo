@@ -407,6 +407,13 @@
       "when": 1796096996244,
       "tag": "0057_lame_tomas",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796097978568,
+      "tag": "0058_schema_markup",
+      "breakpoints": true
     }
   ]
 }

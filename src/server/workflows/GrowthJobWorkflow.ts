@@ -5,6 +5,7 @@ import {
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
 import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
+import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
 import type { GrowthJobParams } from "./growthJobs";
 import { yieldingStep } from "./yieldingStep";
 import { runPromptClassification } from "@/server/features/prompt-intelligence/services/promptClassificationJob";
@@ -19,15 +20,18 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
   GrowthJobParams
 > {
   async run(event: WorkflowEvent<GrowthJobParams>, engineStep: WorkflowStep) {
-    const { kind } = event.payload;
-    switch (kind) {
+    const payload = event.payload;
+    switch (payload.kind) {
       case "readinessAudit":
-        return runReadinessAuditJob(event.payload, yieldingStep(engineStep));
+        return runReadinessAuditJob(payload, yieldingStep(engineStep));
       case "schemaCheck":
+        return runSchemaCheckJob(payload, yieldingStep(engineStep));
       case "brandAnalysis":
       case "articleGeneration":
       case "knowledgeIngest":
-        throw new NonRetryableError(`Growth job ${kind} has no handler yet`);
+        throw new NonRetryableError(
+          `Growth job ${payload.kind} has no handler yet`,
+        );
       case "promptClassification":
         return runPromptClassification(yieldingStep(engineStep), event.payload);
     }

@@ -1,0 +1,123 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { WorkflowStep } from "cloudflare:workers";
+import type { GrowthJobParams } from "@/server/workflows/growthJobs";
+import { SchemaMarkupService } from "./SchemaMarkupService";
+import { runSchemaCheckJob } from "./schemaCheckJob";
+
+const { testDb, createWorkflow } = await vi.hoisted(async () => {
+  const { createAiVisibilityTestDb } =
+    await import("@/server/features/ai-visibility/aiVisibilityTestDb");
+  return {
+    testDb: await createAiVisibilityTestDb(),
+    createWorkflow:
+      vi.fn<
+        (options: { id: string; params: GrowthJobParams }) => Promise<void>
+      >(),
+  };
+});
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    DATABASE_PROVIDER: "d1",
+    GROWTH_JOB_WORKFLOW: { create: createWorkflow },
+  },
+}));
+vi.mock("@/db", () => ({
+  db: testDb.db,
+  withPgClient: <T>(fn: () => Promise<T>) => fn(),
+}));
+vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
+vi.mock("@/server/lib/runtime-env", () => ({
+  isHostedServerAuthMode: async () => true,
+  getOptionalEnvValue: async () => undefined,
+}));
+vi.mock("@/server/billing/subscription", () => ({
+  getPaidPlanId: async () => null,
+}));
+
+const page = (head: string) => `<html lang="en"><head><title>Home</title>${head}
+</head><body><h1>Home</h1><p>We sell bikes. Bikes are fun to ride.</p>
+<a href="https://a.example.org/x">A</a></body></html>`;
+const ORGANIZATION = `<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Organization","name":"Bikes"}</script>`;
+
+let html = page("");
+
+const customer = {
+  userId: "user",
+  userEmail: "user@example.com",
+  organizationId: "organization",
+  projectId: "project",
+};
+const step = {
+  do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
+} as unknown as WorkflowStep;
+
+async function runLatestCheck() {
+  const params = createWorkflow.mock.lastCall?.[0].params;
+  if (params?.kind !== "schemaCheck") throw new Error("no schema check queued");
+  await runSchemaCheckJob(params, step);
+}
+
+const stages = async () =>
+  Object.fromEntries(
+    (await SchemaMarkupService.getOverview(customer)).recommendations.map(
+      (rec) => [rec.schemaType, rec.stage],
+    ),
+  );
+
+beforeEach(async () => {
+  await testDb.seedProject();
+  html = page("");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.hostname === "cloudflare-dns.com")
+        return Response.json({ Status: 0, Answer: [] });
+      if (url.pathname === "/robots.txt")
+        return new Response("", { status: 404 });
+      return new Response(html, { headers: { "content-type": "text/html" } });
+    }),
+  );
+});
+
+it("a re-check resolves deployed markup it finds and returns missing markup to deploy", async () => {
+  await SchemaMarkupService.startCheck({
+    customer,
+    mode: "page",
+    url: "https://openseo.so/",
+  });
+  await runLatestCheck();
+  expect(await stages()).toEqual({
+    Organization: "generate",
+    WebSite: "generate",
+  });
+
+  const { recommendations } = await SchemaMarkupService.getOverview(customer);
+  for (const rec of recommendations) {
+    await SchemaMarkupService.generateMarkup({
+      projectId: "project",
+      recommendationId: rec.id,
+    });
+  }
+  expect(await stages()).toEqual({ Organization: "deploy", WebSite: "deploy" });
+
+  for (const rec of recommendations) {
+    await SchemaMarkupService.markDeployed({
+      customer,
+      recommendationId: rec.id,
+    });
+  }
+  expect(await stages()).toEqual({
+    Organization: "recheck",
+    WebSite: "recheck",
+  });
+
+  html = page(ORGANIZATION);
+  await runLatestCheck();
+  expect(await stages()).toEqual({
+    Organization: "resolved",
+    WebSite: "deploy",
+  });
+});
