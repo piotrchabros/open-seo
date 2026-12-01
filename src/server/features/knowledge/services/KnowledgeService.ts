@@ -5,6 +5,7 @@ import {
   type BillingCustomerContext,
 } from "@/server/billing/subscription";
 import { KnowledgeRepository } from "@/server/features/knowledge/repositories/KnowledgeRepository";
+import { getTopicExcerpts } from "@/server/features/knowledge/services/knowledgeExcerpts";
 import {
   baseOf,
   catalogView,
@@ -425,6 +426,7 @@ export const KnowledgeService = {
   deleteItems,
   restoreItems,
   createCatalogsFromTopics,
+  getTopicExcerpts,
   uploadDocument,
   addText,
   addUrl,

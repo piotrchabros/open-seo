@@ -452,6 +452,31 @@ async function getDocumentForIngest(
   return doc ?? null;
 }
 
+/** The first `maxChars` characters of each given document's text, in the org. */
+async function getTextPrefixes(
+  organizationId: string,
+  documentIds: string[],
+  maxChars: number,
+): Promise<{ documentId: string; text: string }[]> {
+  if (documentIds.length === 0) return [];
+  return db
+    .select({
+      documentId: knowledgeDocumentTexts.documentId,
+      text: sql<string>`substr(${knowledgeDocumentTexts.content}, 1, CAST(${maxChars} AS INTEGER))`,
+    })
+    .from(knowledgeDocumentTexts)
+    .innerJoin(
+      knowledgeDocuments,
+      eq(knowledgeDocuments.id, knowledgeDocumentTexts.documentId),
+    )
+    .where(
+      and(
+        eq(knowledgeDocuments.organizationId, organizationId),
+        inArray(knowledgeDocumentTexts.documentId, documentIds),
+      ),
+    );
+}
+
 async function completeIngest(
   documentId: string,
   materials: KnowledgeMaterial[],
@@ -555,6 +580,7 @@ export const KnowledgeRepository = {
   trashItems,
   restoreItems,
   getDocumentForIngest,
+  getTextPrefixes,
   completeIngest,
   failIngest,
   purgeTrashedBefore,

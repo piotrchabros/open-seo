@@ -111,3 +111,55 @@ it("concurrent uploads over the character limit admit exactly one, and trashing 
   });
   await expect(add()).resolves.toHaveProperty("documentId");
 });
+
+it("topic excerpts put the project's matching live documents before the shared base, capped per excerpt", async () => {
+  const addDoc = async (
+    catalogId: string,
+    name: string,
+    text: string,
+    projectId = scope.projectId,
+  ) =>
+    (
+      await KnowledgeService.addText({
+        customer: { ...customer, projectId },
+        catalogId,
+        name,
+        text,
+      })
+    ).documentId;
+
+  const { catalogId } = await KnowledgeService.createCatalog({
+    ...scope,
+    name: "Pricing",
+    base: "project",
+  });
+  await addDoc(catalogId, "topic", "t".repeat(5_000));
+  const trashedId = await addDoc(catalogId, "trashed", "x");
+  await KnowledgeService.deleteItems({
+    ...scope,
+    catalogIds: [],
+    documentIds: [trashedId],
+  });
+
+  const other = await KnowledgeService.createCatalog({
+    ...scope,
+    projectId: "project-2",
+    name: "Pricing",
+    base: "project",
+  });
+  await addDoc(other.catalogId, "other project", "o", "project-2");
+
+  const shared = await KnowledgeService.createCatalog({
+    ...scope,
+    name: "Shared",
+    base: "shared",
+  });
+  await addDoc(shared.catalogId, "shared", "s".repeat(5_000));
+
+  expect(
+    await KnowledgeService.getTopicExcerpts({ ...scope, topic: "pricing" }),
+  ).toEqual([
+    { name: "topic", text: "t".repeat(2_000) },
+    { name: "shared", text: "s".repeat(2_000) },
+  ]);
+});
