@@ -1,5 +1,5 @@
 {
-  "id": "90fa25d8-1e5f-4b50-86fc-0fd78b77d1ad",
+  "id": "260a46f8-eb02-4b84-9297-18417bbd551f",
   "prevId": "9e5182cf-d22f-4457-8b47-e3684374c18b",
   "version": "7",
   "dialect": "postgresql",
@@ -9717,12 +9717,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "proposed_prompt": {
-          "name": "proposed_prompt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "revises_item_id": {
           "name": "revises_item_id",
           "type": "text",
@@ -9757,6 +9751,12 @@
         },
         "generation_status": {
           "name": "generation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "generation_error": {
+          "name": "generation_error",
           "type": "text",
           "primaryKey": false,
           "notNull": false

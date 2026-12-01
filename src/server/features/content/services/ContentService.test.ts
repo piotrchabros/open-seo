@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
+import { AppError } from "@/server/lib/errors";
 import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
 import { ContentRepository } from "../repositories/ContentRepository";
@@ -51,6 +52,12 @@ vi.mock("@/server/lib/openrouter", () => ({
 vi.mock("@/server/lib/chatAgent", () => ({
   requireOpenRouterCostUsd: async () => 0,
 }));
+
+// Runs each workflow step inline, once.
+const step = {
+  do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
+} as unknown as WorkflowStep;
 
 const customer = {
   organizationId: "organization",
@@ -151,10 +158,6 @@ it("generation keeps the user's brief and marks unsourced paragraphs", async () 
 
   const [[{ params }]] = createWorkflow.mock.calls;
   if (params.kind !== "articleGeneration") throw new Error(params.kind);
-  const step = {
-    do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
-  } as unknown as WorkflowStep;
   await runArticleGenerationJob(params, step);
 
   const item = await ContentService.getItem({
@@ -168,6 +171,37 @@ it("generation keeps the user's brief and marks unsourced paragraphs", async () 
     "<mark data-unverified>Unsourced claim.</mark>",
   );
   expect(item.status).toBe("draft");
+});
+
+it("a failed generation stores its error code and a retry clears it", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  const getItem = () =>
+    ContentService.getItem({
+      organizationId: "organization",
+      projectId: "project",
+      itemId,
+    });
+  const runQueuedJob = async () => {
+    await ContentService.generateArticle({ customer, itemId });
+    const params = createWorkflow.mock.lastCall?.[0].params;
+    if (params?.kind !== "articleGeneration") throw new Error("no job");
+    await runArticleGenerationJob(params, step);
+  };
+
+  generateText.mockRejectedValueOnce(
+    new AppError("RATE_LIMITED", "provider detail"),
+  );
+  await expect(runQueuedJob()).rejects.toThrow("RATE_LIMITED");
+  const failed = await getItem();
+  expect(failed.generationStatus).toBe("failed");
+  expect(failed.generationError).toBe("RATE_LIMITED");
+
+  await ContentService.generateArticle({ customer, itemId });
+  expect((await getItem()).generationError).toBeNull();
 });
 
 it("a published item whose URL an AI answer cites is tracked", async () => {

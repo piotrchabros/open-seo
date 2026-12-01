@@ -13,6 +13,7 @@ import {
   createContentItemFromUpload,
   getContentItem,
   getContentOverview,
+  getContentVersion,
   requestIndexing,
   saveContentStep,
 } from "@/serverFunctions/content";
@@ -69,6 +70,24 @@ export const contentItemQueryOptions = (projectId: string, itemId: string) =>
       query.state.data?.generationStatus === "running"
         ? 3000
         : false,
+  });
+
+export const contentVersionQueryOptions = (
+  projectId: string,
+  itemId: string,
+  versionId: string,
+) =>
+  queryOptions({
+    queryKey: [
+      ...contentQueryKey(projectId),
+      "item",
+      itemId,
+      "version",
+      versionId,
+    ],
+    queryFn: () =>
+      getContentVersion({ data: { projectId, itemId, versionId } }),
+    staleTime: Infinity, // versions never change
   });
 
 type NewContentInput =

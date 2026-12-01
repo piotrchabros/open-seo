@@ -3,6 +3,7 @@ import {
   CONTENT_STYLE_KEYS,
   type ContentStyleKey,
 } from "@/shared/content-styles";
+import type { ErrorCode } from "@/shared/error-codes";
 import {
   KNOWLEDGE_MAX_FILE_BYTES,
   knowledgeFileType,
@@ -150,6 +151,10 @@ export const contentItemRefSchema = z.object({
   itemId: z.string().min(1),
 });
 
+export const contentVersionRefSchema = contentItemRefSchema.extend({
+  versionId: z.string().min(1),
+});
+
 export const saveContentVersionSchema = contentItemRefSchema.extend({
   bodyMarkdown: z.string().min(1).max(200_000),
 });
@@ -195,6 +200,8 @@ export type ContentItemView = {
   style: ContentStyleKey;
   status: ContentItemStatus;
   generationStatus: ContentGenerationStatus | null;
+  /** Set when generationStatus is failed. */
+  generationError: ErrorCode | null;
   promptId: string | null;
   proposedPrompt: string | null;
   prompt: string | null;
@@ -227,6 +234,8 @@ export type ContentItemView = {
   coverage: { covered: KnowledgeMaterial[]; missing: KnowledgeMaterial[] };
   /** Counted in wizard_chars. */
   knowledgeBudget: { used: number; limit: number | null };
+  /** Monthly article allowance; limit null off hosted. */
+  articleUsage: { used: number; limit: number | null; resetsAt: string };
   /** Optimize items: changes of the latest generated version, else []. */
   changes: ContentChangeView[];
   /** Optimize items only. */

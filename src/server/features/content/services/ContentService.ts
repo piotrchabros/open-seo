@@ -5,7 +5,11 @@ import { z } from "zod";
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import { checkMarkdownReadiness } from "./contentReadiness";
 import { refreshRecommendations } from "./contentRecommendations";
-import { claimAllowance, releaseAllowance } from "@/server/billing/allowances";
+import {
+  claimAllowance,
+  getAllowanceUsage,
+  releaseAllowance,
+} from "@/server/billing/allowances";
 import {
   billResearchSpend,
   withResearchAdmission,
@@ -23,7 +27,7 @@ import { IndexNowService } from "@/server/features/indexnow/services/IndexNowSer
 import { KnowledgeRepository } from "@/server/features/knowledge/repositories/KnowledgeRepository";
 import { isCrawlableUrl } from "@/server/lib/audit/url-policy";
 import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
-import { AppError } from "@/server/lib/errors";
+import { AppError, asAppError } from "@/server/lib/errors";
 import { GscNotConnectedError, GscTokenError } from "@/server/lib/gscErrors";
 import {
   buildChatAgentModel,
@@ -52,7 +56,9 @@ import {
   type ContentOverview,
   type ContentRecommendationList,
   type ContentRecommendationType,
+  type ContentVersionView,
   type contentItemRefSchema,
+  type contentVersionRefSchema,
   type contentOverviewSchema,
   type contentRecommendationsSchema,
   type createContentItemSchema,
@@ -532,6 +538,7 @@ async function generateArticle(
       itemId,
       "failed",
       new Date().toISOString(),
+      asAppError(error)?.code ?? "INTERNAL_ERROR",
     );
     await release();
     throw error;
@@ -663,7 +670,7 @@ async function loadItem(
   const { projectId } = scope;
   const item = await repo.getItem(projectId, itemId);
   if (!item) throw itemNotFound();
-  const [brief, latest, versions, sources, citations, limit] =
+  const [brief, latest, versions, sources, citations, limit, articleUsage] =
     await Promise.all([
       repo.latestVersion(projectId, itemId, ["brief"]),
       repo.latestVersion(projectId, itemId, [
@@ -677,6 +684,7 @@ async function loadItem(
         ? repo.citationCounts(projectId, [item.publicationUrl])
         : new Map<string, number>(),
       wizardLimit(scope.organizationId),
+      getAllowanceUsage(scope.organizationId, ALLOWANCE),
     ]);
 
   const documentIds = new Set(
@@ -720,6 +728,7 @@ async function loadItem(
     style: item.style,
     status: item.status,
     generationStatus: item.generationStatus,
+    generationError: item.generationError,
     promptId: item.promptId,
     proposedPrompt: item.proposedPrompt,
     prompt: item.prompt,
@@ -750,6 +759,7 @@ async function loadItem(
       used: sources.reduce((sum, s) => sum + s.excerpt.length, 0),
       limit,
     },
+    articleUsage,
     changes,
     readiness,
   };
@@ -759,6 +769,18 @@ async function getItem(
   input: z.infer<typeof contentItemRefSchema> & { organizationId: string },
 ): Promise<ContentItemView> {
   return loadItem(input, input.itemId);
+}
+
+async function getVersion(
+  input: z.infer<typeof contentVersionRefSchema>,
+): Promise<ContentVersionView> {
+  const version = await repo.getVersion(
+    input.projectId,
+    input.itemId,
+    input.versionId,
+  );
+  if (!version) throw itemNotFound();
+  return version;
 }
 
 export const ContentService = {
@@ -772,4 +794,5 @@ export const ContentService = {
   updateStatus,
   requestIndexing,
   getItem,
+  getVersion,
 };

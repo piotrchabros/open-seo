@@ -1,10 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
 import { useAppForm } from "@/client/components/form/useAppForm";
-import { MARKDOWN_COMPONENTS } from "@/client/components/Markdown";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -40,21 +37,13 @@ import {
   contentQueryKey,
   useRequestIndexing,
 } from "../queries";
+import { ArticleAllowance } from "./ArticleAllowance";
+import { ArticlePreview } from "./ArticlePreview";
+import { GenerationFailedAlert } from "./GenerationFailedAlert";
 import { OptimizeSummary } from "./OptimizeSummary";
-import { countUnverified, rehypeUnverifiedMarks } from "./unverifiedMarks";
+import { countUnverified } from "./unverifiedMarks";
+import { VersionHistory } from "./VersionHistory";
 import { WizardFooter, type WizardStepProps } from "./WizardFooter";
-
-const PREVIEW_COMPONENTS = {
-  ...MARKDOWN_COMPONENTS,
-  mark: ({ children }: { children?: ReactNode }) => (
-    <mark
-      title="Not backed by a selected source"
-      className="rounded bg-amber-200/70 px-0.5 text-foreground dark:bg-amber-400/30"
-    >
-      {children}
-    </mark>
-  ),
-};
 
 export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
   const queryClient = useQueryClient();
@@ -114,21 +103,18 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
         </div>
       ) : (
         <>
-          {failed && (
-            <Alert variant="warning">
-              <AlertDescription>
-                The last attempt didn't finish. Try again; nothing was kept.
-              </AlertDescription>
-            </Alert>
-          )}
+          {failed && <GenerationFailedAlert code={item.generationError} />}
           <GenerateError error={generate.error} />
           {article ? (
-            <ArticleEditor
-              key={article.id}
-              projectId={projectId}
-              item={item}
-              body={article.bodyMarkdown}
-            />
+            <>
+              <ArticleEditor
+                key={article.id}
+                projectId={projectId}
+                item={item}
+                body={article.bodyMarkdown}
+              />
+              <VersionHistory projectId={projectId} item={item} />
+            </>
           ) : (
             <div className="space-y-3 rounded-lg border p-6">
               <p className="text-sm text-muted-foreground">
@@ -139,6 +125,7 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
               <Button onClick={() => generate.mutate()}>
                 {failed ? "Retry" : generateLabel}
               </Button>
+              <ArticleAllowance usage={item.articleUsage} />
             </div>
           )}
         </>
@@ -186,6 +173,7 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
               This writes a new version and spends credits and one article from
               your monthly allowance. Your current version stays in the history.
             </AlertDialogDescription>
+            <ArticleAllowance usage={item.articleUsage} />
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
@@ -271,13 +259,7 @@ function ArticleEditor({
         )}
       </div>
       <TabsContent value="preview" className="rounded-lg border p-4 text-sm">
-        <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
-          rehypePlugins={[rehypeUnverifiedMarks]}
-          components={PREVIEW_COMPONENTS}
-        >
-          {body}
-        </ReactMarkdown>
+        <ArticlePreview body={body} />
       </TabsContent>
       <TabsContent value="edit">
         <form.AppForm>

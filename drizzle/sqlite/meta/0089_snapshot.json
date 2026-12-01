@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "ba26e024-9406-4065-ad17-c1c69a32c7c1",
+  "id": "9a356258-672f-45a8-a123-c4f143cc10f2",
   "prevId": "362b4bdd-f4cc-4a90-9a66-055e23904ca1",
   "tables": {
     "account_deletion_requests": {
@@ -8901,13 +8901,6 @@
           "notNull": false,
           "autoincrement": false
         },
-        "proposed_prompt": {
-          "name": "proposed_prompt",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
         "revises_item_id": {
           "name": "revises_item_id",
           "type": "text",
@@ -8947,6 +8940,13 @@
         },
         "generation_status": {
           "name": "generation_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "generation_error": {
+          "name": "generation_error",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

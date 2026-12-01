@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const ERROR_CODES = [
+export const ERROR_CODES = [
   "UNAUTHENTICATED",
   "AUTH_CONFIG_MISSING",
   "PAYMENT_REQUIRED",
