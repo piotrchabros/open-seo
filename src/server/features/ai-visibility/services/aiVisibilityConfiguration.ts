@@ -131,12 +131,14 @@ export function projectAiConfiguration(input: {
           scheduleInterval: "weekly",
           nextCheckAt: firstWeeklyCheckAt(),
           lastSkipReason: null,
+          trackAds: false,
           createdAt: now,
         },
         prompts: [],
       };
   if (patch.engines)
     Object.assign(rows.tracker, engineColumns([...new Set(patch.engines)]));
+  if (patch.trackAds !== undefined) rows.tracker.trackAds = patch.trackAds;
   applyMarket(rows, patch, !previous, trackerEngines(rows.tracker));
   const counts = applyPrompts(rows, patch, now);
   const unarchived = rows.prompts.filter((p) => !p.archived);

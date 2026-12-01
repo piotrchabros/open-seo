@@ -92,6 +92,7 @@ export function TrackerEditor({
           languageCode: state.tracker.languageCode,
         }
       : newMarket),
+    trackAds: state.tracker?.trackAds ?? false,
     topic: { name: topic, prompts: ["", "", ""] },
   };
   const prepare = useMutation({
@@ -120,6 +121,7 @@ export function TrackerEditor({
               engines: draft.engines,
               locationCode: draft.locationCode,
               languageCode: draft.languageCode,
+              trackAds: draft.trackAds,
             }),
         prompts: adding
           ? draft.topic.prompts

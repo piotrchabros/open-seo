@@ -12,6 +12,7 @@ import {
   Link2,
   ListChecks,
   MapPin,
+  Megaphone,
   MessageSquare,
   ScanSearch,
   Search,
@@ -115,6 +116,11 @@ const projectNavItems = [
     label: "Context",
     icon: Brain,
   },
+  {
+    to: "/p/$projectId/ai-ads" as const,
+    label: "AI Ads",
+    icon: Megaphone,
+  },
 ] as const;
 
 // Project-independent. Rendered inside the project "AI Tools" group when a project
@@ -171,6 +177,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/prompt-explorer"),
         byPath("/p/$projectId/ai-visibility"),
         byPath("/p/$projectId/prompt-intelligence"),
+        byPath("/p/$projectId/ai-ads"),
       ],
     },
     {

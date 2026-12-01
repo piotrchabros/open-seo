@@ -35,6 +35,7 @@ export const aiTrackers = pgTable(
     nextCheckAt: text("next_check_at"),
     lastSkipReason: text("last_skip_reason"),
     createdAt: text("created_at").notNull(),
+    trackAds: boolean("track_ads").notNull().default(false),
   },
   (t) => [
     uniqueIndex("ai_trackers_project_idx").on(t.projectId),
@@ -124,6 +125,8 @@ export const aiObservations = pgTable(
     // Null on a completed row means the engine gave no answer.
     answerMarkdown: text("answer_markdown"),
     error: text("error"),
+    // NULL = ads not collected for this answer, false = collected and none found, true = found.
+    adsCollected: boolean("ads_collected"),
   },
   (t) => [
     uniqueIndex("ai_observations_run_prompt_engine_idx").on(
@@ -213,3 +216,23 @@ export const aiPromptClassifications = pgTable("ai_prompt_classifications", {
   model: text("model"),
   classifiedAt: text("classified_at").notNull(),
 });
+
+// Sponsored items an engine showed next to an answer (Story 9).
+export const aiSponsoredPlacements = pgTable(
+  "ai_sponsored_placements",
+  {
+    id: text("id").primaryKey(),
+    observationId: text("observation_id")
+      .notNull()
+      .references(() => aiObservations.id, { onDelete: "cascade" }),
+    advertiserDomain: text("advertiser_domain").notNull(), // normalized registrable domain
+    advertiserName: text("advertiser_name"),
+    title: text("title"),
+    url: text("url"),
+    kind: text("kind", {
+      enum: ["text_ad", "shopping", "sponsored_answer"],
+    }).notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [index("ai_sponsored_placements_observation_idx").on(t.observationId)],
+);

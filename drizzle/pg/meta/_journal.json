@@ -414,6 +414,13 @@
       "when": 1796097978568,
       "tag": "0058_schema_markup",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1796099741056,
+      "tag": "0059_ai_ads",
+      "breakpoints": true
     }
   ]
 }

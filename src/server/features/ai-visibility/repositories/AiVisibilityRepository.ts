@@ -22,6 +22,7 @@ import {
   aiSources,
   aiMatches,
   aiMatchAssessments,
+  aiSponsoredPlacements,
   projects,
   projectCompetitors,
 } from "@/db/schema";
@@ -137,6 +138,7 @@ const observationColumns = {
   collectedAt: aiObservations.collectedAt,
   answerMarkdown: aiObservations.answerMarkdown,
   error: aiObservations.error,
+  adsCollected: aiObservations.adsCollected,
   prompt: aiPrompts.text,
   topic: aiPrompts.topic,
 };
@@ -243,6 +245,7 @@ async function persistAnswer(input: {
   values: Partial<ObservationRow>;
   sources: (typeof aiSources.$inferInsert)[];
   matches: (typeof aiMatches.$inferInsert)[];
+  placements?: (typeof aiSponsoredPlacements.$inferInsert)[];
 }) {
   await runBatch((tx) => [
     tx
@@ -251,15 +254,21 @@ async function persistAnswer(input: {
     tx
       .delete(aiMatches)
       .where(eq(aiMatches.observationId, input.observationId)),
+    tx
+      .delete(aiSponsoredPlacements)
+      .where(eq(aiSponsoredPlacements.observationId, input.observationId)),
     // Multi-row inserts keep the transaction to a few round trips, so a
     // collect step saving many answers does not hold pooled connections. D1
     // allows 100 bound parameters per statement: 6 columns per source and 8
-    // per match.
+    // per match or sponsored placement.
     ...chunk(input.sources, 16).map((rows) =>
       tx.insert(aiSources).values(rows),
     ),
     ...chunk(input.matches, 12).map((rows) =>
       tx.insert(aiMatches).values(rows),
+    ),
+    ...chunk(input.placements ?? [], 12).map((rows) =>
+      tx.insert(aiSponsoredPlacements).values(rows),
     ),
     tx
       .update(aiObservations)
