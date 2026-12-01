@@ -187,7 +187,10 @@ export const AI_BOTS = [
     operator: "Apple",
     category: "seo_crawler",
     uaPattern: /\bApplebot\b/i,
-    verification: { kind: "rdns", suffixes: ["applebot.apple.com"] },
+    verification: {
+      kind: "ip_ranges",
+      url: "https://search.developer.apple.com/applebot.json",
+    },
   },
   {
     id: "AhrefsBot",
@@ -195,7 +198,10 @@ export const AI_BOTS = [
     operator: "Ahrefs",
     category: "seo_crawler",
     uaPattern: /\bAhrefsBot\b/i,
-    verification: { kind: "rdns", suffixes: ["ahrefs.com", "ahrefs.net"] },
+    verification: {
+      kind: "ip_ranges",
+      url: "https://api.ahrefs.com/v3/public/crawler-ip-ranges",
+    },
   },
   {
     id: "SemrushBot",

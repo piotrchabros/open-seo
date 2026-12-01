@@ -64,7 +64,7 @@ Phase 0 decisions. Each entry lists the decision, why it was chosen, and the alt
 
 ## R10. Bot catalog and verification
 
-- **Decision**: Add `src/shared/ai-bots.ts`, one catalog of bots with id, name, operator, category (`ai_assistant` | `ai_agent` | `ai_search_crawler` | `seo_crawler`), user-agent pattern and verification method. The methods are: published IP-range JSON (OpenAI, Google, Bing, Perplexity), reverse-DNS forward-confirm (for example Applebot, Yandex), web-bot-auth signature (when the request carries one), or `none` (always "unverified"). IP ranges are fetched by the daily tick and cached in KV. Reverse DNS uses the DNS-over-HTTPS helper style already in `url-policy.ts`. The same catalog supplies the AI-referrer host list for GA4 and the user agents for the readiness crawl check.
+- **Decision**: Add `src/shared/ai-bots.ts`, one catalog of bots with id, name, operator, category (`ai_assistant` | `ai_agent` | `ai_search_crawler` | `seo_crawler`), user-agent pattern and verification method. The methods are: published IP-range JSON (OpenAI, Google, Bing, Perplexity, Apple, Ahrefs), reverse-DNS forward-confirm (for example Semrush, Yandex), web-bot-auth signature (when the request carries one), or `none` (always "unverified"). IP ranges are fetched by the daily tick and cached in KV. Reverse DNS uses the DNS-over-HTTPS helper style already in `url-policy.ts`. The same catalog supplies the AI-referrer host list for GA4 and the user agents for the readiness crawl check.
 - **Rationale**: One source of truth for three features, and verification meets FR-081 and SC-006.
 - **Alternatives**: A third-party bot-detection API was rejected: it adds cost and leaks visitor data. User-agent only was rejected because spoofing is common.
 

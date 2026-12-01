@@ -19,7 +19,7 @@ This route is public. It is listed under `public` in `everyapp.config.ts` and di
 
 ## Accepted bodies
 
-1. **Cloudflare Logpush HTTP destination**: `Content-Encoding: gzip`, NDJSON. The fields read are `EdgeStartTimestamp`, `ClientRequestUserAgent`, `ClientIP`, `ClientRequestPath`, `EdgeResponseStatus`, `OriginResponseDurationMs`, `ClientRequestHost` and `EdgeResponseHeaders.location` (optional). Logpush ownership-challenge files are acknowledged with `200`.
+1. **Cloudflare Logpush HTTP destination**: `Content-Encoding: gzip`, NDJSON. The fields read are `EdgeStartTimestamp`, `ClientRequestUserAgent`, `ClientIP`, `ClientRequestPath`, `EdgeResponseStatus`, `OriginResponseDurationMs`, `ClientRequestHost` and the redirect target from `EdgeResponseHeaders.location`, falling back to the custom-field `ResponseHeaders.location` (both optional). Logpush ownership-challenge files are acknowledged with `200`.
 2. **OpenSEO snippet**: `Content-Type: application/json`, of the form
    ```json
    { "events": [ { "ts": "2026-12-01T10:00:00Z", "ua": "...", "ip": "203.0.113.5", "host": "example.com", "path": "/pricing", "status": 200, "redirect": null, "ms": 84 } ] }

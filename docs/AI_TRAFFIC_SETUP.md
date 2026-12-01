@@ -65,6 +65,9 @@ curl -X POST "https://api.cloudflare.com/client/v4/zones/<ZONE_ID>/logpush/jobs"
   sends the token. Write the space as `%20`.
 - Use only the seven fields shown. OpenSEO reads exactly these, and extra
   fields only add log volume.
+- Optional: to record where redirects point, add a Logpush custom field for the
+  `location` response header (Cloudflare's "Custom fields" ruleset) and add
+  `"ResponseHeaders"` to `field_names`.
 - Keep `max_upload_records` at `1000` so each upload stays under the endpoint's
   size limits (see [Limits](#limits)).
 - HTTP destinations need no ownership challenge. Cloudflare checks the
