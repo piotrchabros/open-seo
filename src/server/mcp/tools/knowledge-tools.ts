@@ -15,6 +15,9 @@ import {
   knowledgeUrlSchema,
 } from "@/types/schemas/knowledge";
 
+// Orgs can hold thousands of documents; cap the listing so the response stays small.
+const MAX_DOCUMENT_ROWS = 100;
+
 const knowledgePath = (projectId: string) => `/p/${projectId}/knowledge`;
 
 // ─── list_knowledge ──────────────────────────────────────────────────────────
@@ -67,6 +70,7 @@ export const listKnowledgeTool = {
           coverage: z.array(z.string()),
         }),
       ),
+      documentsOmitted: z.number(),
       usage: z.looseObject({ chars: z.number(), limit: z.number().nullable() }),
       ...optionalMetaOutputSchema,
     }),
@@ -84,6 +88,8 @@ export const listKnowledgeTool = {
       catalogId: args.catalogId,
       q: args.q,
     });
+    const documents = result.documents.slice(0, MAX_DOCUMENT_ROWS);
+    const omitted = result.documents.length - documents.length;
     const total = KNOWLEDGE_MATERIALS.length;
     const catalogsText =
       result.catalogs.length > 0
@@ -103,8 +109,8 @@ export const listKnowledgeTool = {
           ])
         : "No catalogs.";
     const documentsText =
-      result.documents.length > 0
-        ? formatMcpTable(result.documents, [
+      documents.length > 0
+        ? formatMcpTable(documents, [
             { header: "ID", value: (d) => d.id },
             {
               header: "Name",
@@ -125,6 +131,11 @@ export const listKnowledgeTool = {
       text: [
         catalogsText,
         documentsText,
+        ...(omitted > 0
+          ? [
+              `${omitted} more document${omitted === 1 ? "" : "s"} not shown (listing the ${MAX_DOCUMENT_ROWS} most recently updated). Filter with catalogId or q to narrow the list.`,
+            ]
+          : []),
         `Usage: ${chars} of ${limit ?? "unlimited"} characters.`,
       ].join("\n\n"),
       meta: buildProjectMeta(
@@ -134,7 +145,8 @@ export const listKnowledgeTool = {
       ),
       structuredContent: {
         catalogs: result.catalogs,
-        documents: result.documents,
+        documents,
+        documentsOmitted: omitted,
         usage: result.usage,
       },
     });
