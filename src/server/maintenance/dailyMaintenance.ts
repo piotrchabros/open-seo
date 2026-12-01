@@ -1,10 +1,15 @@
 import { purgeExpiredAllowanceClaims } from "@/server/billing/allowances";
+import { TrafficService } from "@/server/features/traffic/services/TrafficService";
+import { refreshBotIpRanges } from "@/server/lib/bot-verification";
 
 // Runs at most once per UTC day off the 5-minute cron (Docker and Every App run
 // only that one). Jobs must be idempotent: KV is eventually consistent, so two
 // ticks can rarely both run. Later stories append their purge and sync jobs here.
 const JOBS: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ["allowance claim purge", purgeExpiredAllowanceClaims],
+  ["bot IP range refresh", refreshBotIpRanges],
+  ["bot hit purge", TrafficService.purgeOldHits],
+  ["sitemap sync", TrafficService.syncDueSitemaps],
 ];
 
 export async function runDailyMaintenance(env: Pick<Env, "KV">): Promise<void> {

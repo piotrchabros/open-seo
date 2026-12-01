@@ -454,7 +454,7 @@ These rules come from plan.md and the review guidelines:
 
 ### Implementation for User Story 8
 
-- [ ] T121 [P] [US8] Create the tables in `src/db/traffic.schema.ts` and `src/db/pg/traffic.schema.ts`:
+- [x] T121 [P] [US8] Create the tables in `src/db/traffic.schema.ts` and `src/db/pg/traffic.schema.ts`:
   - `traffic_sites`: `project_id` FK unique ("one site per project"), `method` enum `cloudflare_logpush | snippet`, `token_hash` unique (SHA-256), `token_hint` "last 4 chars", `last_hit_at` null, `sitemap_url` null, `sitemap_synced_at` null, `created_at`.
   - `bot_hits`: `site_id` FK cascade, `ts`, `bot_id`, `verified` bool, `path`, `status`, `redirect_to` null, `response_ms` null, index `(site_id, ts)`.
   - `bot_hit_daily`: PK `(site_id, day, bot_id, verified, path, status_class)`, with `hits`, `total_ms` and `ms_samples`.
@@ -462,18 +462,18 @@ These rules come from plan.md and the review guidelines:
 
   Generate both migrations.
 - [ ] T122 [P] [US8] Add Zod schemas in `src/types/schemas/traffic.ts`: the setup inputs (`method`), view filters (`from, to, bots?, statusClass?, cursor?`), sitemap filters (`status?: 'recent'|'stale'|'never', bot?, period?, q?`), and the two ingest body schemas from `contracts/bot-hits-ingest.md`: the Logpush NDJSON line with the fields `EdgeStartTimestamp, ClientRequestUserAgent, ClientIP, ClientRequestPath, EdgeResponseStatus, OriginResponseDurationMs, ClientRequestHost`, and the snippet `{ events: [{ ts, ua, ip, host, path, status, redirect, ms }] }`.
-- [ ] T123 [P] [US8] Implement `src/server/lib/bot-verification.ts`:
+- [x] T123 [P] [US8] Implement `src/server/lib/bot-verification.ts`:
   - `refreshBotIpRanges(env)` fetches each `ip_ranges` URL from `src/shared/ai-bots.ts` and stores the CIDR lists in KV.
   - `verifyBot(bot, ip, headers)` checks the IP against the cached CIDRs, does reverse-DNS forward-confirm through DNS-over-HTTPS (the same style as `src/server/lib/audit/url-policy.ts`) for `rdns` bots, verifies a web-bot-auth signature when present using the installed `web-bot-auth` package, and returns false for `none`.
   - Results are memoized per request.
-- [ ] T124 [US8] Extend sitemap parsing in `src/server/lib/audit/discovery.ts` to keep `<lastmod>` per URL, exposed through a sitemap-entries function used by traffic. Existing callers keep their current return shape.
-- [ ] T125 [US8] Implement `src/server/features/traffic/repositories/TrafficRepository.ts`:
+- [x] T124 [US8] Extend sitemap parsing in `src/server/lib/audit/discovery.ts` to keep `<lastmod>` per URL, exposed through a sitemap-entries function used by traffic. Existing callers keep their current return shape.
+- [x] T125 [US8] Implement `src/server/features/traffic/repositories/TrafficRepository.ts`:
   - Site CRUD, and lookup by `token_hash`.
   - `insertHits` (batches of 100) plus `upsertDaily` using `ON CONFLICT DO UPDATE SET hits = hits + excluded.hits` (portable).
   - Aggregates for the overview, the AI tab, the SEO tab and logs: totals, unique pages, average per day with peak, shares by platform, top pages, crawl health by status class with problem rows, and ChatGPT-User fetches. Verified rows only, with categories from the catalog.
   - Sitemap replace, and coverage via `MAX(day)` per path (recent ≤ 7 days, stale, never).
   - `purgeHitsOlderThan(30 days)`.
-- [ ] T126 [US8] Implement `src/server/features/traffic/services/botHitIngest.ts`, `ingestBotHits(request, env)`:
+- [x] T126 [US8] Implement `src/server/features/traffic/services/botHitIngest.ts`, `ingestBotHits(request, env)`:
   - Validate the bearer token shape (`osb_` + base64url, 32 bytes) before any DB read.
   - Hash it and look up the site.
   - Enforce body ≤ 1 MB and ≤ 5,000 events (413). Handle gzip.
@@ -483,24 +483,24 @@ These rules come from plan.md and the review guidelines:
   - Verify each bot, drop the IP, insert the hits and upsert the daily rollups.
   - Update `last_hit_at`.
   - Return `202 {accepted, ignored}`.
-- [ ] T127 [US8] Add the public route `src/routes/api/bot-hits.ts` (`server.handlers.POST`, no component), which calls `ingestBotHits`, applies the optional `env.BOT_HITS_RATE_LIMIT?.limit({ key: tokenHint })` (429), and runs under the `withPgClient` scope from the `server.ts` fetch wrapper.
+- [x] T127 [US8] Add the public route `src/routes/api/bot-hits.ts` (`server.handlers.POST`, no component), which calls `ingestBotHits`, applies the optional `env.BOT_HITS_RATE_LIMIT?.limit({ key: tokenHint })` (429), and runs under the `withPgClient` scope from the `server.ts` fetch wrapper.
   - Add `{ path: '/api/bot-hits', methods: ['POST'] }` to `public` in `everyapp.config.ts`, and the matching branch in `handleEveryAppRequest` in `src/server.ts`.
   - Add the `BOT_HITS_RATE_LIMIT` RateLimit binding (namespaceId 1006) in `deploy/alchemy/alchemy.run.ts` and as an optional binding type in `src/env.d.ts`.
   - Add `traffic_sites` to `EXCLUDED_TABLES` in `src/server/features/every-app-transfer/protocol.ts`.
-- [ ] T128 [US8] Add one invariant test in `src/server/features/traffic/services/botHitIngest.test.ts`:
+- [x] T128 [US8] Add one invariant test in `src/server/features/traffic/services/botHitIngest.test.ts`:
   - An unknown token returns 401 without a site lookup by raw token.
   - A spoofed GPTBot from a non-OpenAI IP is stored with `verified=0` and excluded from the totals.
   - No IP address is persisted in any column.
   - A foreign host is ignored.
-- [ ] T129 [US8] Add `channel: "ai_assistants"` to `Ga4Channel` with a `sessionSource` filter over `AI_REFERRER_HOSTS` in `src/server/features/ga4/services/Ga4ReportDefinitions.ts`. Implement `getAiReferralOverview(projectId, from, to)` in `src/server/features/traffic/services/TrafficService.ts`, which calls `Ga4ReportingService.runReport` for `traffic_acquisition` (source_medium), `landing_pages` and `key_events` with `comparePreviousPeriod`. It returns `null` when GA4 isn't connected.
-- [ ] T130 [US8] Implement the rest of `src/server/features/traffic/services/TrafficService.ts`:
+- [x] T129 [US8] Add `channel: "ai_assistants"` to `Ga4Channel` with a `sessionSource` filter over `AI_REFERRER_HOSTS` in `src/server/features/ga4/services/Ga4ReportDefinitions.ts`. Implement `getAiReferralOverview(projectId, from, to)` in `src/server/features/traffic/services/TrafficService.ts`, which calls `Ga4ReportingService.runReport` for `traffic_acquisition` (source_medium), `landing_pages` and `key_events` with `comparePreviousPeriod`. It returns `null` when GA4 isn't connected.
+- [x] T130 [US8] Implement the rest of `src/server/features/traffic/services/TrafficService.ts`:
   - `getSetup` and `connect`: mint `osb_` + 32 random bytes, store only the hash and the last 4 characters, and return the token once along with snippets for Cloudflare Logpush, a Cloudflare Worker, Node/Express, PHP and nginx.
   - `rotateToken` and `disconnect`.
   - `getOverview`: latest AI visit, platform share, visits over time vs the previous period, insights (change vs previous period, top platform share, assistant-fetched pages), the GA4 block, and `dataUntil` = the last full UTC day.
   - `getAiTraffic`, `getSeoCrawlers` and `getLogs` (cursor pagination).
   - `syncSitemap`: SSRF-safe fetch through discovery, replacing `traffic_sitemap_urls`.
   - `getSitemapCoverage`.
-- [ ] T131 [US8] Register in the T012 daily maintenance hook: `refreshBotIpRanges`, `purgeHitsOlderThan(30 days)` and the sitemap sync for connected sites (`src/server.ts`).
+- [x] T131 [US8] Register in the T012 daily maintenance hook: `refreshBotIpRanges`, `purgeHitsOlderThan(30 days)` and the sitemap sync for connected sites (`src/server.ts`).
 - [ ] T132 [US8] Add the server functions in `src/serverFunctions/traffic.ts`: `getTrafficSetup`, `connectTrafficSite`, `rotateTrafficToken`, `disconnectTrafficSite`, `getTrafficOverview`, `getAiTraffic`, `getSeoCrawlerTraffic`, `getTrafficLogs`, `syncTrafficSitemap` and `getSitemapCoverage`.
 - [ ] T133 [P] [US8] Add the routes `src/routes/_app/p/$projectId/traffic.tsx` (layout with a "Live" badge when `last_hit_at` is under 24 hours old, date range and bot/model filters, tabs) and the child routes `traffic/index.tsx` (Overview), `traffic/ai.tsx`, `traffic/seo.tsx`, `traffic/logs.tsx` and `traffic/settings.tsx`. Add a nav entry under "My Site".
 - [ ] T134 [P] [US8] Build `src/client/features/traffic/TrafficOverview.tsx`: latest AI visit card; platform share donut; insights list; visits-over-time chart with a Compare/Off toggle (total, peak day, previous); and the GA4 cards (AI referral sessions, engaged sessions, engagement rate, average session duration, key events, referral sources, top landing pages), with a "connect Google Analytics" prompt when GA4 is missing.
@@ -508,7 +508,7 @@ These rules come from plan.md and the review guidelines:
 - [ ] T136 [P] [US8] Build `src/client/features/traffic/CrawlHealth.tsx`, shared by the AI and SEO tabs: 2xx/3xx/4xx/5xx counters; rate cards with OK or warning badges (5xx > 1%, 4xx > 5% or 3xx > 10% warn); a problem table with 4xx/5xx/3xx tabs (bot, path, status, redirect target, visits, average response, last seen) and CSV export.
 - [ ] T137 [P] [US8] Build `src/client/features/traffic/SeoCrawlersTab.tsx` (a GSC property picker reusing the existing integration, SEO crawler KPIs, most active crawlers, `CrawlHealth`) and `src/client/features/traffic/SitemapCoverage.tsx` (Export CSV, Sync and Remove actions; the sitemap URL and last sync time; totals for recent, stale and never visited; URL search; status, period and bot filters; and the URL table).
 - [ ] T138 [P] [US8] Build `src/client/features/traffic/TrafficLogs.tsx` (a paginated table of raw hits with a verified badge) and `src/client/features/traffic/TrafficSettings.tsx` (connection method picker, one-time token reveal with copy, setup snippets per method, a Cloudflare Access bypass note on self-host, rotate and disconnect).
-- [ ] T139 [US8] Add the MCP tool `get_ai_traffic` in `src/server/mcp/tools/get-ai-traffic.ts` (`from, to, view: 'overview'|'ai'|'seo'|'sitemap'`; readOnly), register it, and bump the plugin versions.
+- [x] T139 [US8] Add the MCP tool `get_ai_traffic` in `src/server/mcp/tools/get-ai-traffic.ts` (`from, to, view: 'overview'|'ai'|'seo'|'sitemap'`; readOnly), register it, and bump the plugin versions.
 - [ ] T140 [US8] Write the user-facing setup guide `docs/AI_TRAFFIC_SETUP.md` (Cloudflare Logpush HTTP destination with Authorization header, the Worker, Node, PHP and nginx snippets, the Access bypass for `/api/bot-hits`, and the privacy note that IPs are used for verification and never stored), and link it from the Settings tab.
 
 **Checkpoint**: US8 works on its own once a site is connected.
@@ -638,3 +638,7 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [ ] T212 [US1] Run a second `assess-mentions` pass after the late-read loop so answers that arrive after `finalize` are assessed too, in `src/server/workflows/AiVisibilityWorkflow.ts`
 - [ ] T213 [US1] Expose `get_ai_visibility_metrics` to the SAM chat agent next to the trend tool in `src/server/features/sam/samChatTools.ts`
 - [ ] T214 [US1] Add a per-tracker toggle to turn mention assessment off (plan.md cost risk) in `src/server/features/ai-visibility/services/aiMentionAssessment.ts` and the tracker settings UI
+- [ ] T280 [US8] Confirm under `pnpm dev:everyapp` that the Every App Gateway forwards the `Authorization` header on the `public` route `/api/bot-hits` (`src/server.ts` `handleEveryAppRequest`); the Gateway source wasn't available to check.
+- [ ] T281 [US8] Switch the Applebot and AhrefsBot entries in `src/shared/ai-bots.ts` from `rdns` to their published IP-range JSON, so they aren't capped by the 40-lookup reverse-DNS budget per ingest request in `src/server/lib/bot-verification.ts`.
+- [ ] T282 [US8] The daily sitemap sync in `TrafficService.syncDueSitemaps` (`src/server/features/traffic/services/TrafficService.ts`) handles 25 sites per day; move it to a queue or the growth job workflow if hosted installs lag.
+- [ ] T283 [US8] Also read the redirect target from Cloudflare custom-field `ResponseHeaders.location` (not only `EdgeResponseHeaders.location`) in `src/server/features/traffic/services/botHitIngest.ts`, and update `contracts/bot-hits-ingest.md`.

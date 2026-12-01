@@ -1,6 +1,7 @@
+import { AI_REFERRER_HOSTS } from "@/shared/ai-bots";
 import type { Ga4RunReportRequest } from "@/server/lib/ga4Client";
 
-export type Ga4Channel = "organic_search" | "all";
+export type Ga4Channel = "organic_search" | "all" | "ai_assistants";
 export type Ga4ReportKind =
   | "landing_pages"
   | "page_performance"
@@ -115,6 +116,15 @@ function organicFilter() {
   };
 }
 
+function aiAssistantsFilter() {
+  return {
+    filter: {
+      fieldName: "sessionSource",
+      inListFilter: { values: [...AI_REFERRER_HOSTS] },
+    },
+  };
+}
+
 function reportDefinition(input: Ga4ReportRequestInput) {
   if (
     input.kind === "ecommerce_performance" &&
@@ -124,6 +134,16 @@ function reportDefinition(input: Ga4ReportRequestInput) {
       dimensions: ["hostName", "landingPage"] as const,
       metrics: ["sessions", "transactions", "purchaseRevenue"] as const,
       orderMetric: "purchaseRevenue",
+    };
+  }
+  if (
+    input.kind === "traffic_acquisition" &&
+    input.channel === "ai_assistants"
+  ) {
+    const definition = REPORT_DEFINITIONS.traffic_acquisition;
+    return {
+      ...definition,
+      metrics: [...definition.metrics, "averageSessionDuration"],
     };
   }
   return REPORT_DEFINITIONS[input.kind];
@@ -190,7 +210,9 @@ function reportFilter(input: Ga4ReportRequestInput): unknown {
       },
     };
   }
-  return input.channel === "organic_search" ? organicFilter() : undefined;
+  if (input.channel === "organic_search") return organicFilter();
+  if (input.channel === "ai_assistants") return aiAssistantsFilter();
+  return undefined;
 }
 
 function metricFilter(input: Ga4ReportRequestInput): unknown {
