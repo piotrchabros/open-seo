@@ -11,6 +11,7 @@ import {
   seoTrafficQueryOptions,
   type SeoTrafficData,
 } from "./queries";
+import { SitemapCoverage } from "./SitemapCoverage";
 import { DataUntil, StatCard } from "./TrafficShell";
 import type { TrafficViewInput } from "@/types/schemas/traffic";
 
@@ -83,6 +84,7 @@ export function SeoCrawlersTab({
           </>
         )}
       </QueryState>
+      <SitemapCoverage projectId={projectId} />
     </div>
   );
 }
