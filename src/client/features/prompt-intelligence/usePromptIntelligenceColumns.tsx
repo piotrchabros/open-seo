@@ -19,6 +19,7 @@ import {
   FUNNEL_STAGE_LABELS,
   HEALTH_FACTOR_LABELS,
   HEALTH_LABELS,
+  PROMPT_HEALTH,
   PRIORITY_LABELS,
   type FunnelStage,
   type PromptIntelligenceRow,
@@ -77,6 +78,22 @@ function Unset({ ratingsAvailable }: { ratingsAvailable: boolean }) {
   return (
     <span className="text-muted-foreground">
       {ratingsAvailable ? "Awaiting rating" : "Not set"}
+    </span>
+  );
+}
+
+/** Muted summary of a topic's prompts; nothing when it has none. */
+function TopicSummary({
+  label,
+  title,
+}: {
+  label: string | undefined;
+  title: string;
+}) {
+  if (!label) return null;
+  return (
+    <span className="text-muted-foreground" title={title}>
+      {label}
     </span>
   );
 }
@@ -205,8 +222,17 @@ export function usePromptIntelligenceColumns({
         header: "Funnel stage",
         enableSorting: false,
         cell: ({ row }) => {
-          const { prompt } = row.original;
-          if (!prompt) return null;
+          const { prompt, funnelStage } = row.original;
+          if (!prompt) {
+            return (
+              <TopicSummary
+                label={
+                  funnelStage ? FUNNEL_STAGE_LABELS[funnelStage] : undefined
+                }
+                title="Most common in this topic"
+              />
+            );
+          }
           return (
             <span className="inline-flex items-center gap-1.5">
               {prompt.funnelStage == null ? (
@@ -236,28 +262,57 @@ export function usePromptIntelligenceColumns({
       },
       {
         ...sortable("health", "Health", false),
-        cell: ({ row }) =>
-          rated(row.original, ratingsAvailable, ({ classification: c }) =>
-            c ? (
-              <div>
-                <div>{HEALTH_LABELS[c.health]}</div>
-                {c.healthFactor && (
-                  <div className="text-xs text-muted-foreground">
-                    {HEALTH_FACTOR_LABELS[c.healthFactor]}
-                  </div>
-                )}
-              </div>
-            ) : null,
-          ),
+        cell: ({ row }) => {
+          const { prompt, health } = row.original;
+          if (!prompt) {
+            return (
+              <TopicSummary
+                label={
+                  health == null
+                    ? undefined
+                    : HEALTH_LABELS[PROMPT_HEALTH[Math.round(health)] ?? "weak"]
+                }
+                title="Average of rated prompts"
+              />
+            );
+          }
+          return rated(
+            row.original,
+            ratingsAvailable,
+            ({ classification: c }) =>
+              c ? (
+                <div>
+                  <div>{HEALTH_LABELS[c.health]}</div>
+                  {c.healthFactor && (
+                    <div className="text-xs text-muted-foreground">
+                      {HEALTH_FACTOR_LABELS[c.healthFactor]}
+                    </div>
+                  )}
+                </div>
+              ) : null,
+          );
+        },
       },
       {
         id: "fit",
         header: "Fit",
         enableSorting: false,
-        cell: ({ row }) =>
-          rated(row.original, ratingsAvailable, ({ classification: c }) =>
-            c ? FIT_LABELS[c.fit] : null,
-          ),
+        cell: ({ row }) => {
+          const { prompt, fit } = row.original;
+          if (!prompt) {
+            return (
+              <TopicSummary
+                label={fit ? FIT_LABELS[fit] : undefined}
+                title="Most common in this topic"
+              />
+            );
+          }
+          return rated(
+            row.original,
+            ratingsAvailable,
+            ({ classification: c }) => (c ? FIT_LABELS[c.fit] : null),
+          );
+        },
       },
       {
         ...sortable("visibility", "Visibility", true),

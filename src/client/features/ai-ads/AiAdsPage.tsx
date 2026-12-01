@@ -58,7 +58,7 @@ function InsightCard({
           <Badge variant="secondary">New</Badge>
         )}
         <p className="min-w-0 flex-1 text-sm">{insight.text}</p>
-        {insight.kind === "free_prompts" && insight.prompts.length > 0 ? (
+        {insight.prompts.length > 0 ? (
           <Button
             variant="outline"
             size="sm"
@@ -70,7 +70,9 @@ function InsightCard({
               />
             }
           >
-            Show free prompts
+            {insight.kind === "free_prompts"
+              ? "Show free prompts"
+              : "Show affected prompts"}
           </Button>
         ) : null}
       </CardContent>
