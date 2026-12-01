@@ -42,12 +42,14 @@ export async function lockRenderingCredits(input: {
   customer: BillingCustomerContext;
   auditId: string;
   maxPages: number;
+  /** Overrides the hold for a caller that cannot use Browser Run (Context's worst case). */
+  credits?: number;
 }): Promise<RenderingLock[]> {
   if (!(await isHostedServerAuthMode())) return [];
   const { id: customerId } = await getOrCreateOrganizationCustomer(
     input.customer,
   );
-  const required = renderingHoldCredits(input.maxPages);
+  const required = input.credits ?? renderingHoldCredits(input.maxPages);
   const insufficient = new AppError(
     "INSUFFICIENT_CREDITS",
     renderingCreditsNeededText(input.maxPages),
