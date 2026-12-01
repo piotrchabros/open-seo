@@ -229,15 +229,18 @@ async function completeRun(
     completedAt: string;
   },
 ) {
-  await db
+  const rows = await db
     .update(brandAnalysisRuns)
     .set(patch)
     .where(
       and(
         eq(brandAnalysisRuns.id, runId),
         eq(brandAnalysisRuns.projectId, projectId),
+        inArray(brandAnalysisRuns.status, ["queued", "running"]),
       ),
-    );
+    )
+    .returning({ id: brandAnalysisRuns.id });
+  return rows.length > 0;
 }
 
 /** Newest first, with the number of topics per gap severity. */

@@ -15,7 +15,13 @@ import { ProjectContextService } from "@/server/features/project-context/service
 import { AppError } from "@/server/lib/errors";
 import { getOpenRouterAccess } from "@/server/lib/openrouter";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
-import { startGrowthJob } from "@/server/workflows/growthJobs";
+import {
+  isWorkflowActive,
+  readWorkflowStatus,
+  STUCK_RUN_AFTER_MS,
+  terminateStuckWorkflow,
+} from "@/server/lib/startWorkflow";
+import { finishGrowthJob, startGrowthJob } from "@/server/workflows/growthJobs";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import {
   gapSeverity,
@@ -79,6 +85,42 @@ async function estimate(
   return (await estimateWindow(input.projectId, input)).result;
 }
 
+const STARTUP_GRACE_MS = 60_000;
+
+/**
+ * Fails the project's active run when its workflow stopped before its fail step
+ * (or is stuck), and frees its allowance slot, so it no longer blocks a new run.
+ * Mirrors reconcileAiRun in aiVisibilityRuns.ts.
+ */
+async function takeOverStaleRun(projectId: string, organizationId: string) {
+  // Newest first: the one-active-run index means an active run is always the latest.
+  const [run] = await BrandAnalysisRepository.listRuns(projectId, 1);
+  if (!run || (run.status !== "queued" && run.status !== "running")) return;
+  const status = await readWorkflowStatus(env.GROWTH_JOB_WORKFLOW, run.id);
+  const ageMs = Date.now() - Date.parse(run.createdAt);
+  // A failed lookup says nothing about the workflow: treat it as still active.
+  if (status === null || (status !== "missing" && isWorkflowActive(status))) {
+    if (ageMs < STUCK_RUN_AFTER_MS) return;
+    // A stuck instance may still be running: stop it so it makes no more paid calls.
+    await terminateStuckWorkflow(env.GROWTH_JOB_WORKFLOW, run.id);
+  } else if (status === "missing" && ageMs < STARTUP_GRACE_MS) return;
+  console.warn(`[brand-analysis] ${run.id} workflow stopped; failing the run`);
+  if (
+    !(await BrandAnalysisRepository.completeRun(projectId, run.id, {
+      status: "failed",
+      answersAnalysed: null,
+      completedAt: new Date().toISOString(),
+    }))
+  )
+    return;
+  await releaseAllowance({
+    organizationId,
+    allowance: ALLOWANCE,
+    subjectId: run.id,
+  });
+  await finishGrowthJob(projectId, run.id);
+}
+
 async function start(
   input: {
     customer: BillingCustomerContext & { projectId: string };
@@ -113,6 +155,8 @@ async function start(
         "Not enough credits for this brand analysis.",
       );
   }
+
+  await takeOverStaleRun(projectId, organizationId);
 
   const runId = crypto.randomUUID();
   const release = () =>

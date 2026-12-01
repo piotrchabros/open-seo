@@ -6,22 +6,29 @@ import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { BrandAnalysisService } from "./BrandAnalysisService";
 import { runBrandAnalysisJob } from "./brandAnalysisJob";
 
-const { testDb, createWorkflow, generateText } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } =
-    await import("@/server/features/ai-visibility/aiVisibilityTestDb");
-  return {
-    testDb: await createAiVisibilityTestDb(),
-    createWorkflow:
-      vi.fn<
-        (options: { id: string; params: GrowthJobParams }) => Promise<void>
+const { testDb, createWorkflow, getWorkflow, generateText } = await vi.hoisted(
+  async () => {
+    const { createTestDb } = await import("@/db/testDb");
+    return {
+      testDb: await createTestDb(),
+      createWorkflow:
+        vi.fn<
+          (options: { id: string; params: GrowthJobParams }) => Promise<void>
+        >(),
+      getWorkflow: vi.fn<
+        (id: string) => Promise<{
+          status: () => Promise<{ status: string }>;
+          terminate: () => Promise<void>;
+        }>
       >(),
-    generateText: vi.fn(),
-  };
-});
+      generateText: vi.fn(),
+    };
+  },
+);
 vi.mock("cloudflare:workers", () => ({
   env: {
     DATABASE_PROVIDER: "d1",
-    GROWTH_JOB_WORKFLOW: { create: createWorkflow },
+    GROWTH_JOB_WORKFLOW: { create: createWorkflow, get: getWorkflow },
   },
 }));
 vi.mock("@/db", () => ({
@@ -49,8 +56,23 @@ vi.mock("@/server/lib/chatAgent", () => ({
 }));
 
 const createdAt = "2026-10-01T12:00:00.000Z";
+const input = {
+  customer: {
+    userId: "user",
+    userEmail: "user@example.com",
+    organizationId: "organization",
+    projectId: "project",
+  },
+  from: "2026-10-01",
+  to: "2026-10-01",
+};
 
 beforeEach(async () => {
+  // A live workflow, so the active run is a real blocker.
+  getWorkflow.mockResolvedValue({
+    status: async () => ({ status: "running" }),
+    terminate: async () => {},
+  });
   await testDb.seedProject();
   // One answer where a rival is named and the project is not: a gap to explain.
   const config = configuration({ engines: ["chatgpt"], prompts: [] });
@@ -116,16 +138,6 @@ beforeEach(async () => {
 });
 
 it("refuses a second run while one is active and keeps only evidence ids it sent the model", async () => {
-  const input = {
-    customer: {
-      userId: "user",
-      userEmail: "user@example.com",
-      organizationId: "organization",
-      projectId: "project",
-    },
-    from: "2026-10-01",
-    to: "2026-10-01",
-  };
   await BrandAnalysisService.start(input);
   await expect(BrandAnalysisService.start(input)).rejects.toMatchObject({
     code: "CONFLICT",
@@ -149,4 +161,21 @@ it("refuses a second run while one is active and keeps only evidence ids it sent
   expect(evidence.map((answer) => answer.observationId)).toEqual([
     "observation-0",
   ]);
+});
+
+it("a run whose workflow died before its fail step no longer blocks a new analysis", async () => {
+  await BrandAnalysisService.start(input);
+  getWorkflow.mockResolvedValue({
+    status: async () => ({ status: "errored" }),
+    terminate: async () => {},
+  });
+  const second = await BrandAnalysisService.start(input);
+
+  const { runs } = await BrandAnalysisService.get({
+    projectId: "project",
+    organizationId: "organization",
+  });
+  expect(runs).toHaveLength(2);
+  expect(runs[0]).toMatchObject({ id: second.runId, status: "queued" });
+  expect(runs[1].status).toBe("failed");
 });
