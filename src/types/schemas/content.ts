@@ -3,7 +3,11 @@ import {
   CONTENT_STYLE_KEYS,
   type ContentStyleKey,
 } from "@/shared/content-styles";
-import type { KnowledgeMaterial } from "@/types/schemas/knowledge";
+import {
+  KNOWLEDGE_MAX_FILE_BYTES,
+  knowledgeFileType,
+  type KnowledgeMaterial,
+} from "@/types/schemas/knowledge";
 import type { ReadinessCheck } from "@/types/schemas/readiness";
 
 export const CONTENT_RECOMMENDATION_TYPES = [
@@ -106,6 +110,29 @@ export const createContentItemSchema = z.object({
   sourceText: z.string().trim().min(1).max(CONTENT_MAX_SOURCE_CHARS).optional(),
   sourceUrl: url.optional(),
 });
+
+const contentUploadSchema = z.object({
+  projectId,
+  file: z
+    .instanceof(File)
+    .refine(
+      (f) => f.size > 0 && f.size <= KNOWLEDGE_MAX_FILE_BYTES,
+      "Files can be up to 10 MB.",
+    )
+    .refine(
+      (f) => knowledgeFileType(f.name) !== null,
+      "Use a PDF, DOCX, TXT, MD or HTML file.",
+    ),
+});
+
+/** Server function validator for the optimize upload FormData (projectId, file). */
+export function parseContentUpload(data: unknown) {
+  if (!(data instanceof FormData)) throw new Error("Expected FormData");
+  return contentUploadSchema.parse({
+    projectId: data.get("projectId"),
+    file: data.get("file"),
+  });
+}
 
 export const saveContentStepSchema = z.object({
   projectId,
@@ -254,4 +281,18 @@ export type ContentOverview = ContentRecommendationList & {
 
 export const contentSearchSchema = z.object({
   tab: z.enum(["content", "templates"]).catch("content").default("content"),
+});
+
+export const CONTENT_WIZARD_STEPS = [
+  "prompt",
+  "knowledge",
+  "style",
+  "brief",
+  "article",
+] as const;
+export type ContentWizardStep = (typeof CONTENT_WIZARD_STEPS)[number];
+
+export const contentWizardSearchSchema = z.object({
+  itemId: z.string().min(1).optional().catch(undefined),
+  step: z.enum(CONTENT_WIZARD_STEPS).optional().catch(undefined),
 });

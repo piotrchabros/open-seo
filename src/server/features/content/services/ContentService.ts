@@ -33,13 +33,13 @@ import {
   getOptionalEnvValue,
   isHostedServerAuthMode,
 } from "@/server/lib/runtime-env";
+import { extractKnowledgeFile } from "@/server/lib/knowledge/extractText";
 import { readPages } from "@/server/lib/scrape";
 import { startGrowthJob } from "@/server/workflows/growthJobs";
 import { ownBrandName } from "@/shared/ai-visibility";
 import {
-  CONTENT_STYLES,
   DEFAULT_CONTENT_STYLE,
-  type ContentStyleKey,
+  defaultContentBrief,
 } from "@/shared/content-styles";
 import { limitFor } from "@/shared/growth-limits";
 import { normalizeCitationUrl } from "@/shared/safe-url";
@@ -309,6 +309,27 @@ async function createItem(
   return proposedPrompt ? { itemId, proposedPrompt } : { itemId };
 }
 
+async function createItemFromFile(input: {
+  customer: Customer;
+  file: File;
+}): Promise<{ itemId: string }> {
+  const text = (await extractKnowledgeFile(input.file)).text.trim();
+  if (!text)
+    throw new AppError("VALIDATION_ERROR", "This file has no readable text.");
+  if (text.length > CONTENT_MAX_SOURCE_CHARS)
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "This file has more than 50,000 characters of text. Paste the part you want to optimize instead.",
+    );
+  const { itemId } = await createItem({
+    customer: input.customer,
+    origin: "optimize",
+    sourceText: text,
+    title: input.file.name.replace(/\.[^.]+$/, "").slice(0, TITLE_MAX),
+  });
+  return { itemId };
+}
+
 async function saveStep(
   input: WithCustomer<typeof saveContentStepSchema>,
 ): Promise<ContentItemView> {
@@ -366,27 +387,6 @@ async function saveStep(
   return loadItem(scope, itemId);
 }
 
-/** The brief a generation uses when the user wrote none. */
-function defaultBrief(
-  item: { title: string; prompt: string | null },
-  style: ContentStyleKey,
-  sourceTitles: string[],
-): string {
-  const s = CONTENT_STYLES[style];
-  const lines = [`# ${item.title}`, ""];
-  if (item.prompt) lines.push(`Target prompt: ${item.prompt}`, "");
-  lines.push(
-    `Style: ${s.label}. ${s.description}`,
-    "",
-    s.promptHints,
-    "",
-    sourceTitles.length
-      ? `Sources:\n${sourceTitles.map((t) => `- ${t}`).join("\n")}`
-      : "Sources: none selected.",
-  );
-  return `${lines.join("\n")}\n`;
-}
-
 async function generateArticle(
   input: WithCustomer<typeof contentItemRefSchema>,
 ): Promise<{ queued: true }> {
@@ -431,7 +431,7 @@ async function generateArticle(
     const sources = await repo.listSources(projectId, itemId);
     await repo.addVersion(projectId, itemId, {
       kind: "brief",
-      bodyMarkdown: defaultBrief(
+      bodyMarkdown: defaultContentBrief(
         item,
         item.style,
         sources.map((s) => s.title),
@@ -708,6 +708,7 @@ export const ContentService = {
   getOverview,
   listRecommendations,
   createItem,
+  createItemFromFile,
   saveStep,
   generateArticle,
   saveVersion,

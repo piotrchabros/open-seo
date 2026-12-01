@@ -60,6 +60,7 @@ import { Route as AppPProjectIdBacklinksRouteImport } from './routes/_app/p/$pro
 import { Route as AppPProjectIdBrandAnalysisRouteImport } from './routes/_app/p/$projectId/brand-analysis'
 import { Route as AppPProjectIdBrandLookupRouteImport } from './routes/_app/p/$projectId/brand-lookup'
 import { Route as AppPProjectIdContentRouteImport } from './routes/_app/p/$projectId/content'
+import { Route as AppPProjectIdContentNewRouteImport } from './routes/_app/p/$projectId/content_.new'
 import { Route as AppPProjectIdContextRouteImport } from './routes/_app/p/$projectId/context'
 import { Route as AppPProjectIdDomainRouteImport } from './routes/_app/p/$projectId/domain'
 import { Route as AppPProjectIdKeywordsRouteImport } from './routes/_app/p/$projectId/keywords'
@@ -359,6 +360,11 @@ const AppPProjectIdContentRoute = AppPProjectIdContentRouteImport.update({
   path: '/content',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdContentNewRoute = AppPProjectIdContentNewRouteImport.update({
+  id: '/content_/new',
+  path: '/content/new',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
 const AppPProjectIdContextRoute = AppPProjectIdContextRouteImport.update({
   id: '/context',
   path: '/context',
@@ -625,6 +631,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/content': typeof AppPProjectIdContentRoute
+  '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
@@ -711,6 +718,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/content': typeof AppPProjectIdContentRoute
+  '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
@@ -800,6 +808,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/_app/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/_app/p/$projectId/content': typeof AppPProjectIdContentRoute
+  '/_app/p/$projectId/content_/new': typeof AppPProjectIdContentNewRoute
   '/_app/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/_app/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/_app/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
@@ -891,6 +900,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/brand-analysis'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/content'
+    | '/p/$projectId/content/new'
     | '/p/$projectId/context'
     | '/p/$projectId/domain'
     | '/p/$projectId/keywords'
@@ -977,6 +987,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/brand-analysis'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/content'
+    | '/p/$projectId/content/new'
     | '/p/$projectId/context'
     | '/p/$projectId/domain'
     | '/p/$projectId/keywords'
@@ -1065,6 +1076,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/brand-analysis'
     | '/_app/p/$projectId/brand-lookup'
     | '/_app/p/$projectId/content'
+    | '/_app/p/$projectId/content_/new'
     | '/_app/p/$projectId/context'
     | '/_app/p/$projectId/domain'
     | '/_app/p/$projectId/keywords'
@@ -1500,6 +1512,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdContentRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/content_/new': {
+      id: '/_app/p/$projectId/content_/new'
+      path: '/content/new'
+      fullPath: '/p/$projectId/content/new'
+      preLoaderRoute: typeof AppPProjectIdContentNewRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/context': {
       id: '/_app/p/$projectId/context'
       path: '/context'
@@ -1886,6 +1905,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdBrandAnalysisRoute: typeof AppPProjectIdBrandAnalysisRoute
   AppPProjectIdBrandLookupRoute: typeof AppPProjectIdBrandLookupRoute
   AppPProjectIdContentRoute: typeof AppPProjectIdContentRoute
+  AppPProjectIdContentNewRoute: typeof AppPProjectIdContentNewRoute
   AppPProjectIdContextRoute: typeof AppPProjectIdContextRoute
   AppPProjectIdDomainRoute: typeof AppPProjectIdDomainRoute
   AppPProjectIdKeywordsRoute: typeof AppPProjectIdKeywordsRoute
@@ -1916,6 +1936,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdBrandAnalysisRoute: AppPProjectIdBrandAnalysisRoute,
   AppPProjectIdBrandLookupRoute: AppPProjectIdBrandLookupRoute,
   AppPProjectIdContentRoute: AppPProjectIdContentRoute,
+  AppPProjectIdContentNewRoute: AppPProjectIdContentNewRoute,
   AppPProjectIdContextRoute: AppPProjectIdContextRoute,
   AppPProjectIdDomainRoute: AppPProjectIdDomainRoute,
   AppPProjectIdKeywordsRoute: AppPProjectIdKeywordsRoute,

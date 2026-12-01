@@ -40,14 +40,20 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import { TabsTrigger } from "@/client/components/ui/tabs";
-import { exportRows } from "@/client/lib/exportRows";
 import {
   CONTENT_INDEX_STATES,
   CONTENT_ITEM_STATUSES,
   type ContentItemStatus,
   type ContentLibraryRow,
 } from "@/types/schemas/content";
-import { INDEX_LABELS, ORIGIN_HINTS, STATUS_LABELS } from "./libraryLabels";
+import {
+  formatDate,
+  INDEX_LABELS,
+  isLive,
+  ORIGIN_HINTS,
+  STATUS_LABELS,
+} from "./libraryLabels";
+import { exportLibraryCsv } from "./libraryExport";
 import { PublishDialog } from "./PublishDialog";
 import { useRequestIndexing } from "./queries";
 
@@ -63,16 +69,6 @@ const INDEX_ITEMS = [
     label: INDEX_LABELS[state],
   })),
 ];
-
-const isLive = (row: ContentLibraryRow) =>
-  row.status === "published" || row.status === "tracked";
-
-const formatDate = (value: string) =>
-  new Date(value).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 
 const sortHeader =
   (label: string, align?: "right") =>
@@ -138,7 +134,14 @@ export function LibraryTable({
         header: sortHeader("Name"),
         cell: ({ row }) => (
           <div className="min-w-48 whitespace-normal">
-            <div className="font-medium">{row.original.title}</div>
+            <Link
+              className="font-medium underline-offset-2 hover:underline"
+              to="/p/$projectId/content/new"
+              params={{ projectId }}
+              search={{ itemId: row.original.id }}
+            >
+              {row.original.title}
+            </Link>
             {ORIGIN_HINTS[row.original.origin] && (
               <div className="text-xs text-muted-foreground">
                 {ORIGIN_HINTS[row.original.origin]}
@@ -239,14 +242,24 @@ export function LibraryTable({
         cell: ({ row }) => {
           const item = row.original;
           const canPublish = item.status === "draft" || item.status === "ready";
-          if (!canPublish && !isLive(item)) return null;
           return (
             <RowActionsMenu label={`Actions for ${item.title}`}>
+              <DropdownMenuItem
+                render={
+                  <Link
+                    to="/p/$projectId/content/new"
+                    params={{ projectId }}
+                    search={{ itemId: item.id }}
+                  />
+                }
+              >
+                Open
+              </DropdownMenuItem>
               {canPublish ? (
                 <DropdownMenuItem onClick={() => setPublishing(item)}>
                   Mark published…
                 </DropdownMenuItem>
-              ) : (
+              ) : isLive(item) ? (
                 <>
                   <DropdownMenuItem onClick={() => setPublishing(item)}>
                     Change URL…
@@ -258,7 +271,7 @@ export function LibraryTable({
                     Request indexing
                   </DropdownMenuItem>
                 </>
-              )}
+              ) : null}
             </RowActionsMenu>
           );
         },
@@ -282,33 +295,6 @@ export function LibraryTable({
   const selectedIds = Object.keys(selection).filter((id) => selection[id]);
   const tooMany = selectedIds.length > MAX_INDEXING_BATCH;
   const isFiltered = search !== "" || indexing !== ALL || tab !== ALL;
-
-  const exportCsv = () =>
-    exportRows({
-      format: "csv",
-      feature: "content-library",
-      filename: "content-library",
-      headers: [
-        "Name",
-        "Related prompt",
-        "Status",
-        "Author",
-        "Publication URL",
-        "Published",
-        "Indexing",
-        "Citations",
-      ],
-      rows: visible.map((row) => [
-        row.title,
-        row.prompt,
-        STATUS_LABELS[row.status],
-        row.authorName,
-        row.publicationUrl,
-        row.publishedAt,
-        row.indexState ? INDEX_LABELS[row.indexState] : null,
-        row.citations,
-      ]),
-    });
 
   const count = (status: ContentItemStatus) =>
     rows.filter((row) => row.status === status).length;
@@ -348,7 +334,7 @@ export function LibraryTable({
               actions={
                 <ExportMenu
                   actions={["csv"]}
-                  onExport={() => void exportCsv()}
+                  onExport={() => void exportLibraryCsv(visible)}
                 />
               }
             >
