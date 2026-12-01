@@ -79,9 +79,11 @@ export async function estimateCost(
   const hosted = await isHostedServerAuthMode();
   const cost = aiCostForAnswers(answers, hosted, "queued");
   const runNow = aiCostForAnswers(answers, hosted, "live");
-  const assessmentUsd = getOpenRouterAccess((await getWorkersEnv()) ?? {})
-    ? answers.length * AI_MENTION_ASSESSMENT_USD_PER_ANSWER
-    : 0;
+  const assessmentUsd =
+    config.tracker.assessMentions &&
+    getOpenRouterAccess((await getWorkersEnv()) ?? {})
+      ? answers.length * AI_MENTION_ASSESSMENT_USD_PER_ANSWER
+      : 0;
   const assessmentCostUsd = hosted
     ? creditsForProviderUsd(assessmentUsd) / AUTUMN_SEO_DATA_CREDITS_PER_USD
     : assessmentUsd;

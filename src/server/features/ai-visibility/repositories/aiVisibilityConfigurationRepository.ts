@@ -63,6 +63,7 @@ export function writeConfiguration(tx: Tx, rows: ConfigurationRows) {
           locationCode: tracker.locationCode,
           languageCode: tracker.languageCode,
           trackAds: tracker.trackAds,
+          assessMentions: tracker.assessMentions,
         },
       }),
     ...rows.prompts.map((prompt) =>

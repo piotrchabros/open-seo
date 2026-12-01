@@ -1,0 +1,1 @@
+ALTER TABLE "ai_trackers" ADD COLUMN "assess_mentions" boolean DEFAULT true NOT NULL;
