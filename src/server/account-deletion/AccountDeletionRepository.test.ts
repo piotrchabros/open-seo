@@ -118,4 +118,18 @@ describe("account erasure", () => {
       { providerId: "google-search-console", accountId: "google-own" },
     ]);
   });
+
+  it("lists every registered growth job of the erased workspaces", async () => {
+    state.database?.exec(`
+      INSERT INTO growth_jobs (id, project_id, kind, created_at) VALUES
+        ('job-solo', 'p-solo', 'promptClassification', '2026-11-01T00:00:00.000Z'),
+        ('job-shared', 'p-shared', 'promptClassification', '2026-11-01T00:00:00.000Z');
+    `);
+
+    const inventory = await AccountDeletionRepository.buildInventory("alice", [
+      "org-solo",
+    ]);
+
+    expect(inventory.activeGrowthJobWorkflowIds).toEqual(["job-solo"]);
+  });
 });

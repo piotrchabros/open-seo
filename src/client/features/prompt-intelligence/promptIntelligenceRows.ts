@@ -18,14 +18,15 @@ export type TableRowData = {
 };
 
 export function toRowData(prompt: PromptIntelligenceRow): TableRowData {
-  const c = prompt.classification;
   return {
     id: prompt.promptId,
     text: prompt.text,
     topic: prompt.topic,
     prompt,
-    priority: c?.priority ?? null,
-    health: c ? PROMPT_HEALTH.indexOf(c.health) : null,
+    priority: prompt.priority,
+    health: prompt.classification
+      ? PROMPT_HEALTH.indexOf(prompt.classification.health)
+      : null,
     visibility: prompt.visibility,
     citations: prompt.citations,
     avgPosition: prompt.avgPosition,

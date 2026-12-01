@@ -69,14 +69,14 @@ export function hasClassificationModel(): boolean {
   return Boolean(getOpenRouterAccess(env));
 }
 
-/** Rates the project's unrated prompts in the background. Never throws. */
+/** Rates the project's unrated prompts in the background. Never throws; true when a job started. */
 export async function startPromptClassification(
   projectId: string,
   customer: BillingCustomerContext,
-): Promise<void> {
-  if (!hasClassificationModel()) return;
+): Promise<boolean> {
+  if (!hasClassificationModel()) return false;
   try {
-    if (!(await repo.listClassificationTargets(projectId)).length) return;
+    if (!(await repo.listClassificationTargets(projectId)).length) return false;
     await startGrowthJob(env, {
       kind: "promptClassification",
       projectId,
@@ -84,9 +84,11 @@ export async function startPromptClassification(
       subjectId: crypto.randomUUID(),
       customer,
     });
+    return true;
   } catch (error) {
     // Saving prompts must never fail because rating did not start.
     console.warn("[prompt-intelligence] classification did not start", error);
+    return false;
   }
 }
 

@@ -2,7 +2,12 @@ import { and, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch, DB_BATCH_SIZE } from "@/db/runBatch";
-import { aiPromptClassifications, aiPrompts, aiTrackers } from "@/db/schema";
+import {
+  aiPromptClassifications,
+  aiPromptOverrides,
+  aiPrompts,
+  aiTrackers,
+} from "@/db/schema";
 import {
   writeConfiguration,
   type ConfigurationRows,
@@ -11,27 +16,36 @@ import {
 import type { FunnelStage } from "@/shared/prompt-intelligence";
 
 export type ClassificationRow = typeof aiPromptClassifications.$inferSelect;
+export type OverrideRow = typeof aiPromptOverrides.$inferSelect;
 type AiClassificationInput = Omit<
   typeof aiPromptClassifications.$inferInsert,
   "prioritySource" | "funnelSource"
 >;
 
 const c = aiPromptClassifications;
+const o = aiPromptOverrides;
 
-/** Every prompt of the project's tracker with its rating, if any. */
-async function listForProject(
-  projectId: string,
-): Promise<Array<PromptRow & { classification: ClassificationRow | null }>> {
+/** Every prompt of the project's tracker with its AI rating and the person's override, if any. */
+async function listForProject(projectId: string): Promise<
+  Array<
+    PromptRow & {
+      classification: ClassificationRow | null;
+      override: OverrideRow | null;
+    }
+  >
+> {
   const rows = await db
-    .select({ prompt: aiPrompts, classification: c })
+    .select({ prompt: aiPrompts, classification: c, override: o })
     .from(aiPrompts)
     .innerJoin(aiTrackers, eq(aiTrackers.id, aiPrompts.trackerId))
     .leftJoin(c, eq(c.promptId, aiPrompts.id))
+    .leftJoin(o, eq(o.promptId, aiPrompts.id))
     .where(eq(aiTrackers.projectId, projectId))
     .orderBy(aiPrompts.createdAt, aiPrompts.id);
   return rows.map((row) => ({
     ...row.prompt,
     classification: row.classification,
+    override: row.override,
   }));
 }
 
@@ -57,7 +71,7 @@ async function listClassificationTargets(
     .orderBy(aiPrompts.createdAt, aiPrompts.id);
 }
 
-/** Stores AI ratings; a value the person set is kept, the rest is replaced. */
+/** Stores AI ratings, replacing earlier ones; overrides live in their own table. */
 async function upsertAiClassifications(
   rows: AiClassificationInput[],
 ): Promise<void> {
@@ -75,66 +89,82 @@ async function upsertAiClassifications(
             fit: sql`excluded.fit`,
             model: sql`excluded.model`,
             classifiedAt: sql`excluded.classified_at`,
-            priority: sql`case when ${c.prioritySource} = 'user' then ${c.priority} else excluded.priority end`,
-            funnelStage: sql`case when ${c.funnelSource} = 'user' then ${c.funnelStage} else excluded.funnel_stage end`,
+            priority: sql`excluded.priority`,
+            funnelStage: sql`excluded.funnel_stage`,
+            prioritySource: "ai",
+            funnelSource: "ai",
           },
         }),
     ),
   );
 }
 
-/** Sets a priority and/or funnel stage as the person's own; null if not found. */
+/**
+ * Sets a priority and/or funnel stage as the person's own, rated or not.
+ * Returns the override and the AI rating, or null if the prompt is not found.
+ */
 async function setUserOverride(
   projectId: string,
   promptId: string,
   patch: { priority?: number; funnelStage?: FunnelStage },
-): Promise<ClassificationRow | null> {
-  const inProject = db
+): Promise<{
+  override: OverrideRow;
+  classification: ClassificationRow | null;
+} | null> {
+  const [prompt] = await db
     .select({ id: aiPrompts.id })
     .from(aiPrompts)
     .innerJoin(aiTrackers, eq(aiTrackers.id, aiPrompts.trackerId))
-    .where(eq(aiTrackers.projectId, projectId));
-  const [row] = await db
-    .update(c)
-    .set({
-      ...(patch.priority === undefined
-        ? {}
-        : { priority: patch.priority, prioritySource: "user" as const }),
-      ...(patch.funnelStage === undefined
-        ? {}
-        : { funnelStage: patch.funnelStage, funnelSource: "user" as const }),
+    .where(
+      and(eq(aiPrompts.id, promptId), eq(aiTrackers.projectId, projectId)),
+    );
+  if (!prompt) return null;
+  const updatedAt = new Date().toISOString();
+  const [override] = await db
+    .insert(o)
+    .values({
+      promptId,
+      priority: patch.priority ?? null,
+      funnelStage: patch.funnelStage ?? null,
+      updatedAt,
     })
-    .where(and(eq(c.promptId, promptId), inArray(c.promptId, inProject)))
+    .onConflictDoUpdate({
+      target: o.promptId,
+      set: {
+        ...(patch.priority === undefined ? {} : { priority: patch.priority }),
+        ...(patch.funnelStage === undefined
+          ? {}
+          : { funnelStage: patch.funnelStage }),
+        updatedAt,
+      },
+    })
     .returning();
-  return row ?? null;
+  const [classification] = await db
+    .select()
+    .from(c)
+    .where(eq(c.promptId, promptId));
+  return { override, classification: classification ?? null };
 }
 
 /**
  * Saves the tracker configuration and carries the person's own priority and
  * funnel stage from each edited prompt (fromId, now archived) to its
- * replacement (toId), which stays stale so it is rated again.
+ * replacement (toId), which awaits an AI rating.
  */
 async function saveConfigurationWithOverrides(
   rows: ConfigurationRows,
   edits: { fromId: string; toId: string }[],
 ): Promise<void> {
-  const sources = new Map<string, ClassificationRow>();
+  const sources = new Map<string, OverrideRow>();
   for (const ids of chunk(
     edits.map((edit) => edit.fromId),
     DB_BATCH_SIZE,
   )) {
-    const found = await db
-      .select()
-      .from(c)
-      .where(
-        and(
-          inArray(c.promptId, ids),
-          or(eq(c.prioritySource, "user"), eq(c.funnelSource, "user")),
-        ),
-      );
+    const found = await db.select().from(o).where(inArray(o.promptId, ids));
     for (const row of found) sources.set(row.promptId, row);
   }
 
+  const now = new Date().toISOString();
   await runBatch((tx) => [
     ...writeConfiguration(tx, rows),
     ...edits.flatMap(({ fromId, toId }) => {
@@ -142,22 +172,9 @@ async function saveConfigurationWithOverrides(
       if (!source) return [];
       return [
         tx
-          .insert(c)
-          .values({ ...source, promptId: toId })
-          .onConflictDoUpdate({
-            target: c.promptId,
-            set: {
-              ...(source.prioritySource === "user"
-                ? { priority: source.priority, prioritySource: "user" as const }
-                : {}),
-              ...(source.funnelSource === "user"
-                ? {
-                    funnelStage: source.funnelStage,
-                    funnelSource: "user" as const,
-                  }
-                : {}),
-            },
-          }),
+          .insert(o)
+          .values({ ...source, promptId: toId, updatedAt: now })
+          .onConflictDoNothing(),
       ];
     }),
   ]);

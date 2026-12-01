@@ -1,3 +1,6 @@
+import { and, eq, gt } from "drizzle-orm";
+import { db } from "@/db";
+import { growthJobs } from "@/db/schema";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { startWorkflow } from "@/server/lib/startWorkflow";
 
@@ -24,9 +27,59 @@ export async function startGrowthJob(
   env: Pick<Env, "GROWTH_JOB_WORKFLOW">,
   params: GrowthJobParams,
 ): Promise<void> {
-  await startWorkflow(
-    env.GROWTH_JOB_WORKFLOW,
-    { id: params.subjectId, params },
-    `growth job ${params.kind}`,
-  );
+  await db.insert(growthJobs).values({
+    id: params.subjectId,
+    projectId: params.projectId,
+    kind: params.kind,
+    createdAt: new Date().toISOString(),
+  });
+  try {
+    await startWorkflow(
+      env.GROWTH_JOB_WORKFLOW,
+      { id: params.subjectId, params },
+      `growth job ${params.kind}`,
+    );
+  } catch (error) {
+    await db
+      .delete(growthJobs)
+      .where(
+        and(
+          eq(growthJobs.id, params.subjectId),
+          eq(growthJobs.projectId, params.projectId),
+        ),
+      );
+    throw error;
+  }
+}
+
+/** The workflow's last step: the instance no longer needs terminating on account deletion. */
+export async function finishGrowthJob(
+  projectId: string,
+  id: string,
+): Promise<null> {
+  await db
+    .delete(growthJobs)
+    .where(and(eq(growthJobs.id, id), eq(growthJobs.projectId, projectId)));
+  return null;
+}
+
+/** True while a job of this kind started within the window and has not finished. */
+export async function hasRecentGrowthJob(
+  projectId: string,
+  kind: GrowthJobParams["kind"],
+  withinMs = 60 * 60_000,
+): Promise<boolean> {
+  const since = new Date(Date.now() - withinMs).toISOString();
+  const rows = await db
+    .select({ id: growthJobs.id })
+    .from(growthJobs)
+    .where(
+      and(
+        eq(growthJobs.projectId, projectId),
+        eq(growthJobs.kind, kind),
+        gt(growthJobs.createdAt, since),
+      ),
+    )
+    .limit(1);
+  return rows.length > 0;
 }

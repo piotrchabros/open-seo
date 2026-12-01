@@ -9,6 +9,7 @@ import {
   type HealthFactor,
   type PromptClassification,
   type PromptIntelligence,
+  type PromptPriority,
 } from "@/shared/prompt-intelligence";
 import type {
   BulkPromptActionInput,
@@ -18,23 +19,42 @@ import type {
 import {
   PromptClassificationRepository as repo,
   type ClassificationRow,
+  type OverrideRow,
 } from "../repositories/PromptClassificationRepository";
-import { hasClassificationModel } from "./promptClassificationJob";
+import { hasRecentGrowthJob } from "@/server/workflows/growthJobs";
+import {
+  hasClassificationModel,
+  startPromptClassification,
+} from "./promptClassificationJob";
 
 function toClassification(
   row: ClassificationRow,
   promptCreatedAt: string,
 ): PromptClassification {
   return {
-    priority: row.priority,
-    prioritySource: row.prioritySource,
     health: row.health,
     healthFactor: row.healthFactor,
     fit: row.fit,
-    funnelStage: row.funnelStage,
-    funnelSource: row.funnelSource,
     classifiedAt: row.classifiedAt,
     stale: row.classifiedAt < promptCreatedAt,
+  };
+}
+
+/** Each field takes the person's value first, then the AI's. */
+function toPriority(
+  classification: ClassificationRow | null,
+  override: OverrideRow | null,
+): PromptPriority {
+  const userPriority = override?.priority ?? null;
+  const userStage = override?.funnelStage ?? null;
+  const aiPriority = classification?.priority ?? null;
+  const aiStage = classification?.funnelStage ?? null;
+  return {
+    priority: userPriority ?? aiPriority,
+    prioritySource:
+      userPriority !== null ? "user" : aiPriority !== null ? "ai" : null,
+    funnelStage: userStage ?? aiStage,
+    funnelSource: userStage !== null ? "user" : aiStage !== null ? "ai" : null,
   };
 }
 
@@ -59,6 +79,7 @@ async function getPromptIntelligence(
   ]);
   const rows = prompts.map((prompt) => ({
     ...prompt,
+    ...toPriority(prompt.classification, prompt.override),
     classification: prompt.classification
       ? toClassification(prompt.classification, prompt.createdAt)
       : null,
@@ -67,29 +88,39 @@ async function getPromptIntelligence(
   // The summary and funnel cover every unarchived prompt, whatever the filters.
   const unarchived = rows.filter((p) => !p.archived);
   const rated = unarchived.flatMap((p) =>
-    p.classification ? [{ topic: p.topic, ...p.classification }] : [],
+    p.classification ? [p.classification] : [],
   );
   const health = { healthy: 0, average: 0, weak: 0 };
   const fit = { fits: 0, partial: 0, off_profile: 0 };
   const factors = new Map<HealthFactor, number>();
   const funnel: PromptIntelligence["funnel"] = {};
   const stageTotals = emptyStages();
-  let prioritySum = 0;
   for (const r of rated) {
-    prioritySum += r.priority;
     health[r.health]++;
     fit[r.fit]++;
     if (r.healthFactor)
       factors.set(r.healthFactor, (factors.get(r.healthFactor) ?? 0) + 1);
-    funnel[r.topic] ??= emptyStages();
-    funnel[r.topic][r.funnelStage]++;
-    stageTotals[r.funnelStage]++;
+  }
+  let prioritySum = 0;
+  let prioritized = 0;
+  let staged = 0;
+  for (const p of unarchived) {
+    if (p.priority !== null) {
+      prioritySum += p.priority;
+      prioritized++;
+    }
+    if (p.funnelStage !== null) {
+      funnel[p.topic] ??= emptyStages();
+      funnel[p.topic][p.funnelStage]++;
+      stageTotals[p.funnelStage]++;
+      staged++;
+    }
   }
   let topFactor: HealthFactor | null = null;
   for (const [factor, n] of factors)
     if (!topFactor || n > (factors.get(topFactor) ?? 0)) topFactor = factor;
   let leastCoveredStage: FunnelStage | null = null;
-  if (rated.length > 0)
+  if (staged > 0)
     for (const stage of FUNNEL_STAGES)
       if (
         !leastCoveredStage ||
@@ -104,8 +135,8 @@ async function getPromptIntelligence(
     ratingsAvailable: hasClassificationModel(),
     summary: {
       priority:
-        rated.length > 0
-          ? Math.round((prioritySum / rated.length) * 10) / 10
+        prioritized > 0
+          ? Math.round((prioritySum / prioritized) * 10) / 10
           : null,
       health: { ...health, topFactor },
       fit,
@@ -121,8 +152,7 @@ async function getPromptIntelligence(
         (p) =>
           p.archived === input.archived &&
           (input.tag === undefined || p.topic === input.tag) &&
-          (input.priority === undefined ||
-            p.classification?.priority === input.priority) &&
+          (input.priority === undefined || p.priority === input.priority) &&
           (input.health === undefined ||
             p.classification?.health === input.health),
       )
@@ -135,6 +165,10 @@ async function getPromptIntelligence(
           paused: p.paused,
           archived: p.archived,
           classification: p.classification,
+          priority: p.priority,
+          prioritySource: p.prioritySource,
+          funnelStage: p.funnelStage,
+          funnelSource: p.funnelSource,
           answers: m?.answers ?? 0,
           visibility: m?.visibility ?? null,
           citations: m?.citations ?? 0,
@@ -147,22 +181,15 @@ async function getPromptIntelligence(
 
 async function overrideClassification(
   input: OverridePromptClassificationInput,
-): Promise<PromptClassification> {
+): Promise<PromptPriority> {
   if (input.priority === undefined && input.funnelStage === undefined)
     throw new AppError("VALIDATION_ERROR", "Set a priority or a funnel stage.");
-  const config = await AiVisibilityRepository.getConfiguration(input.projectId);
-  const prompt = config?.prompts.find((p) => p.id === input.promptId);
-  if (!prompt) throw new AppError("NOT_FOUND", "Prompt not found.");
-  const row = await repo.setUserOverride(input.projectId, input.promptId, {
+  const saved = await repo.setUserOverride(input.projectId, input.promptId, {
     priority: input.priority,
     funnelStage: input.funnelStage,
   });
-  if (!row)
-    throw new AppError(
-      "VALIDATION_ERROR",
-      "Wait for this prompt to be rated before overriding it.",
-    );
-  return toClassification(row, prompt.createdAt);
+  if (!saved) throw new AppError("NOT_FOUND", "Prompt not found.");
+  return toPriority(saved.classification, saved.override);
 }
 
 async function bulkAction(
@@ -210,8 +237,26 @@ async function bulkAction(
   return { affected, skipped: selected.length - affected };
 }
 
+async function rateAwaitingPrompts(
+  input: { projectId: string },
+  customer: BillingCustomerContext,
+): Promise<{ started: boolean }> {
+  if (!hasClassificationModel())
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Prompt rating needs an AI model key.",
+    );
+  // A job still running would bill the same prompts twice.
+  if (await hasRecentGrowthJob(input.projectId, "promptClassification"))
+    return { started: false };
+  return {
+    started: await startPromptClassification(input.projectId, customer),
+  };
+}
+
 export const PromptIntelligenceService = {
   getPromptIntelligence,
   overrideClassification,
   bulkAction,
+  rateAwaitingPrompts,
 } as const;

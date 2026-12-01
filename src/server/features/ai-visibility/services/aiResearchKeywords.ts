@@ -22,7 +22,7 @@ import {
 } from "../repositories/aiVisibilityConfigurationRepository";
 import {
   prepareWebsiteTracking,
-  startWebsiteTrackingRun,
+  startSeededTracking,
 } from "./websiteTrackingSetup";
 import { startWorkflow } from "@/server/lib/startWorkflow";
 
@@ -204,7 +204,7 @@ export async function runAiResearchSetup(
       ...review.suggestedKeywords,
     ]),
   ]);
-  if (tracking && runSeededTracking)
-    await startWebsiteTrackingRun(input.projectId, customer);
+  if (tracking)
+    await startSeededTracking(input.projectId, customer, { runSeededTracking });
   return { review: null };
 }

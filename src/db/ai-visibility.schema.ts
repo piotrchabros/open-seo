@@ -204,7 +204,8 @@ export const aiMatchAssessments = sqliteTable("ai_match_assessments", {
 
 // Priority, health, fit and funnel stage of one prompt. A missing or stale row
 // (classifiedAt before the prompt's createdAt) means the prompt awaits rating.
-// A "user" source marks a value the person set and the rater must not replace.
+// The priority_source and funnel_source columns are legacy: the person's own
+// values live in ai_prompt_overrides and these columns always hold "ai".
 export const aiPromptClassifications = sqliteTable(
   "ai_prompt_classifications",
   {
@@ -232,6 +233,19 @@ export const aiPromptClassifications = sqliteTable(
     classifiedAt: text("classified_at").notNull(),
   },
 );
+
+// The person's own priority and/or funnel stage for a prompt, rated or not.
+// Read over the AI rating; a null field falls back to the AI value.
+export const aiPromptOverrides = sqliteTable("ai_prompt_overrides", {
+  promptId: text("prompt_id")
+    .primaryKey()
+    .references(() => aiPrompts.id, { onDelete: "cascade" }),
+  priority: integer("priority"),
+  funnelStage: text("funnel_stage", {
+    enum: ["awareness", "consideration", "comparison", "decision"],
+  }),
+  updatedAt: text("updated_at").notNull(),
+});
 
 // Sponsored items an engine showed next to an answer (Story 9).
 export const aiSponsoredPlacements = sqliteTable(

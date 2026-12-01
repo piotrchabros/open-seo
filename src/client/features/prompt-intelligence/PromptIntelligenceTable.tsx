@@ -200,8 +200,10 @@ export function PromptIntelligenceTable({
         return [
           p.text,
           p.topic,
-          c ? (PRIORITY_LABELS[c.priority] ?? c.priority) : null,
-          c ? FUNNEL_STAGE_LABELS[c.funnelStage] : null,
+          p.priority == null
+            ? null
+            : (PRIORITY_LABELS[p.priority] ?? p.priority),
+          p.funnelStage ? FUNNEL_STAGE_LABELS[p.funnelStage] : null,
           c ? HEALTH_LABELS[c.health] : null,
           c?.healthFactor ? HEALTH_FACTOR_LABELS[c.healthFactor] : null,
           c ? FIT_LABELS[c.fit] : null,

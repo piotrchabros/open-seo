@@ -32,7 +32,7 @@ import {
   rankCheckRuns,
   readinessAudits,
   reportTemplates,
-  schemaChecks,
+  growthJobs,
   reports,
   samSessions,
   session,
@@ -305,35 +305,16 @@ async function buildInventory(userId: string, organizationIds: string[]) {
         ),
     )
   ).map((row) => row.id);
-  // GrowthJobWorkflow instance ids are subject ids. Later growth stories
-  // append their own active subject ids here.
+  // growth_jobs registers every running GrowthJobWorkflow instance (id =
+  // instance id), so every kind is covered here, not just readiness audits.
   const activeGrowthJobWorkflowIds = (
     await inProjects(() =>
       db
-        .select({ id: readinessAudits.id })
-        .from(readinessAudits)
-        .where(
-          and(
-            inArray(readinessAudits.projectId, projectIds),
-            inArray(readinessAudits.status, ["queued", "running"]),
-          ),
-        ),
+        .select({ id: growthJobs.id })
+        .from(growthJobs)
+        .where(inArray(growthJobs.projectId, projectIds)),
     )
-  )
-    .concat(
-      await inProjects(() =>
-        db
-          .select({ id: schemaChecks.id })
-          .from(schemaChecks)
-          .where(
-            and(
-              inArray(schemaChecks.projectId, projectIds),
-              inArray(schemaChecks.status, ["queued", "running"]),
-            ),
-          ),
-      ),
-    )
-    .map((row) => row.id);
+  ).map((row) => row.id);
 
   return {
     projectIds,

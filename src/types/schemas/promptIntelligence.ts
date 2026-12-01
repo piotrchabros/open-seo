@@ -28,6 +28,8 @@ export const bulkPromptActionSchema = aiProjectSchema.extend({
   action: z.enum(["archive", "restore", "delete"]),
 });
 
+export const ratePromptsSchema = aiProjectSchema;
+
 export type PromptIntelligenceInput = z.infer<
   typeof promptIntelligenceInputSchema
 >;
