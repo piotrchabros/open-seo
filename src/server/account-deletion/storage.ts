@@ -25,6 +25,7 @@ type StorageErasureInput = {
   activeRankWorkflowIds: string[];
   activeAiVisibilityWorkflowIds: string[];
   activeLocalRankWorkflowIds: string[];
+  activeGrowthJobWorkflowIds: string[];
   r2Keys: string[];
   googleAccounts: {
     providerId: typeof GSC_OAUTH_PROVIDER_ID | typeof GA4_OAUTH_PROVIDER_ID;
@@ -148,6 +149,10 @@ export async function eraseAccountStorage(
     env.LOCAL_RANK_WORKFLOW,
     payload.activeLocalRankWorkflowIds,
   );
+  const growthJobWorkflowsTerminated = await terminateWorkflows(
+    env.GROWTH_JOB_WORKFLOW,
+    payload.activeGrowthJobWorkflowIds,
+  );
 
   const googleRevocations: GoogleRevocationResult[] = [];
   for (const account of payload.googleAccounts) {
@@ -210,6 +215,7 @@ export async function eraseAccountStorage(
       rankTerminated: rankWorkflowsTerminated,
       aiVisibilityTerminated: aiWorkflowsTerminated,
       localRankTerminated: localRankWorkflowsTerminated,
+      growthJobTerminated: growthJobWorkflowsTerminated,
     },
     durableObjects: {
       sam: payload.samSessionIds.length,

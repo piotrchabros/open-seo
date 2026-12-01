@@ -34,6 +34,10 @@ import {
   instrumentMcpToolHandler,
   instrumentMcpToolInput,
 } from "@/server/mcp/instrumentation";
+import {
+  getAiReadinessAuditTool,
+  runAiReadinessAuditTool,
+} from "@/server/mcp/tools/ai-readiness-tools";
 import { submitIndexNowUrlsTool } from "@/server/mcp/tools/submit-indexnow-urls";
 import { getBacklinksOverviewTool } from "@/server/mcp/tools/get-backlinks-overview";
 import { getBacklinksProfileTool } from "@/server/mcp/tools/get-backlinks-profile";
@@ -346,6 +350,8 @@ export function registerOpenSeoTools(
   register(listReportTemplatesTool);
   register(saveReportTemplateTool);
   register(deleteReportTemplateTool);
+  register(runAiReadinessAuditTool);
+  register(getAiReadinessAuditTool);
 }
 
 export function createOpenSeoMcpServer(
