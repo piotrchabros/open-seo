@@ -59,6 +59,8 @@ export const contentItems = pgTable(
     generationError: text("generation_error", {
       enum: ERROR_CODES,
     }),
+    // The GrowthJobWorkflow instance of the current generation, so a dead one can be taken over.
+    generationId: text("generation_id"),
     // A user id without a FK: the item outlives the account and is
     // anonymized on deletion.
     authorId: text("author_id").notNull(),

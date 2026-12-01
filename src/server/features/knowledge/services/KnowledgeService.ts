@@ -50,7 +50,8 @@ async function currentLimit(organizationId: string): Promise<number | null> {
 async function list(
   input: Scope & { base: KnowledgeListBase; catalogId?: string; q?: string },
 ): Promise<KnowledgeListResult> {
-  const { base, catalogId, q } = input;
+  const { base, catalogId, q, organizationId } = input;
+  await KnowledgeRepository.failStaleIngests(organizationId);
   const trash = base === "trash";
   const [catalogs, trashed, liveDocs, listed, inTrashed, materials, used] =
     await Promise.all([

@@ -7,6 +7,7 @@ import {
   getTableColumns,
   inArray,
   isNotNull,
+  isNull,
   min,
   sql,
 } from "drizzle-orm";
@@ -241,16 +242,50 @@ async function hasItemForPrompt(
 async function claimGeneration(
   projectId: string,
   itemId: string,
+  generationId: string,
   now: string,
 ): Promise<boolean> {
   const rows = await db
     .update(contentItems)
-    .set({ generationStatus: "queued", generationError: null, updatedAt: now })
+    .set({
+      generationStatus: "queued",
+      generationError: null,
+      generationId,
+      updatedAt: now,
+    })
     .where(
       and(
         eq(contentItems.id, itemId),
         eq(contentItems.projectId, projectId),
         sql`(${contentItems.generationStatus} IS NULL OR ${contentItems.generationStatus} = 'failed')`,
+      ),
+    )
+    .returning({ id: contentItems.id });
+  return rows.length > 0;
+}
+
+/** Fails a generation that is still queued or running under this instance id; false when another caller already did. */
+async function failStaleGeneration(
+  projectId: string,
+  itemId: string,
+  generationId: string | null,
+  now: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(contentItems)
+    .set({
+      generationStatus: "failed",
+      generationError: "INTERNAL_ERROR",
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(contentItems.id, itemId),
+        eq(contentItems.projectId, projectId),
+        generationId === null
+          ? isNull(contentItems.generationId)
+          : eq(contentItems.generationId, generationId),
+        inArray(contentItems.generationStatus, ["queued", "running"]),
       ),
     )
     .returning({ id: contentItems.id });
@@ -790,6 +825,7 @@ export const ContentRepository = {
   getPromptText,
   hasItemForPrompt,
   claimGeneration,
+  failStaleGeneration,
   markGenerationRunning,
   setGenerationStatus,
   addVersion,

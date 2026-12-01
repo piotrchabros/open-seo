@@ -40,7 +40,13 @@ import {
 } from "@/server/lib/runtime-env";
 import { extractKnowledgeFile } from "@/server/lib/knowledge/extractText";
 import { readPageMarkdown } from "@/server/lib/scrape";
-import { startGrowthJob } from "@/server/workflows/growthJobs";
+import {
+  isWorkflowActive,
+  readWorkflowStatus,
+  STUCK_RUN_AFTER_MS,
+  terminateStuckWorkflow,
+} from "@/server/lib/startWorkflow";
+import { finishGrowthJob, startGrowthJob } from "@/server/workflows/growthJobs";
 import { ownBrandName } from "@/shared/ai-visibility";
 import {
   DEFAULT_CONTENT_STYLE,
@@ -79,6 +85,7 @@ const ALLOWANCE = "article";
 // Hosted pre-check only; the job bills what each model call actually costs.
 const ARTICLE_ESTIMATED_CREDITS = 30;
 const TITLE_MAX = 200;
+const STARTUP_GRACE_MS = 60_000;
 
 const itemNotFound = () => new AppError("NOT_FOUND", "Content item not found.");
 const scopeOf = (customer: Customer): Scope => ({
@@ -97,11 +104,63 @@ async function languageOf(projectId: string): Promise<string> {
   return config?.tracker.languageCode ?? "en";
 }
 
+/**
+ * Fails an item's active generation when its workflow stopped before its fail
+ * step (or is stuck), and frees its allowance slot, so it no longer blocks a
+ * retry or keeps the client polling. Mirrors takeOverStaleRun in
+ * BrandAnalysisService.ts. True when this call failed the generation.
+ */
+async function takeOverStaleGeneration(
+  item: {
+    id: string;
+    projectId: string;
+    generationId: string | null;
+    generationStatus: string | null;
+    updatedAt: string;
+  },
+  organizationId: string,
+): Promise<boolean> {
+  if (item.generationStatus !== "queued" && item.generationStatus !== "running")
+    return false;
+  const { id: itemId, projectId, generationId } = item;
+  // Rows from before generation ids were stored have no workflow to read.
+  const status = generationId
+    ? await readWorkflowStatus(env.GROWTH_JOB_WORKFLOW, generationId)
+    : "missing";
+  const ageMs = Date.now() - Date.parse(item.updatedAt);
+  // A failed lookup says nothing about the workflow: treat it as still active.
+  if (status === null || (status !== "missing" && isWorkflowActive(status))) {
+    if (ageMs < STUCK_RUN_AFTER_MS) return false;
+    // A stuck instance may still be running: stop it so it makes no more paid calls.
+    if (generationId)
+      await terminateStuckWorkflow(env.GROWTH_JOB_WORKFLOW, generationId);
+  } else if (status === "missing" && ageMs < STARTUP_GRACE_MS) return false;
+  console.warn(`[content] ${itemId} generation workflow stopped; failing it`);
+  if (
+    !(await repo.failStaleGeneration(
+      projectId,
+      itemId,
+      generationId,
+      new Date().toISOString(),
+    ))
+  )
+    return false;
+  if (generationId) {
+    await releaseAllowance({
+      organizationId,
+      allowance: ALLOWANCE,
+      subjectId: generationId,
+    });
+    await finishGrowthJob(projectId, generationId);
+  }
+  return true;
+}
+
 async function getOverview(
   input: z.infer<typeof contentOverviewSchema> & { organizationId: string },
 ): Promise<ContentOverview> {
-  const { projectId } = input;
-  const [recommendations, rows, all, chart] = await Promise.all([
+  const { projectId, organizationId } = input;
+  const [recommendations, listed, all, chart] = await Promise.all([
     listRecommendations({ projectId, type: input.recType }),
     repo.listItems(projectId, {
       status: input.libraryStatus,
@@ -111,6 +170,18 @@ async function getOverview(
     repo.listForRules(projectId),
     repo.monthlyCounts(projectId, input.from, input.to),
   ]);
+  const rows = await Promise.all(
+    listed.map(async (r) =>
+      (r.generationStatus === "queued" || r.generationStatus === "running") &&
+      (await takeOverStaleGeneration(r, organizationId))
+        ? {
+            ...r,
+            generationStatus: "failed" as const,
+            generationError: "INTERNAL_ERROR" as const,
+          }
+        : r,
+    ),
+  );
   const citations = await repo.citationCounts(
     projectId,
     rows.flatMap((r) => (r.publicationUrl ? [r.publicationUrl] : [])),
@@ -463,7 +534,11 @@ async function generateArticle(
   if (!item) throw itemNotFound();
   const generating = () =>
     new AppError("CONFLICT", "This article is already being generated.");
-  if (item.generationStatus === "queued" || item.generationStatus === "running")
+  if (
+    (item.generationStatus === "queued" ||
+      item.generationStatus === "running") &&
+    !(await takeOverStaleGeneration(item, organizationId))
+  )
     throw generating();
 
   if (await isHostedServerAuthMode()) {
@@ -517,7 +592,12 @@ async function generateArticle(
     subjectIds: [generationId],
   });
   if (
-    !(await repo.claimGeneration(projectId, itemId, new Date().toISOString()))
+    !(await repo.claimGeneration(
+      projectId,
+      itemId,
+      generationId,
+      new Date().toISOString(),
+    ))
   ) {
     await release();
     throw generating();
@@ -668,8 +748,15 @@ async function loadItem(
   itemId: string,
 ): Promise<ContentItemView> {
   const { projectId } = scope;
-  const item = await repo.getItem(projectId, itemId);
-  if (!item) throw itemNotFound();
+  const found = await repo.getItem(projectId, itemId);
+  if (!found) throw itemNotFound();
+  const item = (await takeOverStaleGeneration(found, scope.organizationId))
+    ? {
+        ...found,
+        generationStatus: "failed" as const,
+        generationError: "INTERNAL_ERROR" as const,
+      }
+    : found;
   const [brief, latest, versions, sources, citations, limit, articleUsage] =
     await Promise.all([
       repo.latestVersion(projectId, itemId, ["brief"]),

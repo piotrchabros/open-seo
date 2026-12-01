@@ -21,7 +21,6 @@ import {
   type ClassificationRow,
   type OverrideRow,
 } from "../repositories/PromptClassificationRepository";
-import { hasRecentGrowthJob } from "@/server/workflows/growthJobs";
 import {
   hasClassificationModel,
   startPromptClassification,
@@ -246,9 +245,6 @@ async function rateAwaitingPrompts(
       "VALIDATION_ERROR",
       "Prompt rating needs an AI model key.",
     );
-  // A job still running would bill the same prompts twice.
-  if (await hasRecentGrowthJob(input.projectId, "promptClassification"))
-    return { started: false };
   return {
     started: await startPromptClassification(input.projectId, customer),
   };
