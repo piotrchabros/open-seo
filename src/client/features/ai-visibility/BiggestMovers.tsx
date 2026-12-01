@@ -9,6 +9,19 @@ export function BiggestMovers({
   projectId: string;
   movers: AiVisibilityMovers;
 }) {
+  if (!movers.eligible && movers.reason === "no_previous_runs") {
+    return (
+      <EmptyState
+        variant="plain"
+        title="No finished runs in the previous period."
+        description={
+          movers.previous
+            ? `Biggest changes compare this range with ${movers.previous.from} to ${movers.previous.to}. Pick a range with tracked runs before it.`
+            : "Pick a range with tracked runs before it."
+        }
+      />
+    );
+  }
   if (!movers.eligible) {
     return (
       <EmptyState

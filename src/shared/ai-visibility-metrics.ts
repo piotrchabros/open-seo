@@ -49,7 +49,7 @@ export interface AiPromptMover {
 }
 export interface AiVisibilityMovers {
   eligible: boolean;
-  reason?: "min_7_days";
+  reason?: "min_7_days" | "no_previous_runs";
   current?: { from: string; to: string };
   previous?: { from: string; to: string };
   movers: AiPromptMover[];
