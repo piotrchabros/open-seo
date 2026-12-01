@@ -34,8 +34,11 @@ export function yieldingStep(step: WorkflowStep): WorkflowStep {
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
   const stepDo = (async (name: string, ...rest: unknown[]) => {
     await pauseIfDue(name);
+    // Call do as a method, not through Function.prototype.call: under local
+    // Miniflare the step is an RPC stub, which sends `.call` as a remote
+    // method named "call" and fails every workflow.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
-    return (step.do as ForwardDo).call(step, name, ...rest);
+    return (step as unknown as { do: ForwardDo }).do(name, ...rest);
   }) as WorkflowStep["do"];
   return {
     do: stepDo,
