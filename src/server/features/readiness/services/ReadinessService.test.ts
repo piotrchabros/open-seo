@@ -3,7 +3,8 @@ import type { WorkflowStep } from "cloudflare:workers";
 import { getAllowanceUsage } from "@/server/billing/allowances";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { ReadinessService } from "./ReadinessService";
-import { JS_SHELL_ERROR, runReadinessAuditJob } from "./readinessAuditJob";
+import { runReadinessAuditJob } from "./readinessAuditJob";
+import { JS_SHELL_ERROR } from "@/server/lib/readiness/renderShell";
 import type { finalizeHold, holdCredits } from "@/server/billing/subscription";
 import type { RenderUsage } from "@/shared/audit-rendering";
 

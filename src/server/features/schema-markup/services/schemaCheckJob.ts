@@ -1,6 +1,9 @@
 import type { WorkflowStep } from "cloudflare:workers";
 import { AuditRepository } from "@/server/features/audit/repositories/AuditRepository";
-import { JS_SHELL_ERROR } from "@/server/features/readiness/services/readinessAuditJob";
+import {
+  JS_SHELL_ERROR,
+  renderShell,
+} from "@/server/lib/readiness/renderShell";
 import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
 import { claimAllowance, releaseAllowance } from "@/server/billing/allowances";
@@ -32,7 +35,7 @@ const FREE_STEP = {
   retries: { limit: 2, delay: "10 seconds" as const },
   timeout: "2 minutes" as const,
 };
-// Claiming allowance units must not repeat.
+// Claiming allowance units or rendering a page must not repeat.
 const SINGLE_ATTEMPT = {
   retries: { limit: 0, delay: "1 second" as const },
   timeout: "2 minutes" as const,
@@ -62,15 +65,21 @@ const isOpen = (stage: SchemaRecommendationStage) =>
  * ones. In site mode each page beyond the root claims an allowance unit; a
  * page that could not be checked gives its unit back. Page mode also reads
  * the domain's home page (no allowance) so site-wide recommendations are
- * judged against the site, not just the one page.
+ * judged against the site, not just the one page. A JavaScript-shell page is
+ * rendered in its own single-attempt step, which holds rendering credits on
+ * hosted installs.
  */
 export async function runSchemaCheckJob(
   {
     projectId,
     organizationId,
     subjectId: checkId,
+    customer,
     rootPageId,
-  }: Pick<GrowthJobParams, "projectId" | "organizationId" | "subjectId"> & {
+  }: Pick<
+    GrowthJobParams,
+    "projectId" | "organizationId" | "subjectId" | "customer"
+  > & {
     rootPageId: string;
   },
   step: WorkflowStep,
@@ -81,6 +90,54 @@ export async function runSchemaCheckJob(
       allowance: "schema_site_page",
       subjectId,
     });
+  const saveUnreachable = async (
+    page: { id: string; url: string },
+    error: string,
+  ) => {
+    await SchemaMarkupRepository.savePage(projectId, checkId, {
+      id: page.id,
+      url: page.url,
+      status: "unreachable",
+      error,
+      types: [],
+      issues: [],
+    });
+    await release(page.id);
+  };
+  // Saves the page's JSON-LD; a JavaScript shell is left for the caller to render.
+  const checkPage = async (
+    page: { id: string; url: string },
+    fetched: { html: string; finalUrl: string; status: number },
+  ) => {
+    const { analyzeHtml } = await import("@/server/lib/audit/page-analyzer");
+    const analysis = analyzeHtml(
+      fetched.html,
+      fetched.finalUrl,
+      fetched.status,
+      0,
+    );
+    if (analysis.javascriptShell) return "shell";
+    const { types, issues } = validateJsonLd(
+      extractJsonLdNodes(analysis.jsonLdScripts),
+    );
+    const status =
+      types.length === 0 && issues.length === 0
+        ? "no_schema"
+        : issues.some((issue) => issue.severity !== "recommended")
+          ? "has_issues"
+          : "ok";
+    // The page keeps the URL it was asked for, so a re-check of the same
+    // URL finds it even after redirects.
+    await SchemaMarkupRepository.savePage(projectId, checkId, {
+      id: page.id,
+      url: page.url,
+      status,
+      error: null,
+      types,
+      issues,
+    });
+    return "checked";
+  };
   // Releasing a page that never claimed a unit is a no-op.
   let pageIds = [rootPageId];
 
@@ -153,55 +210,22 @@ export async function runSchemaCheckJob(
         : discovered;
 
     for (const [i, page] of admitted.entries()) {
-      await pgStep(step, `page-${i}`, FREE_STEP, async () => {
-        const saveUnreachable = async (error: string) => {
-          await SchemaMarkupRepository.savePage(projectId, checkId, {
-            id: page.id,
-            url: page.url,
-            status: "unreachable",
-            error,
-            types: [],
-            issues: [],
-          });
-          await release(page.id);
-        };
-
+      // Metadata only: a step result is capped, so the HTML is never returned.
+      const shell = await pgStep(step, `page-${i}`, FREE_STEP, async () => {
         const fetched = await fetchReadinessPage(page.url);
         if (!fetched.ok) {
-          await saveUnreachable(fetched.error);
+          await saveUnreachable(page, fetched.error);
           return null;
         }
-        const { analyzeHtml } =
-          await import("@/server/lib/audit/page-analyzer");
-        const analysis = analyzeHtml(
-          fetched.html,
-          fetched.finalUrl,
-          fetched.status,
-          0,
-        );
-        if (analysis.javascriptShell) {
-          await saveUnreachable(JS_SHELL_ERROR);
-          return null;
-        }
-        const { types, issues } = validateJsonLd(
-          extractJsonLdNodes(analysis.jsonLdScripts),
-        );
-        const status =
-          types.length === 0 && issues.length === 0
-            ? "no_schema"
-            : issues.some((issue) => issue.severity !== "recommended")
-              ? "has_issues"
-              : "ok";
-        // The page keeps the URL it was asked for, so a re-check of the same
-        // URL finds it even after redirects.
-        await SchemaMarkupRepository.savePage(projectId, checkId, {
-          id: page.id,
-          url: page.url,
-          status,
-          error: null,
-          types,
-          issues,
-        });
+        if ((await checkPage(page, fetched)) === "checked") return null;
+        return { finalUrl: fetched.finalUrl, status: fetched.status };
+      });
+      if (!shell) continue;
+
+      await pgStep(step, `render-${i}`, SINGLE_ATTEMPT, async () => {
+        const html = await renderShell(shell.finalUrl, customer, checkId);
+        const outcome = html && (await checkPage(page, { ...shell, html }));
+        if (outcome !== "checked") await saveUnreachable(page, JS_SHELL_ERROR);
         return null;
       });
     }

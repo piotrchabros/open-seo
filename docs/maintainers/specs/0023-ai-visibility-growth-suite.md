@@ -77,7 +77,7 @@ A check reads the JSON-LD on one page, or on a sample of a site's pages. For a w
 
 Generation fills fixed templates from the page and a company profile (legal name, address, logo, contact details, profile links). It covers five types: Organization (LocalBusiness when an address is present), WebSite, BreadcrumbList, FAQPage and Article. The person pastes the code into their own site and marks it deployed. That starts a free re-check, which resolves the recommendation or returns it to the deploy stage. A page re-check also reads the home page, so markup deployed once site-wide resolves its recommendation. A dismissal is permanent for that type and page.
 
-Single-page checks, re-checks and generation are free. Whole-site checks draw on a monthly allowance per page, and unreachable pages are returned. Schema checks do not render JavaScript. A page built entirely by script is reported as unreachable, unlike readiness audits, which render such pages.
+Single-page checks, re-checks and generation are free. Whole-site checks draw on a monthly allowance per page, and unreachable pages are returned. Like readiness audits, schema checks render a page built entirely by script once, holding rendering credits on hosted installs. If rendering is unavailable, fails or credits are short, the page is reported as unreachable and its allowance unit is returned.
 
 LLM-written markup was considered and rejected because it invents properties and costs credits, while templates are stable and free. The full schema.org vocabulary is more than the handful of types worth recommending. The research planned eight to ten generated types and shipped five. A CMS integration for deployment was left out because it would need a connector per platform.
 
