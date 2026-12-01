@@ -87,7 +87,7 @@ const columns = [
     ),
     cell: ({ getValue }) => {
       const ratio = getValue();
-      return ratio === null ? "—" : `${Math.round(ratio * 100)}%`;
+      return ratio === null ? "—" : `${ratio}%`;
     },
   }),
   columnHelper.accessor("score", {
@@ -142,7 +142,7 @@ function exportResults(results: ReadinessResultView[], format: ExportFormat) {
     r.url,
     ...READINESS_CHECKS.map((check) => r.checks[check] ?? ""),
     r.readingAge,
-    r.questionRatio === null ? null : Math.round(r.questionRatio * 100),
+    r.questionRatio,
     r.passed,
     r.applicable,
     r.score === null ? null : Math.round(r.score * 100),

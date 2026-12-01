@@ -236,8 +236,9 @@ export function TrafficSettings({ projectId }: { projectId: string }) {
           onConfirm={() => disconnect.mutate()}
           onClose={() => setDialog(null)}
         >
-          The token stops working and new hits are no longer recorded. Hits
-          already recorded stay until they expire.
+          The token stops working and new hits are no longer recorded. The hits
+          already recorded for this site are deleted, so reconnecting starts
+          from zero.
         </ConfirmDialog>
       ) : null}
     </div>
