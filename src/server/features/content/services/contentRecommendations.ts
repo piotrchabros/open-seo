@@ -89,6 +89,9 @@ export async function refreshRecommendations(projectId: string): Promise<void> {
   const optimizeBefore = new Date(
     now.getTime() - WINDOW_DAYS * DAY_MS,
   ).toISOString();
+  const revised = new Set(
+    items.flatMap((i) => (i.revisesItemId ? [i.revisesItemId] : [])),
+  );
   for (const i of items) {
     const item = { promptId: i.promptId, contentItemId: i.id };
     if (i.status === "ready")
@@ -114,7 +117,9 @@ export async function refreshRecommendations(projectId: string): Promise<void> {
         priority: INDEX_SCORE,
         dedupeKey: `index:${i.id}`,
       });
+    // A revision exists, so the optimize recommendation is done.
     if (
+      !revised.has(i.id) &&
       i.publishedAt !== null &&
       i.publishedAt <= optimizeBefore &&
       citationsOf(i.publicationUrl) === 0

@@ -24,9 +24,25 @@ export function OptimizeSummary({
   return (
     <section className="space-y-3 rounded-lg border p-4">
       <h3 className="text-sm font-semibold">
-        Readiness: {before.passed}/{before.applicable}
-        {after && ` → ${after.passed}/${after.applicable}`} checks pass
+        Article checks (Structure, Style): {before.passed}/{before.applicable}
+        {after && ` → ${after.passed}/${after.applicable}`} pass
       </h3>
+      <p className="text-xs text-muted-foreground">
+        Schema, crawl and authority checks need the live page.
+        {item.publicationUrl && (
+          <>
+            {" "}
+            <Link
+              to="/p/$projectId/readiness"
+              params={{ projectId }}
+              search={{ url: item.publicationUrl }}
+              className="underline"
+            >
+              Check the live page
+            </Link>
+          </>
+        )}
+      </p>
       {changes.length > 0 && (
         <ul className="space-y-3">
           {changes.map((change) => (

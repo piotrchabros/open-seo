@@ -60,6 +60,7 @@ export const getReadinessAuditSchema = z.object({
 
 export const readinessSearchSchema = z.object({
   audit: z.string().optional(),
+  url: z.string().optional(),
 });
 
 export type ReadinessCheckRow = {

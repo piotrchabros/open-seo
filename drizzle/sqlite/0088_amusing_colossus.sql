@@ -1,0 +1,1 @@
+ALTER TABLE `content_items` ADD `revises_item_id` text REFERENCES content_items(id) ON DELETE set null;

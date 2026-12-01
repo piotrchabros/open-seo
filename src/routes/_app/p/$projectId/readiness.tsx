@@ -29,6 +29,10 @@ function ReadinessRoute() {
           <ReadinessPage
             projectId={projectId}
             auditId={search.audit}
+            initialUrl={search.url}
+            onDialogClose={() => {
+              void navigate({ search: { audit: search.audit }, replace: true });
+            }}
             onAuditChange={(id) => {
               void navigate({ search: { audit: id }, replace: true });
             }}

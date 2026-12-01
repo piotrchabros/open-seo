@@ -638,6 +638,7 @@ async function listForRules(projectId: string) {
     .select({
       id: contentItems.id,
       promptId: contentItems.promptId,
+      revisesItemId: contentItems.revisesItemId,
       status: contentItems.status,
       publicationUrl: contentItems.publicationUrl,
       publishedAt: contentItems.publishedAt,

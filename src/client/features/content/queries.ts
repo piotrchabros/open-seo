@@ -78,7 +78,12 @@ export const contentProposedPromptKey = (itemId: string) =>
 type NewContentInput =
   | { origin: "prompt"; promptId: string }
   | { origin: "title"; title: string }
-  | { origin: "optimize"; sourceText?: string; sourceUrl?: string }
+  | {
+      origin: "optimize";
+      sourceText?: string;
+      sourceUrl?: string;
+      revisesItemId?: string;
+    }
   | { origin: "optimize"; file: File };
 
 /** Creates a content item, then opens it in the wizard. */

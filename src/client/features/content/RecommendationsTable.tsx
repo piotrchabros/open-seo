@@ -225,7 +225,11 @@ export function RecommendationsTable({
               disabled={cannotGenerate}
               title={generateHint}
               onClick={() =>
-                createItem.mutate({ origin: "optimize", sourceUrl })
+                createItem.mutate({
+                  origin: "optimize",
+                  sourceUrl,
+                  revisesItemId: rec.contentItemId ?? undefined,
+                })
               }
             >
               Optimize

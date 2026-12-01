@@ -1,0 +1,2 @@
+ALTER TABLE "content_items" ADD COLUMN "revises_item_id" text;--> statement-breakpoint
+ALTER TABLE "content_items" ADD CONSTRAINT "content_items_revises_item_id_content_items_id_fk" FOREIGN KEY ("revises_item_id") REFERENCES "public"."content_items"("id") ON DELETE set null ON UPDATE no action;
