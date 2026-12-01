@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { QueryState } from "@/client/components/QueryState";
 import { ExportMenu } from "@/client/components/ExportMenu";
@@ -24,6 +25,13 @@ import {
 } from "@/types/schemas/readiness";
 
 const EXPORT_ACTIONS: ExportFormat[] = ["csv", "json", "sheets"];
+
+const SCHEMA_PAGE_CHECKS = new Set<ReadinessCheck>([
+  "howto",
+  "organization",
+  "breadcrumb",
+  "faq",
+]);
 
 const OUTCOME_MARK: Record<
   ReadinessOutcome,
@@ -165,7 +173,7 @@ export function ReadinessResultsTable({
     >
       {(detail) =>
         detail ? (
-          <ResultsTable results={detail.results} />
+          <ResultsTable results={detail.results} projectId={projectId} />
         ) : (
           <p className="text-sm text-muted-foreground">Audit not found.</p>
         )
@@ -174,7 +182,13 @@ export function ReadinessResultsTable({
   );
 }
 
-function ResultsTable({ results }: { results: ReadinessResultView[] }) {
+function ResultsTable({
+  results,
+  projectId,
+}: {
+  results: ReadinessResultView[];
+  projectId: string;
+}) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [openId, setOpenId] = useState<string | null>(null);
   const data = useMemo(() => results, [results]);
@@ -236,6 +250,15 @@ function ResultsTable({ results }: { results: ReadinessResultView[] }) {
                           {READINESS_CHECK_LABELS[fix.check]}
                         </p>
                         <p className="text-muted-foreground">{fix.text}</p>
+                        {SCHEMA_PAGE_CHECKS.has(fix.check) ? (
+                          <Link
+                            to="/p/$projectId/schema"
+                            params={{ projectId }}
+                            className="text-primary underline-offset-4 hover:underline"
+                          >
+                            Check this markup on the Schema page
+                          </Link>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

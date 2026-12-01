@@ -41,6 +41,7 @@ const ORGANIZATION = `<script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Organization","name":"Bikes"}</script>`;
 
 let html = page("");
+let homeHtml: string | undefined;
 
 const customer = {
   userId: "user",
@@ -69,6 +70,7 @@ const stages = async () =>
 beforeEach(async () => {
   await testDb.seedProject();
   html = page("");
+  homeHtml = undefined;
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string | URL | Request) => {
@@ -77,7 +79,8 @@ beforeEach(async () => {
         return Response.json({ Status: 0, Answer: [] });
       if (url.pathname === "/robots.txt")
         return new Response("", { status: 404 });
-      return new Response(html, { headers: { "content-type": "text/html" } });
+      const body = url.pathname === "/" ? (homeHtml ?? html) : html;
+      return new Response(body, { headers: { "content-type": "text/html" } });
     }),
   );
 });
@@ -120,4 +123,36 @@ it("a re-check resolves deployed markup it finds and returns missing markup to d
     Organization: "resolved",
     WebSite: "deploy",
   });
+});
+
+it("a page re-check of a deep page resolves site-wide markup found on the home page", async () => {
+  await SchemaMarkupService.startCheck({
+    customer,
+    mode: "page",
+    url: "https://openseo.so/blog/post",
+  });
+  await runLatestCheck();
+
+  const { recommendations } = await SchemaMarkupService.getOverview(customer);
+  const organization = recommendations.find(
+    (rec) => rec.schemaType === "Organization",
+  );
+  if (!organization) throw new Error("no Organization recommendation");
+  await SchemaMarkupService.generateMarkup({
+    projectId: "project",
+    recommendationId: organization.id,
+  });
+  await SchemaMarkupService.markDeployed({
+    customer,
+    recommendationId: organization.id,
+  });
+
+  homeHtml = page(ORGANIZATION);
+  await SchemaMarkupService.startCheck({
+    customer,
+    mode: "page",
+    url: "https://openseo.so/blog/post",
+  });
+  await runLatestCheck();
+  expect((await stages()).Organization).toBe("resolved");
 });

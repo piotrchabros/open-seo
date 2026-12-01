@@ -59,7 +59,9 @@ const isOpen = (stage: SchemaRecommendationStage) =>
  * Reads the JSON-LD of one page or up to 50 pages of a site, one step per
  * page, then resolves the recommendations it finds deployed and raises new
  * ones. In site mode each page beyond the root claims an allowance unit; a
- * page that could not be checked gives its unit back.
+ * page that could not be checked gives its unit back. Page mode also reads
+ * the domain's home page (no allowance) so site-wide recommendations are
+ * judged against the site, not just the one page.
  */
 export async function runSchemaCheckJob(
   {
@@ -106,6 +108,10 @@ export async function runSchemaCheckJob(
               )
               .map((p) => p.url)
           : (await discoverSiteUrls(started.rootUrl, SITE_MAX_PAGES)).urls;
+      } else if (!isHome(new URL(started.rootUrl))) {
+        // Site-wide recommendations are judged on the home page too, so a
+        // re-check from a deep page does not miss markup that lives there.
+        found = [`${new URL(started.rootUrl).origin}/`];
       }
       const urls = [...new Set([started.rootUrl, ...found])].slice(
         0,
@@ -211,7 +217,8 @@ export async function runSchemaCheckJob(
       const now = new Date().toISOString();
 
       // A page recommendation is judged on its own page, a site one on every
-      // checked page; a recommendation whose page was not checked stays as is.
+      // checked page (page mode includes the home page); a recommendation
+      // whose page was not checked stays as is.
       const blocked = new Set<string>();
       for (const rec of existing) {
         const key = keyOf(rec.schemaType, rec.pageUrl);
