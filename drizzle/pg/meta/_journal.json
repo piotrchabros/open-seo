@@ -435,6 +435,13 @@
       "when": 1796102483594,
       "tag": "0061_brand_analysis",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1796102801831,
+      "tag": "0062_knowledge_base",
+      "breakpoints": true
     }
   ]
 }
