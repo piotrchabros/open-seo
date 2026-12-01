@@ -4,7 +4,9 @@ import {
   type WorkflowStep,
 } from "cloudflare:workers";
 import { NonRetryableError } from "cloudflare:workflows";
+import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
 import type { GrowthJobParams } from "./growthJobs";
+import { yieldingStep } from "./yieldingStep";
 
 // One binding multiplexes the growth suite's jobs (readiness, schema, prompt
 // classification, brand analysis, articles, knowledge ingest). Each story
@@ -15,10 +17,11 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
   Env,
   GrowthJobParams
 > {
-  async run(event: WorkflowEvent<GrowthJobParams>, _engineStep: WorkflowStep) {
+  async run(event: WorkflowEvent<GrowthJobParams>, engineStep: WorkflowStep) {
     const { kind } = event.payload;
     switch (kind) {
       case "readinessAudit":
+        return runReadinessAuditJob(event.payload, yieldingStep(engineStep));
       case "schemaCheck":
       case "promptClassification":
       case "brandAnalysis":

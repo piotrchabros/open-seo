@@ -1,0 +1,316 @@
+import { and, desc, eq, inArray } from "drizzle-orm";
+import { chunk } from "remeda";
+import { db } from "@/db";
+import { runBatch } from "@/db/runBatch";
+import {
+  projects,
+  readinessAudits,
+  readinessChecks,
+  readinessResults,
+} from "@/db/schema";
+import { AppError } from "@/server/lib/errors";
+import type {
+  ReadinessAuditStatus,
+  ReadinessCheck,
+  ReadinessCheckRow,
+  ReadinessOutcome,
+} from "@/types/schemas/readiness";
+
+type AuditRow = typeof readinessAudits.$inferSelect;
+type ResultRow = typeof readinessResults.$inferSelect;
+type ResultWithChecks = ResultRow & { checks: ReadinessCheckRow[] };
+type AuditStats = AuditRow & {
+  urls: string[];
+  passed: number;
+  applicable: number;
+  checkedCount: number;
+  unreachableCount: number;
+};
+
+type SaveResultInput = {
+  resultId: string;
+  status: "checked" | "unreachable";
+  error: string | null;
+  readingAge: number | null;
+  questionRatio: number | null;
+  passed: number | null;
+  applicable: number | null;
+  checks: {
+    check: ReadinessCheck;
+    outcome: ReadinessOutcome;
+    detail: string | null;
+  }[];
+};
+
+const auditIdsOfProject = (projectId: string) =>
+  db
+    .select({ id: readinessAudits.id })
+    .from(readinessAudits)
+    .where(eq(readinessAudits.projectId, projectId));
+
+/** One atomic batch: the audit and one pending result per URL. */
+async function createAudit(
+  audit: {
+    id: string;
+    projectId: string;
+    createdBy: string;
+    createdAt: string;
+  },
+  results: { id: string; url: string }[],
+) {
+  await runBatch((tx) => [
+    tx.insert(readinessAudits).values({ ...audit, urlCount: results.length }),
+    // 3 bound parameters per row, at most 25 rows: under D1's 100 limit.
+    tx
+      .insert(readinessResults)
+      .values(results.map((r) => ({ ...r, auditId: audit.id }))),
+  ]);
+}
+
+/** Moves a queued audit to running; null when it is missing or already started. */
+async function markRunning(projectId: string, auditId: string) {
+  const [audit] = await db
+    .update(readinessAudits)
+    .set({ status: "running" })
+    .where(
+      and(
+        eq(readinessAudits.id, auditId),
+        eq(readinessAudits.projectId, projectId),
+        eq(readinessAudits.status, "queued"),
+      ),
+    )
+    .returning({ createdAt: readinessAudits.createdAt });
+  if (!audit) return null;
+
+  const [project] = await db
+    .select({ languageCode: projects.languageCode })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  const results = await db
+    .select({
+      id: readinessResults.id,
+      url: readinessResults.url,
+      status: readinessResults.status,
+    })
+    .from(readinessResults)
+    .where(eq(readinessResults.auditId, auditId))
+    .orderBy(readinessResults.url);
+  return {
+    createdAt: audit.createdAt,
+    languageCode: project?.languageCode ?? "en",
+    results,
+  };
+}
+
+/** Replaces a result's checks atomically; NOT_FOUND when it is not this project's. */
+async function saveResult(projectId: string, input: SaveResultInput) {
+  const [owned] = await db
+    .select({ id: readinessResults.id })
+    .from(readinessResults)
+    .where(
+      and(
+        eq(readinessResults.id, input.resultId),
+        inArray(readinessResults.auditId, auditIdsOfProject(projectId)),
+      ),
+    )
+    .limit(1);
+  if (!owned) throw new AppError("NOT_FOUND");
+
+  await runBatch((tx) => [
+    tx
+      .update(readinessResults)
+      .set({
+        status: input.status,
+        error: input.error,
+        readingAge: input.readingAge,
+        questionRatio: input.questionRatio,
+        passed: input.passed,
+        applicable: input.applicable,
+      })
+      .where(eq(readinessResults.id, input.resultId)),
+    tx
+      .delete(readinessChecks)
+      .where(eq(readinessChecks.resultId, input.resultId)),
+    // 4 bound parameters per row, 8 checks: under D1's 100 limit.
+    ...(input.checks.length
+      ? [
+          tx
+            .insert(readinessChecks)
+            .values(
+              input.checks.map((c) => ({ ...c, resultId: input.resultId })),
+            ),
+        ]
+      : []),
+  ]);
+}
+
+/** Marks every still-pending result unreachable and returns their ids. */
+async function failPendingResults(
+  projectId: string,
+  auditId: string,
+  error: string,
+) {
+  const rows = await db
+    .update(readinessResults)
+    .set({ status: "unreachable", error })
+    .where(
+      and(
+        eq(readinessResults.auditId, auditId),
+        eq(readinessResults.status, "pending"),
+        inArray(readinessResults.auditId, auditIdsOfProject(projectId)),
+      ),
+    )
+    .returning({ id: readinessResults.id });
+  return rows.map((r) => r.id);
+}
+
+async function completeAudit(
+  projectId: string,
+  auditId: string,
+  input: {
+    status: ReadinessAuditStatus;
+    completedAt: string;
+    durationMs: number | null;
+  },
+) {
+  await db
+    .update(readinessAudits)
+    .set(input)
+    .where(
+      and(
+        eq(readinessAudits.id, auditId),
+        eq(readinessAudits.projectId, projectId),
+      ),
+    );
+}
+
+async function attachChecks(results: ResultRow[]): Promise<ResultWithChecks[]> {
+  const checks: (ReadinessCheckRow & { resultId: string })[] = [];
+  // Bound parameters per statement are capped at 100 on D1.
+  for (const ids of chunk(
+    results.map((r) => r.id),
+    50,
+  )) {
+    checks.push(
+      ...(await db
+        .select()
+        .from(readinessChecks)
+        .where(inArray(readinessChecks.resultId, ids))),
+    );
+  }
+  return results.map((r) => ({
+    ...r,
+    checks: checks.filter((c) => c.resultId === r.id),
+  }));
+}
+
+async function getAudit(projectId: string, auditId: string) {
+  const [audit] = await db
+    .select()
+    .from(readinessAudits)
+    .where(
+      and(
+        eq(readinessAudits.id, auditId),
+        eq(readinessAudits.projectId, projectId),
+      ),
+    )
+    .limit(1);
+  if (!audit) return null;
+  const results = await db
+    .select()
+    .from(readinessResults)
+    .where(eq(readinessResults.auditId, auditId))
+    .orderBy(readinessResults.url);
+  return { audit, results: await attachChecks(results) };
+}
+
+async function getLatestAuditId(projectId: string) {
+  const [row] = await db
+    .select({ id: readinessAudits.id })
+    .from(readinessAudits)
+    .where(eq(readinessAudits.projectId, projectId))
+    .orderBy(desc(readinessAudits.createdAt), desc(readinessAudits.id))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+async function listAudits(projectId: string, limit = 50) {
+  const audits = await db
+    .select()
+    .from(readinessAudits)
+    .where(eq(readinessAudits.projectId, projectId))
+    .orderBy(desc(readinessAudits.createdAt), desc(readinessAudits.id))
+    .limit(limit);
+  if (audits.length === 0) return [];
+
+  const results = await db
+    .select({
+      auditId: readinessResults.auditId,
+      url: readinessResults.url,
+      status: readinessResults.status,
+      passed: readinessResults.passed,
+      applicable: readinessResults.applicable,
+    })
+    .from(readinessResults)
+    .where(
+      inArray(
+        readinessResults.auditId,
+        audits.map((a) => a.id),
+      ),
+    )
+    .orderBy(readinessResults.url);
+
+  return audits.map((audit): AuditStats => {
+    const own = results.filter((r) => r.auditId === audit.id);
+    const checked = own.filter((r) => r.status === "checked");
+    return {
+      ...audit,
+      urls: own.map((r) => r.url),
+      passed: checked.reduce((sum, r) => sum + (r.passed ?? 0), 0),
+      applicable: checked.reduce((sum, r) => sum + (r.applicable ?? 0), 0),
+      checkedCount: checked.length,
+      unreachableCount: own.filter((r) => r.status === "unreachable").length,
+    };
+  });
+}
+
+/** Checked results, newest audit first, keeping only the latest per URL. */
+async function listLatestCheckedResults(projectId: string, limit = 500) {
+  const rows = await db
+    .select({ result: readinessResults })
+    .from(readinessResults)
+    .innerJoin(
+      readinessAudits,
+      eq(readinessAudits.id, readinessResults.auditId),
+    )
+    .where(
+      and(
+        eq(readinessAudits.projectId, projectId),
+        eq(readinessResults.status, "checked"),
+      ),
+    )
+    .orderBy(
+      desc(readinessAudits.createdAt),
+      desc(readinessAudits.id),
+      readinessResults.url,
+    )
+    .limit(limit);
+  const seen = new Set<string>();
+  const latest = rows
+    .map((r) => r.result)
+    .filter((r) => !seen.has(r.url) && seen.add(r.url));
+  return attachChecks(latest);
+}
+
+export const ReadinessRepository = {
+  createAudit,
+  markRunning,
+  saveResult,
+  failPendingResults,
+  completeAudit,
+  getAudit,
+  getLatestAuditId,
+  listAudits,
+  listLatestCheckedResults,
+};

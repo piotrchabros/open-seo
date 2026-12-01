@@ -135,15 +135,15 @@ These rules come from plan.md and the review guidelines:
 
 ### Implementation for User Story 2
 
-- [ ] T034 [P] [US2] Create the tables in `src/db/readiness.schema.ts` and `src/db/pg/readiness.schema.ts`:
+- [x] T034 [P] [US2] Create the tables in `src/db/readiness.schema.ts` and `src/db/pg/readiness.schema.ts`:
   - `readiness_audits`: `id`, `project_id` FK, `status` enum `queued | running | completed | failed`, `url_count`, `created_by`, `created_at`, `completed_at`, `duration_ms` null.
   - `readiness_results`: `id`, `audit_id` FK cascade, `url` normalized, `status` enum `pending | checked | unreachable`, `error` null, `reading_age` real null, `question_ratio` integer null, `passed` null, `applicable` null. Unique index on `(audit_id, url)`.
   - `readiness_checks`: `result_id` FK cascade, `check` enum `howto | organization | breadcrumb | faq | structure | crawl | authority | style`, `outcome` enum `pass | fail | na`, `detail` null. PK `(result_id, check)`.
 
   Register the tables and generate both migrations.
-- [ ] T035 [P] [US2] Add Zod schemas in `src/types/schemas/readiness.ts`: `startReadinessAuditSchema` (`projectId, urls: string[1..25]`), `getReadinessAuditSchema` (`projectId, auditId`), and the result output types.
-- [ ] T036 [P] [US2] Implement `src/server/lib/readiness/readingAge.ts`. For English it computes Flesch–Kincaid grade + 5. For Polish it uses the Pisarek-style FOG variant. Other languages return `null`. Input is body text plus a language code. Also export `RECOMMENDED_READING_AGE` (general audience, 15–18). The `style` check passes when the reading age falls in this range and is `na` when the reading age is `null`; the question ratio never affects the outcome (FR-020).
-- [ ] T037 [US2] Implement the pure check functions in `src/server/lib/readiness/checks.ts`, taking `(analysis: PageAnalysis, jsonLd, robots, url, languageCode)` and returning per check `{ outcome, detail }` (research R8):
+- [x] T035 [P] [US2] Add Zod schemas in `src/types/schemas/readiness.ts`: `startReadinessAuditSchema` (`projectId, urls: string[1..25]`), `getReadinessAuditSchema` (`projectId, auditId`), and the result output types.
+- [x] T036 [P] [US2] Implement `src/server/lib/readiness/readingAge.ts`. For English it computes Flesch–Kincaid grade + 5. For Polish it uses the Pisarek-style FOG variant. Other languages return `null`. Input is body text plus a language code. Also export `RECOMMENDED_READING_AGE` (general audience, 15–18). The `style` check passes when the reading age falls in this range and is `na` when the reading age is `null`; the question ratio never affects the outcome (FR-020).
+- [x] T037 [US2] Implement the pure check functions in `src/server/lib/readiness/checks.ts`, taking `(analysis: PageAnalysis, jsonLd, robots, url, languageCode)` and returning per check `{ outcome, detail }` (research R8):
   - HowTo, FAQ, Breadcrumb and Organization, each with its not-applicable rules.
   - `structure`: one h1, no level skips, ≥1 list or table, first paragraph ≤60 words.
   - `crawl`: 2xx, indexable, and robots allows every `AI_CRAWL_CHECK_BOTS` bot via robots-parser.
@@ -151,24 +151,24 @@ These rules come from plan.md and the review guidelines:
   - `style`: the reading age is in the recommended band, with the question-heading ratio reported.
 
   Export a `READINESS_FIX_TEXT` map keyed by `check:detail`.
-- [ ] T038 [US2] Add the minimal JSON-LD node extraction `extractJsonLdNodes(scripts: string[])` in `src/server/lib/schema-org/extract.ts`. It parses JSON, flattens `@graph`, normalizes `@type` arrays, and collects parse errors. US3 extends it with validation.
-- [ ] T039 [US2] Implement `src/server/features/readiness/repositories/ReadinessRepository.ts` with `createAudit` (inserts the audit plus pending results in one `runBatch`), `saveResult` (writes the result row plus 8 check rows in one batch; idempotent on retry by deleting and reinserting the checks for that `result_id`), `completeAudit`, `listAudits` and `getAudit`. Every function is scoped by `project_id`.
-- [ ] T040 [US2] Implement `src/server/features/readiness/services/ReadinessService.ts`:
+- [x] T038 [US2] Add the minimal JSON-LD node extraction `extractJsonLdNodes(scripts: string[])` in `src/server/lib/schema-org/extract.ts`. It parses JSON, flattens `@graph`, normalizes `@type` arrays, and collects parse errors. US3 extends it with validation.
+- [x] T039 [US2] Implement `src/server/features/readiness/repositories/ReadinessRepository.ts` with `createAudit` (inserts the audit plus pending results in one `runBatch`), `saveResult` (writes the result row plus 8 check rows in one batch; idempotent on retry by deleting and reinserting the checks for that `result_id`), `completeAudit`, `listAudits` and `getAudit`. Every function is scoped by `project_id`.
+- [x] T040 [US2] Implement `src/server/features/readiness/services/ReadinessService.ts`:
   - `startAudit` normalizes and dedupes the URLs, then calls `claimAllowance('readiness_url', units=urls.length, subjectIds=resultIds)`, then creates the audit, then `startGrowthJob({kind:'readinessAudit'})`.
   - `getOverview` returns usage, the last audit, the pass rate, the most-missing check and the average reading age versus the recommended range.
   - `getAudit` and `listAudits`.
-- [ ] T041 [US2] Implement the `readinessAudit` handler for `GrowthJobWorkflow` in `src/server/features/readiness/services/readinessAuditJob.ts`. For each URL, in a free retryable step:
+- [x] T041 [US2] Implement the `readinessAudit` handler for `GrowthJobWorkflow` in `src/server/features/readiness/services/readinessAuditJob.ts`. For each URL, in a free retryable step:
   - fetch the page through the SSRF-safe helpers in `src/server/workflows/site-audit-workflow-helpers.ts` (status, headers, `readBodyCapped`);
   - fetch robots.txt through `parseRobotsTxt` from `src/server/lib/audit/discovery.ts`;
   - run `analyzeHtml` and `extractJsonLdNodes`, then the checks, then `saveResult`.
 
   Unreachable URLs are saved with `status='unreachable'` and an `error`, and call `releaseAllowance`. Finally `completeAudit` runs with `duration_ms`. Register the handler in `GrowthJobWorkflow.ts`.
-- [ ] T042 [US2] Add one invariant test in `src/server/features/readiness/services/ReadinessService.test.ts`: an unreachable URL is excluded from the allowance after the job, a not-applicable check is excluded from `applicable`, and the score equals passed/applicable. Mock only the fetch boundary.
+- [x] T042 [US2] Add one invariant test in `src/server/features/readiness/services/ReadinessService.test.ts`: an unreachable URL is excluded from the allowance after the job, a not-applicable check is excluded from `applicable`, and the score equals passed/applicable. Mock only the fetch boundary.
 - [ ] T043 [US2] Add server functions `startReadinessAudit`, `getReadinessOverview`, `getReadinessAudit` and `listReadinessAudits` in `src/serverFunctions/readiness.ts`.
 - [ ] T044 [P] [US2] Add the route `src/routes/_app/p/$projectId/readiness.tsx`: loader prefetch, `pageHead("AI readiness")`, wrapped in `ProjectWebsiteGate`. Add a nav entry under "My Site" in `src/client/navigation/items.ts`.
 - [ ] T045 [P] [US2] Build `src/client/features/readiness/ReadinessPage.tsx`: the usage banner ("used / limit URLs this month"), the summary cards (last audit, passed checks, most common gap, average reading age with the recommended range), and an "Add audit" dialog that accepts URLs.
 - [ ] T046 [P] [US2] Build `src/client/features/readiness/ReadinessResultsTable.tsx` with one column per check (✓ / ✗ / —), Reading age, Q/A style, Score, row-click fix drawer and `ExportMenu` (one row per URL, one column per check), plus `src/client/features/readiness/ReadinessHistory.tsx` (date, status, URLs, duration, passed; sortable; search by URL; `ExportMenu`). Show the Q/A style column as information only, with a tooltip saying it doesn't affect the score. Poll while the audit is `queued` or `running`.
-- [ ] T047 [US2] Add the MCP tools `run_ai_readiness_audit` and `get_ai_readiness_audit` in `src/server/mcp/tools/ai-readiness-tools.ts`, register them, and bump the plugin versions.
+- [x] T047 [US2] Add the MCP tools `run_ai_readiness_audit` and `get_ai_readiness_audit` in `src/server/mcp/tools/ai-readiness-tools.ts`, register them, and bump the plugin versions.
 
 **Checkpoint**: US1 and US2 both work on their own.
 
@@ -630,7 +630,7 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 
 ## Phase 13: Follow-ups
 
-- [ ] T200 [US2] Each story that starts `GrowthJobWorkflow` jobs must terminate its active instances on account deletion, the way `LOCAL_RANK_WORKFLOW` instances are terminated in `src/server/account-deletion/storage.ts`.
+- [x] T200 [US2] Each story that starts `GrowthJobWorkflow` jobs must terminate its active instances on account deletion, the way `LOCAL_RANK_WORKFLOW` instances are terminated in `src/server/account-deletion/storage.ts`.
 - [ ] T201 [US2] Regenerate `src/worker-configuration.d.ts` with `pnpm cf-typegen` in a dedicated PR. The committed file is stale (older workerd, no `LOCAL_RANK_WORKFLOW`), so T010 declared `GROWTH_JOB_WORKFLOW` by hand in `src/env.d.ts` instead.
 - [ ] T202 [US6] Move `createAiVisibilityTestDb` from `src/server/features/ai-visibility/aiVisibilityTestDb.ts` to `src/db/` as a general in-memory test DB, since `src/server/billing/allowances.test.ts` and later stories use it outside AI visibility.
 - [ ] T210 [US1] Add optional Visits/DR columns to the sources view behind an explicit, estimated, paid "Load Visits & DR" action (DataForSEO bulk ranks + bulk traffic estimation, cached), never on a plain read, in `src/server/features/ai-visibility/services/aiVisibilityResults.ts` and `src/client/features/ai-visibility/CitationsTab.tsx`
@@ -638,3 +638,6 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [ ] T212 [US1] Run a second `assess-mentions` pass after the late-read loop so answers that arrive after `finalize` are assessed too, in `src/server/workflows/AiVisibilityWorkflow.ts`
 - [ ] T213 [US1] Expose `get_ai_visibility_metrics` to the SAM chat agent next to the trend tool in `src/server/features/sam/samChatTools.ts`
 - [ ] T214 [US1] Add a per-tracker toggle to turn mention assessment off (plan.md cost risk) in `src/server/features/ai-visibility/services/aiMentionAssessment.ts` and the tracker settings UI
+- [ ] T220 [US2] Decide whether `run_ai_readiness_audit` and `get_ai_readiness_audit` belong in the in-app chat tool subset (`src/server/features/sam/samChatTools.ts`) and in `deploy/chatgpt-app-submission.json`, and add them if so.
+- [ ] T221 [US2] Pages that build their content with JavaScript are saved as "could not be checked" (no allowance used) in `src/server/features/readiness/services/readinessAuditJob.ts`. Consider rendering them (research R7 allows paid rendering) so SPA sites can be audited.
+- [ ] T222 [US2] Drop the now-obsolete `@public` knip tags on exports that readiness calls (`getAllowanceUsage` in `src/server/billing/allowances.ts`, `startGrowthJob` in `src/server/workflows/growthJobs.ts`, `AI_CRAWL_CHECK_BOTS` in `src/shared/ai-bots.ts`).

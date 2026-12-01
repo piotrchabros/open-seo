@@ -30,6 +30,7 @@ import {
   organization,
   projects,
   rankCheckRuns,
+  readinessAudits,
   reportTemplates,
   reports,
   samSessions,
@@ -303,6 +304,21 @@ async function buildInventory(userId: string, organizationIds: string[]) {
         ),
     )
   ).map((row) => row.id);
+  // GrowthJobWorkflow instance ids are subject ids. Later growth stories
+  // append their own active subject ids here.
+  const activeGrowthJobWorkflowIds = (
+    await inProjects(() =>
+      db
+        .select({ id: readinessAudits.id })
+        .from(readinessAudits)
+        .where(
+          and(
+            inArray(readinessAudits.projectId, projectIds),
+            inArray(readinessAudits.status, ["queued", "running"]),
+          ),
+        ),
+    )
+  ).map((row) => row.id);
 
   return {
     projectIds,
@@ -314,6 +330,7 @@ async function buildInventory(userId: string, organizationIds: string[]) {
     activeRankWorkflowIds,
     activeAiVisibilityWorkflowIds,
     activeLocalRankWorkflowIds,
+    activeGrowthJobWorkflowIds,
   };
 }
 
@@ -353,6 +370,10 @@ async function eraseUser(input: {
       .update(audits)
       .set({ startedByUserId: DELETED_USER_ID })
       .where(eq(audits.startedByUserId, userId)),
+    tx
+      .update(readinessAudits)
+      .set({ createdBy: DELETED_USER_ID })
+      .where(eq(readinessAudits.createdBy, userId)),
     // A public link on a report they created is revoked with the
     // attribution: it was published from their work and must not outlive
     // them.
