@@ -68,6 +68,7 @@ import { Route as AppPProjectIdSamRouteImport } from './routes/_app/p/$projectId
 import { Route as AppPProjectIdSavedRouteImport } from './routes/_app/p/$projectId/saved'
 import { Route as AppPProjectIdSearchPerformanceRouteImport } from './routes/_app/p/$projectId/search-performance'
 import { Route as AppPProjectIdSettingsRouteImport } from './routes/_app/p/$projectId/settings'
+import { Route as AppPProjectIdTrafficRouteImport } from './routes/_app/p/$projectId/traffic'
 import { Route as ApiGa4OauthCallbackRouteImport } from './routes/api/ga4/oauth/callback'
 import { Route as ApiGscOauthCallbackRouteImport } from './routes/api/gsc/oauth/callback'
 import { Route as AppPProjectIdAiVisibilityIndexRouteImport } from './routes/_app/p/$projectId/ai-visibility/index'
@@ -83,6 +84,11 @@ import { Route as AppPProjectIdReportsTemplatesRouteImport } from './routes/_app
 import { Route as AppPProjectIdSettingsIndexRouteImport } from './routes/_app/p/$projectId/settings/index'
 import { Route as AppPProjectIdSettingsContextRouteImport } from './routes/_app/p/$projectId/settings/context'
 import { Route as AppPProjectIdSettingsIntegrationsRouteImport } from './routes/_app/p/$projectId/settings/integrations'
+import { Route as AppPProjectIdTrafficIndexRouteImport } from './routes/_app/p/$projectId/traffic/index'
+import { Route as AppPProjectIdTrafficAiRouteImport } from './routes/_app/p/$projectId/traffic/ai'
+import { Route as AppPProjectIdTrafficLogsRouteImport } from './routes/_app/p/$projectId/traffic/logs'
+import { Route as AppPProjectIdTrafficSeoRouteImport } from './routes/_app/p/$projectId/traffic/seo'
+import { Route as AppPProjectIdTrafficSettingsRouteImport } from './routes/_app/p/$projectId/traffic/settings'
 import { Route as ReportMapGrantZXYRouteImport } from './routes/report-map/$grant/$z/$x/$y'
 import { Route as AppPProjectIdAiVisibilityPromptsPromptIdRouteImport } from './routes/_app/p/$projectId/ai-visibility/prompts/$promptId'
 import { Route as AppPProjectIdAuditIssuesResultIdRouteImport } from './routes/_app/p/$projectId/audit/issues/$resultId'
@@ -389,6 +395,11 @@ const AppPProjectIdSettingsRoute = AppPProjectIdSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdTrafficRoute = AppPProjectIdTrafficRouteImport.update({
+  id: '/traffic',
+  path: '/traffic',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
 const ApiGa4OauthCallbackRoute = ApiGa4OauthCallbackRouteImport.update({
   id: '/api/ga4/oauth/callback',
   path: '/api/ga4/oauth/callback',
@@ -476,6 +487,34 @@ const AppPProjectIdSettingsIntegrationsRoute =
     path: '/integrations',
     getParentRoute: () => AppPProjectIdSettingsRoute,
   } as any)
+const AppPProjectIdTrafficIndexRoute =
+  AppPProjectIdTrafficIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppPProjectIdTrafficRoute,
+  } as any)
+const AppPProjectIdTrafficAiRoute = AppPProjectIdTrafficAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => AppPProjectIdTrafficRoute,
+} as any)
+const AppPProjectIdTrafficLogsRoute =
+  AppPProjectIdTrafficLogsRouteImport.update({
+    id: '/logs',
+    path: '/logs',
+    getParentRoute: () => AppPProjectIdTrafficRoute,
+  } as any)
+const AppPProjectIdTrafficSeoRoute = AppPProjectIdTrafficSeoRouteImport.update({
+  id: '/seo',
+  path: '/seo',
+  getParentRoute: () => AppPProjectIdTrafficRoute,
+} as any)
+const AppPProjectIdTrafficSettingsRoute =
+  AppPProjectIdTrafficSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AppPProjectIdTrafficRoute,
+  } as any)
 const ReportMapGrantZXYRoute = ReportMapGrantZXYRouteImport.update({
   id: '/report-map/$grant/$z/$x/$y',
   path: '/report-map/$grant/$z/$x/$y',
@@ -556,6 +595,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/saved': typeof AppPProjectIdSavedRoute
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
+  '/p/$projectId/traffic': typeof AppPProjectIdTrafficRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/p/$projectId/': typeof AppPProjectIdIndexRoute
@@ -566,6 +606,10 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
   '/p/$projectId/settings/context': typeof AppPProjectIdSettingsContextRoute
   '/p/$projectId/settings/integrations': typeof AppPProjectIdSettingsIntegrationsRoute
+  '/p/$projectId/traffic/ai': typeof AppPProjectIdTrafficAiRoute
+  '/p/$projectId/traffic/logs': typeof AppPProjectIdTrafficLogsRoute
+  '/p/$projectId/traffic/seo': typeof AppPProjectIdTrafficSeoRoute
+  '/p/$projectId/traffic/settings': typeof AppPProjectIdTrafficSettingsRoute
   '/report-map/$grant/$z/$x/$y': typeof ReportMapGrantZXYRoute
   '/p/$projectId/ai-visibility/': typeof AppPProjectIdAiVisibilityIndexRoute
   '/p/$projectId/audit/': typeof AppPProjectIdAuditIndexRoute
@@ -573,6 +617,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/rank-tracking/': typeof AppPProjectIdRankTrackingIndexRoute
   '/p/$projectId/reports/': typeof AppPProjectIdReportsIndexRoute
   '/p/$projectId/settings/': typeof AppPProjectIdSettingsIndexRoute
+  '/p/$projectId/traffic/': typeof AppPProjectIdTrafficIndexRoute
   '/p/$projectId/ai-visibility/prompts/$promptId': typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
   '/p/$projectId/audit/issues/$resultId': typeof AppPProjectIdAuditIssuesResultIdRoute
   '/api/local-seo/maps/$projectId/$z/$x/$y': typeof ApiLocalSeoMapsProjectIdZXYRoute
@@ -637,6 +682,10 @@ export interface FileRoutesByTo {
   '/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
   '/p/$projectId/settings/context': typeof AppPProjectIdSettingsContextRoute
   '/p/$projectId/settings/integrations': typeof AppPProjectIdSettingsIntegrationsRoute
+  '/p/$projectId/traffic/ai': typeof AppPProjectIdTrafficAiRoute
+  '/p/$projectId/traffic/logs': typeof AppPProjectIdTrafficLogsRoute
+  '/p/$projectId/traffic/seo': typeof AppPProjectIdTrafficSeoRoute
+  '/p/$projectId/traffic/settings': typeof AppPProjectIdTrafficSettingsRoute
   '/report-map/$grant/$z/$x/$y': typeof ReportMapGrantZXYRoute
   '/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityIndexRoute
   '/p/$projectId/audit': typeof AppPProjectIdAuditIndexRoute
@@ -644,6 +693,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingIndexRoute
   '/p/$projectId/reports': typeof AppPProjectIdReportsIndexRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsIndexRoute
+  '/p/$projectId/traffic': typeof AppPProjectIdTrafficIndexRoute
   '/p/$projectId/ai-visibility/prompts/$promptId': typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
   '/p/$projectId/audit/issues/$resultId': typeof AppPProjectIdAuditIssuesResultIdRoute
   '/api/local-seo/maps/$projectId/$z/$x/$y': typeof ApiLocalSeoMapsProjectIdZXYRoute
@@ -708,6 +758,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/saved': typeof AppPProjectIdSavedRoute
   '/_app/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/_app/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
+  '/_app/p/$projectId/traffic': typeof AppPProjectIdTrafficRouteWithChildren
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/_app/p/$projectId/': typeof AppPProjectIdIndexRoute
@@ -718,6 +769,10 @@ export interface FileRoutesById {
   '/_app/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
   '/_app/p/$projectId/settings/context': typeof AppPProjectIdSettingsContextRoute
   '/_app/p/$projectId/settings/integrations': typeof AppPProjectIdSettingsIntegrationsRoute
+  '/_app/p/$projectId/traffic/ai': typeof AppPProjectIdTrafficAiRoute
+  '/_app/p/$projectId/traffic/logs': typeof AppPProjectIdTrafficLogsRoute
+  '/_app/p/$projectId/traffic/seo': typeof AppPProjectIdTrafficSeoRoute
+  '/_app/p/$projectId/traffic/settings': typeof AppPProjectIdTrafficSettingsRoute
   '/report-map/$grant/$z/$x/$y': typeof ReportMapGrantZXYRoute
   '/_app/p/$projectId/ai-visibility/': typeof AppPProjectIdAiVisibilityIndexRoute
   '/_app/p/$projectId/audit/': typeof AppPProjectIdAuditIndexRoute
@@ -725,6 +780,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/rank-tracking/': typeof AppPProjectIdRankTrackingIndexRoute
   '/_app/p/$projectId/reports/': typeof AppPProjectIdReportsIndexRoute
   '/_app/p/$projectId/settings/': typeof AppPProjectIdSettingsIndexRoute
+  '/_app/p/$projectId/traffic/': typeof AppPProjectIdTrafficIndexRoute
   '/_app/p/$projectId/ai-visibility/prompts/$promptId': typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
   '/_app/p/$projectId/audit/issues/$resultId': typeof AppPProjectIdAuditIssuesResultIdRoute
   '/api/local-seo/maps/$projectId/$z/$x/$y': typeof ApiLocalSeoMapsProjectIdZXYRoute
@@ -787,6 +843,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/saved'
     | '/p/$projectId/search-performance'
     | '/p/$projectId/settings'
+    | '/p/$projectId/traffic'
     | '/api/ga4/oauth/callback'
     | '/api/gsc/oauth/callback'
     | '/p/$projectId/'
@@ -797,6 +854,10 @@ export interface FileRouteTypes {
     | '/p/$projectId/reports/templates'
     | '/p/$projectId/settings/context'
     | '/p/$projectId/settings/integrations'
+    | '/p/$projectId/traffic/ai'
+    | '/p/$projectId/traffic/logs'
+    | '/p/$projectId/traffic/seo'
+    | '/p/$projectId/traffic/settings'
     | '/report-map/$grant/$z/$x/$y'
     | '/p/$projectId/ai-visibility/'
     | '/p/$projectId/audit/'
@@ -804,6 +865,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/rank-tracking/'
     | '/p/$projectId/reports/'
     | '/p/$projectId/settings/'
+    | '/p/$projectId/traffic/'
     | '/p/$projectId/ai-visibility/prompts/$promptId'
     | '/p/$projectId/audit/issues/$resultId'
     | '/api/local-seo/maps/$projectId/$z/$x/$y'
@@ -868,6 +930,10 @@ export interface FileRouteTypes {
     | '/p/$projectId/reports/templates'
     | '/p/$projectId/settings/context'
     | '/p/$projectId/settings/integrations'
+    | '/p/$projectId/traffic/ai'
+    | '/p/$projectId/traffic/logs'
+    | '/p/$projectId/traffic/seo'
+    | '/p/$projectId/traffic/settings'
     | '/report-map/$grant/$z/$x/$y'
     | '/p/$projectId/ai-visibility'
     | '/p/$projectId/audit'
@@ -875,6 +941,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/rank-tracking'
     | '/p/$projectId/reports'
     | '/p/$projectId/settings'
+    | '/p/$projectId/traffic'
     | '/p/$projectId/ai-visibility/prompts/$promptId'
     | '/p/$projectId/audit/issues/$resultId'
     | '/api/local-seo/maps/$projectId/$z/$x/$y'
@@ -938,6 +1005,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/saved'
     | '/_app/p/$projectId/search-performance'
     | '/_app/p/$projectId/settings'
+    | '/_app/p/$projectId/traffic'
     | '/api/ga4/oauth/callback'
     | '/api/gsc/oauth/callback'
     | '/_app/p/$projectId/'
@@ -948,6 +1016,10 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/reports/templates'
     | '/_app/p/$projectId/settings/context'
     | '/_app/p/$projectId/settings/integrations'
+    | '/_app/p/$projectId/traffic/ai'
+    | '/_app/p/$projectId/traffic/logs'
+    | '/_app/p/$projectId/traffic/seo'
+    | '/_app/p/$projectId/traffic/settings'
     | '/report-map/$grant/$z/$x/$y'
     | '/_app/p/$projectId/ai-visibility/'
     | '/_app/p/$projectId/audit/'
@@ -955,6 +1027,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/rank-tracking/'
     | '/_app/p/$projectId/reports/'
     | '/_app/p/$projectId/settings/'
+    | '/_app/p/$projectId/traffic/'
     | '/_app/p/$projectId/ai-visibility/prompts/$promptId'
     | '/_app/p/$projectId/audit/issues/$resultId'
     | '/api/local-seo/maps/$projectId/$z/$x/$y'
@@ -1409,6 +1482,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdSettingsRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/traffic': {
+      id: '/_app/p/$projectId/traffic'
+      path: '/traffic'
+      fullPath: '/p/$projectId/traffic'
+      preLoaderRoute: typeof AppPProjectIdTrafficRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/api/ga4/oauth/callback': {
       id: '/api/ga4/oauth/callback'
       path: '/api/ga4/oauth/callback'
@@ -1513,6 +1593,41 @@ declare module '@tanstack/react-router' {
       fullPath: '/p/$projectId/settings/integrations'
       preLoaderRoute: typeof AppPProjectIdSettingsIntegrationsRouteImport
       parentRoute: typeof AppPProjectIdSettingsRoute
+    }
+    '/_app/p/$projectId/traffic/': {
+      id: '/_app/p/$projectId/traffic/'
+      path: '/'
+      fullPath: '/p/$projectId/traffic/'
+      preLoaderRoute: typeof AppPProjectIdTrafficIndexRouteImport
+      parentRoute: typeof AppPProjectIdTrafficRoute
+    }
+    '/_app/p/$projectId/traffic/ai': {
+      id: '/_app/p/$projectId/traffic/ai'
+      path: '/ai'
+      fullPath: '/p/$projectId/traffic/ai'
+      preLoaderRoute: typeof AppPProjectIdTrafficAiRouteImport
+      parentRoute: typeof AppPProjectIdTrafficRoute
+    }
+    '/_app/p/$projectId/traffic/logs': {
+      id: '/_app/p/$projectId/traffic/logs'
+      path: '/logs'
+      fullPath: '/p/$projectId/traffic/logs'
+      preLoaderRoute: typeof AppPProjectIdTrafficLogsRouteImport
+      parentRoute: typeof AppPProjectIdTrafficRoute
+    }
+    '/_app/p/$projectId/traffic/seo': {
+      id: '/_app/p/$projectId/traffic/seo'
+      path: '/seo'
+      fullPath: '/p/$projectId/traffic/seo'
+      preLoaderRoute: typeof AppPProjectIdTrafficSeoRouteImport
+      parentRoute: typeof AppPProjectIdTrafficRoute
+    }
+    '/_app/p/$projectId/traffic/settings': {
+      id: '/_app/p/$projectId/traffic/settings'
+      path: '/settings'
+      fullPath: '/p/$projectId/traffic/settings'
+      preLoaderRoute: typeof AppPProjectIdTrafficSettingsRouteImport
+      parentRoute: typeof AppPProjectIdTrafficRoute
     }
     '/report-map/$grant/$z/$x/$y': {
       id: '/report-map/$grant/$z/$x/$y'
@@ -1629,6 +1744,25 @@ const AppPProjectIdSettingsRouteWithChildren =
     AppPProjectIdSettingsRouteChildren,
   )
 
+interface AppPProjectIdTrafficRouteChildren {
+  AppPProjectIdTrafficAiRoute: typeof AppPProjectIdTrafficAiRoute
+  AppPProjectIdTrafficLogsRoute: typeof AppPProjectIdTrafficLogsRoute
+  AppPProjectIdTrafficSeoRoute: typeof AppPProjectIdTrafficSeoRoute
+  AppPProjectIdTrafficSettingsRoute: typeof AppPProjectIdTrafficSettingsRoute
+  AppPProjectIdTrafficIndexRoute: typeof AppPProjectIdTrafficIndexRoute
+}
+
+const AppPProjectIdTrafficRouteChildren: AppPProjectIdTrafficRouteChildren = {
+  AppPProjectIdTrafficAiRoute: AppPProjectIdTrafficAiRoute,
+  AppPProjectIdTrafficLogsRoute: AppPProjectIdTrafficLogsRoute,
+  AppPProjectIdTrafficSeoRoute: AppPProjectIdTrafficSeoRoute,
+  AppPProjectIdTrafficSettingsRoute: AppPProjectIdTrafficSettingsRoute,
+  AppPProjectIdTrafficIndexRoute: AppPProjectIdTrafficIndexRoute,
+}
+
+const AppPProjectIdTrafficRouteWithChildren =
+  AppPProjectIdTrafficRoute._addFileChildren(AppPProjectIdTrafficRouteChildren)
+
 interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdAiVisibilityRoute: typeof AppPProjectIdAiVisibilityRouteWithChildren
   AppPProjectIdBacklinksRoute: typeof AppPProjectIdBacklinksRoute
@@ -1644,6 +1778,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdSavedRoute: typeof AppPProjectIdSavedRoute
   AppPProjectIdSearchPerformanceRoute: typeof AppPProjectIdSearchPerformanceRoute
   AppPProjectIdSettingsRoute: typeof AppPProjectIdSettingsRouteWithChildren
+  AppPProjectIdTrafficRoute: typeof AppPProjectIdTrafficRouteWithChildren
   AppPProjectIdIndexRoute: typeof AppPProjectIdIndexRoute
   AppPProjectIdReportsReportIdRoute: typeof AppPProjectIdReportsReportIdRoute
   AppPProjectIdReportsTemplatesRoute: typeof AppPProjectIdReportsTemplatesRoute
@@ -1667,6 +1802,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdSavedRoute: AppPProjectIdSavedRoute,
   AppPProjectIdSearchPerformanceRoute: AppPProjectIdSearchPerformanceRoute,
   AppPProjectIdSettingsRoute: AppPProjectIdSettingsRouteWithChildren,
+  AppPProjectIdTrafficRoute: AppPProjectIdTrafficRouteWithChildren,
   AppPProjectIdIndexRoute: AppPProjectIdIndexRoute,
   AppPProjectIdReportsReportIdRoute: AppPProjectIdReportsReportIdRoute,
   AppPProjectIdReportsTemplatesRoute: AppPProjectIdReportsTemplatesRoute,

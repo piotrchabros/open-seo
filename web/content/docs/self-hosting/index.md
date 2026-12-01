@@ -36,3 +36,7 @@ Search Console is optional and works in self-hosted deployments using your own G
 ### Google Analytics
 
 Google Analytics is optional too and uses your own Google OAuth client. See the [Google Analytics guide on GitHub](https://github.com/every-app/open-seo/blob/main/docs/SELF_HOSTING_GOOGLE_ANALYTICS.md).
+
+### AI traffic
+
+AI bot traffic tracking is optional. It needs your server or CDN to send request logs to OpenSEO. See the [AI traffic setup guide on GitHub](https://github.com/every-app/open-seo/blob/main/docs/AI_TRAFFIC_SETUP.md).
