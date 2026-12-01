@@ -394,6 +394,7 @@ async function addUrl(input: {
     1,
     undefined,
     KNOWLEDGE_MAX_DOCUMENT_CHARS,
+    true,
   );
   const page = pages[0];
   const text = page ? capKnowledgeText(page.text) : "";

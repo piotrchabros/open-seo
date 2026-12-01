@@ -64,7 +64,7 @@ export default {
   providers: [
     {
       id: "openrouter",
-      why: "SAM, prompt suggestions and website research run on it.",
+      why: "SAM, prompt suggestions, website research, mention assessment, prompt classification, brand analysis, knowledge tagging and article generation run on it.",
     },
   ],
   // What OpenSEO calls through the gateway with keys only the gateway holds
@@ -159,7 +159,7 @@ export default {
     // Without it the default in src/server/lib/openrouter.ts is used.
     model: {
       name: "OpenRouter model",
-      why: "Picks the OpenRouter model for SAM, prompt suggestions and website research instead of the default (openai/gpt-5.6-luna).",
+      why: "Picks the OpenRouter model for SAM, prompt suggestions, website research, mention assessment, prompt classification, brand analysis, knowledge tagging and article generation instead of the default (openai/gpt-5.6-luna).",
       secrets: [
         {
           name: "OPENROUTER_MODEL",
