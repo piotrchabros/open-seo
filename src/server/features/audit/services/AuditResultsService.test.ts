@@ -2,11 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuditResultsService } from "./AuditResultsService";
 
 const { testDb, db } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } =
-    await import("@/server/features/ai-visibility/aiVisibilityTestDb");
+  const { createTestDb } = await import("@/db/testDb");
   const { drizzle } = await import("drizzle-orm/libsql");
   const auditSchema = await import("@/db/audit.schema");
-  const sqlite = await createAiVisibilityTestDb();
+  const sqlite = await createTestDb();
   // The audit schema too, for the repository's relational `db.query` reads.
   return {
     testDb: sqlite,

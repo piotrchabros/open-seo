@@ -7,8 +7,8 @@ import {
 import { configuration } from "./aiVisibilityTestFixtures";
 
 const { testDb } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
-  return { testDb: await createAiVisibilityTestDb() };
+  const { createTestDb } = await import("@/db/testDb");
+  return { testDb: await createTestDb() };
 });
 vi.mock("cloudflare:workers", () => ({
   env: { DATABASE_PROVIDER: "d1" },

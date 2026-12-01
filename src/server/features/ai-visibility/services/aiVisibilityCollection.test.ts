@@ -15,9 +15,9 @@ import { finalizeAiRun } from "./aiVisibilityRunOutcome";
 import { configuration, customer } from "./aiVisibilityTestFixtures";
 
 const { testDb, dataforseo } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
+  const { createTestDb } = await import("@/db/testDb");
   return {
-    testDb: await createAiVisibilityTestDb(),
+    testDb: await createTestDb(),
     dataforseo: {
       trackingTaskPost: vi.fn(),
       trackingLiveBatch: vi.fn(),

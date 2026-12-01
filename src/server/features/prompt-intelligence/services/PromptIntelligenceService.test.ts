@@ -6,9 +6,8 @@ import { PromptClassificationRepository } from "../repositories/PromptClassifica
 import { PromptIntelligenceService } from "./PromptIntelligenceService";
 
 const { testDb } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } =
-    await import("@/server/features/ai-visibility/aiVisibilityTestDb");
-  return { testDb: await createAiVisibilityTestDb() };
+  const { createTestDb } = await import("@/db/testDb");
+  return { testDb: await createTestDb() };
 });
 // No OpenRouter key, so saving prompts starts no classification job.
 vi.mock("cloudflare:workers", () => ({
