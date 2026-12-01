@@ -49,6 +49,10 @@ import {
 } from "@/server/mcp/tools/schema-markup-tools";
 import { submitIndexNowUrlsTool } from "@/server/mcp/tools/submit-indexnow-urls";
 import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
+import {
+  getBrandAnalysisTool,
+  runBrandAnalysisTool,
+} from "@/server/mcp/tools/brand-analysis-tools";
 import { getAiAdsTool } from "@/server/mcp/tools/get-ai-ads";
 import { getBacklinksOverviewTool } from "@/server/mcp/tools/get-backlinks-overview";
 import { getBacklinksProfileTool } from "@/server/mcp/tools/get-backlinks-profile";
@@ -370,6 +374,8 @@ export function registerOpenSeoTools(
   register(getSchemaRecommendationsTool);
   register(generateSchemaMarkupTool);
   register(getAiAdsTool);
+  register(runBrandAnalysisTool);
+  register(getBrandAnalysisTool);
 }
 
 export function createOpenSeoMcpServer(

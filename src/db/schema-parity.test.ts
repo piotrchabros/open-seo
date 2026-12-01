@@ -20,6 +20,7 @@ import * as sqliteAiVisibility from "./ai-visibility.schema";
 import * as sqliteLocalSeo from "./local-seo.schema";
 import * as sqliteGrowthAllowances from "./growth-allowances.schema";
 import * as sqliteTraffic from "./traffic.schema";
+import * as sqliteBrandAnalysis from "./brand-analysis.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -28,6 +29,7 @@ import * as pgAudit from "./pg/audit.schema";
 import * as pgSam from "./pg/sam.schema";
 import * as pgAuth from "./pg/better-auth-schema";
 import * as pgBilling from "./pg/billing.schema";
+import * as pgBrandAnalysis from "./pg/brand-analysis.schema";
 import * as pgGa4 from "./pg/ga4.schema";
 import * as pgGsc from "./pg/gsc.schema";
 import * as pgTelemetry from "./pg/telemetry.schema";
@@ -171,6 +173,7 @@ const sqliteAppTables = tablesFrom(
   sqliteLocalSeo,
   sqliteGrowthAllowances,
   sqliteTraffic,
+  sqliteBrandAnalysis,
 );
 const pgAppTables = tablesFrom(
   pgApp,
@@ -187,6 +190,7 @@ const pgAppTables = tablesFrom(
   pgLocalSeo,
   pgGrowthAllowances,
   pgTraffic,
+  pgBrandAnalysis,
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);
