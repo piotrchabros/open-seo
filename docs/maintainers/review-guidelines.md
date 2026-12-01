@@ -42,7 +42,7 @@ Every Worker, scheduled handler, Durable Object method or callback, or other ent
 
 Applies to: `src/server/**`, `src/serverFunctions/**`, `src/middleware/**`, `src/db/runBatch.ts`.
 
-When partial completion would violate an invariant, use runBatch and build every statement from its tx callback. executeInBatches is only for work where each committed chunk is independently safe or idempotent; it is not an all-or-nothing transaction. Hard concurrency or capacity admission must use a database constraint, transactional conditional write, or rollback-safe insert-first admission rather than count-then-act. Bound large inArray and bulk-value parameter lists for D1. Retryable Workflow writes need deterministic IDs, stable unique keys, or conflict-safe upserts.
+When partial completion would violate an invariant, use runBatch and build every statement from its tx callback. executeInBatches is only for work where each committed chunk is independently safe or idempotent; it is not an all-or-nothing transaction. Hard concurrency or capacity admission must use a database constraint, transactional conditional write, or rollback-safe insert-first admission rather than count-then-act. Bound large inArray and bulk-value parameter lists for D1. Retryable Workflow writes need deterministic IDs, stable unique keys, or conflict-safe upserts. A status row that a Workflow moves out of a queued or running state needs a reconcile path (a stale takeover that reads the instance status, or a sweep), so a dead instance cannot block the user or hold an allowance forever.
 
 ### The billable DataForSEO seam
 
