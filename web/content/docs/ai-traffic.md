@@ -32,22 +32,22 @@ Every tab can be set to the last 7, 30 (the default) or 90 days, and filtered to
 - **Overview:** your latest AI visit, the share of visits by AI platform, a few insights, and **AI visits over time** with a **Compare** option. It also shows **AI referrals from Google Analytics** when GA4 is connected (see below).
 - **AI traffic:** total visits, unique pages, average visits per day, and a visits-per-day chart, with tables of AI platforms, top pages and recent visits. **Estimated citations** counts the pages ChatGPT-User fetched, which is what ChatGPT does when it opens a page to answer a question. **Crawl health** groups responses into 2xx to 5xx and shows a **Warning** badge when more than 10% of responses are redirects, 5% are 4xx errors or 1% are 5xx errors, with a table of the problem pages.
 - **SEO crawlers:** the same view for Googlebot, Bingbot, Applebot, AhrefsBot, SemrushBot and YandexBot, with the most active crawlers and their crawl health.
-- **Logs:** the raw hits, including today's and unverified ones. Columns are **Time**, **Bot**, **Verified**, **Path**, **Status**, **Redirect to** and **Response (ms)**. Raw hits are kept for 30 days.
+- **Logs:** the raw hits, including today's and ones that failed verification. Columns are **Time**, **Bot**, **Verified** (Verified, Unverifiable or Unverified), **Path**, **Status**, **Redirect to** and **Response (ms)**. Raw hits are kept for 30 days.
 
-The charts and totals count verified hits for full UTC days, through yesterday. The page says **Data until** with the last date included, and today's visits appear tomorrow. **Logs** is the only place that shows today.
+The charts and totals count verified and unverifiable hits for full UTC days, through yesterday. The page says **Data until** with the last date included, and today's visits appear tomorrow. **Logs** is the only place that shows today. The **Total visits** card says how many of its visits came from unverifiable bots.
 
 ## How bots are verified
 
-Anyone can put "GPTBot" in a user agent, so OpenSEO checks each request before it counts:
+Anyone can put "GPTBot" in a user agent, so OpenSEO checks each request where it can:
 
 - OpenAI, Perplexity, Google, Bing, Apple and Ahrefs bots are checked against the IP ranges those companies publish.
 - Semrush and Yandex bots are checked with a reverse DNS lookup that is confirmed forward.
 
-Some bots have no published way to verify them. Every Anthropic bot (Claude-User, Claude-SearchBot and ClaudeBot) falls in this group, along with CCBot, Bytespider, Meta-ExternalAgent, DuckAssistBot, Google-Extended and Applebot-Extended. Their requests appear in **Logs** as unverified and are not counted in the charts or totals, so Claude traffic won't show up in your numbers.
+Some bots have no published way to verify them. Every Anthropic bot (Claude-User, Claude-SearchBot and ClaudeBot) falls in this group, along with CCBot, Bytespider, Meta-ExternalAgent, DuckAssistBot, Google-Extended and Applebot-Extended. Their requests are counted in the charts and totals and labelled **Unverifiable**. A request that claims to be a bot we can verify but fails the check is treated as spoofed. **Logs** shows it as **Unverified**, and it is never counted.
 
 ## Sitemap coverage
 
-On the **SEO crawlers** tab, **Sitemap coverage** compares your sitemap with the latest verified crawler visit to each URL.
+On the **SEO crawlers** tab, **Sitemap coverage** compares your sitemap with the latest verified or unverifiable crawler visit to each URL.
 
 1. Leave **Sitemap URL (optional)** empty to let OpenSEO find your sitemap, or enter its address.
 2. Click **Sync sitemap**.

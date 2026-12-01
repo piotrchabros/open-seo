@@ -1,10 +1,12 @@
 import type { WorkflowStep } from "cloudflare:workers";
+import { ownedAiDomain } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import { AuditRepository } from "@/server/features/audit/repositories/AuditRepository";
 import {
   JS_SHELL_ERROR,
   renderShell,
 } from "@/server/lib/readiness/renderShell";
 import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
+import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
 import { claimAllowance, releaseAllowance } from "@/server/billing/allowances";
 import { discoverSitemapEntries } from "@/server/lib/audit/discovery";
@@ -84,7 +86,8 @@ async function discoverSitePages(rootUrl: string): Promise<string[]> {
  * page that could not be checked gives its unit back. Every page has a pending
  * row until it is checked, so a check that stops leaves none unaccounted for.
  * Page mode also reads the domain's home page (no allowance) so site-wide recommendations are
- * judged against the site, not just the one page. A JavaScript-shell page is
+ * judged against the site, not just the one page. Site-wide recommendations are
+ * raised only for the project's own domain or a subdomain of it. A JavaScript-shell page is
  * rendered in its own single-attempt step, which holds rendering credits on
  * hosted installs.
  */
@@ -258,13 +261,18 @@ export async function runSchemaCheckJob(
     }
 
     await pgStep(step, "recommend", FREE_STEP, async () => {
-      const [pages, existing] = await Promise.all([
+      const [pages, existing, project] = await Promise.all([
         SchemaMarkupRepository.listPages(projectId, checkId),
         SchemaMarkupRepository.listRecommendations(projectId, {
           domain: started.domain,
           includeDismissed: true,
         }),
+        ProjectRepository.getProjectById(projectId),
       ]);
+      // Organization/WebSite describe the project's own site; another domain
+      // checked in this project only gets its page findings.
+      const ownSite =
+        !!project?.domain && ownedAiDomain(started.domain, project.domain);
       const checked = pages.filter(
         (p) => p.status !== "unreachable" && p.status !== "pending",
       );
@@ -309,7 +317,7 @@ export async function runSchemaCheckJob(
         priority: number;
         reasonKey: SchemaReasonKey;
       }[] = [];
-      if (checked.length > 0) {
+      if (ownSite && checked.length > 0) {
         if (!checked.some((p) => passes(p, "Organization")))
           candidates.push({
             schemaType: "Organization",

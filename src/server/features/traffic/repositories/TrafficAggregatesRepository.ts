@@ -1,15 +1,27 @@
 import { and, between, desc, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { botHitDaily, botHits } from "@/db/schema";
+import { UNVERIFIABLE_BOT_IDS } from "@/shared/ai-bots";
 import type { DayRange } from "./TrafficRepository";
 
 const hitsSum = sql<number>`sum(${botHitDaily.hits})`.mapWith(Number);
 
-// Verified daily rollups for a site, range and bot set.
+// Counted hits: verified ones, plus bots that publish no way to verify them.
+// Bots whose verification failed (spoofed) stay out.
+const dailyCounted = or(
+  eq(botHitDaily.verified, true),
+  inArray(botHitDaily.botId, [...UNVERIFIABLE_BOT_IDS]),
+);
+const hitCounted = or(
+  eq(botHits.verified, true),
+  inArray(botHits.botId, [...UNVERIFIABLE_BOT_IDS]),
+);
+
+// Counted daily rollups for a site, range and bot set.
 function dailyWhere(siteId: string, range: DayRange, botIds: string[]) {
   return and(
     eq(botHitDaily.siteId, siteId),
-    eq(botHitDaily.verified, true),
+    dailyCounted,
     between(botHitDaily.day, range.from, range.to),
     inArray(botHitDaily.botId, botIds),
   );
@@ -118,7 +130,7 @@ async function problemRows(
     .where(
       and(
         eq(botHits.siteId, siteId),
-        eq(botHits.verified, true),
+        hitCounted,
         gte(botHits.status, 300),
         between(botHits.ts, bounds.from, bounds.to),
         inArray(botHits.botId, botIds),
@@ -146,7 +158,7 @@ async function lastFetchByPathAndBot(
     .where(
       and(
         eq(botHits.siteId, siteId),
-        eq(botHits.verified, true),
+        hitCounted,
         between(botHits.ts, bounds.from, bounds.to),
         inArray(botHits.botId, botIds),
       ),
@@ -162,7 +174,7 @@ async function latestHit(siteId: string, botIds: string[]) {
     .where(
       and(
         eq(botHits.siteId, siteId),
-        eq(botHits.verified, true),
+        hitCounted,
         inArray(botHits.botId, botIds),
       ),
     )
@@ -231,7 +243,7 @@ async function lastVisitByPathAndBot(
     .where(
       and(
         eq(botHitDaily.siteId, siteId),
-        eq(botHitDaily.verified, true),
+        dailyCounted,
         opts.sinceDay ? gte(botHitDaily.day, opts.sinceDay) : undefined,
         opts.botIds ? inArray(botHitDaily.botId, opts.botIds) : undefined,
       ),

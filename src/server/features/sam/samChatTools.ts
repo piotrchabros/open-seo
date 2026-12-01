@@ -15,6 +15,19 @@ import {
   getAiVisibilityTrendTool,
   exportAiVisibilityDataTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
+import {
+  getAiReadinessAuditTool,
+  runAiReadinessAuditTool,
+} from "@/server/mcp/tools/ai-readiness-tools";
+import {
+  checkSchemaMarkupTool,
+  generateSchemaMarkupTool,
+  getSchemaRecommendationsTool,
+} from "@/server/mcp/tools/schema-markup-tools";
+import {
+  getBrandAnalysisTool,
+  runBrandAnalysisTool,
+} from "@/server/mcp/tools/brand-analysis-tools";
 import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import { tool, type Tool, type ToolSet } from "ai";
 import { z, type ZodRawShape } from "zod";
@@ -401,5 +414,12 @@ export function buildSamMcpTools(
     get_audit_issues: adaptTool(getAuditIssuesTool),
     get_audit_pages: adaptTool(getAuditPagesTool),
     get_audit_lighthouse: adaptTool(getAuditLighthouseTool),
+    run_ai_readiness_audit: adaptTool(runAiReadinessAuditTool),
+    get_ai_readiness_audit: adaptTool(getAiReadinessAuditTool),
+    check_schema_markup: adaptTool(checkSchemaMarkupTool),
+    get_schema_recommendations: adaptTool(getSchemaRecommendationsTool),
+    generate_schema_markup: adaptTool(generateSchemaMarkupTool),
+    run_brand_analysis: adaptTool(runBrandAnalysisTool),
+    get_brand_analysis: adaptTool(getBrandAnalysisTool),
   };
 }

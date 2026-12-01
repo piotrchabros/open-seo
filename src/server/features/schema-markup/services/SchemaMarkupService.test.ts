@@ -208,6 +208,25 @@ it("a page re-check of a deep page resolves site-wide markup found on the home p
   expect((await stages()).Organization).toBe("resolved");
 });
 
+it.each([
+  ["https://othersite.com/blog/post", { BreadcrumbList: "generate" }],
+  [
+    "https://blog.openseo.so/post",
+    {
+      Organization: "generate",
+      WebSite: "generate",
+      BreadcrumbList: "generate",
+    },
+  ],
+])(
+  "checking %s raises site-wide markup only for the project's own domain",
+  async (url, expected) => {
+    await SchemaMarkupService.startCheck({ customer, mode: "page", url });
+    await runLatestCheck();
+    expect(await stages()).toEqual(expected);
+  },
+);
+
 it("reads a JavaScript-shell page's JSON-LD after rendering it and settles the render hold", async () => {
   html = SHELL;
   await SchemaMarkupService.startCheck({

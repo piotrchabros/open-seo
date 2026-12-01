@@ -46,9 +46,14 @@ const post = (token: string, events: object[], idempotencyKey?: string) =>
     undefined,
   );
 
-const event = (ip: string, host: string, ts: string) => ({
+const event = (
+  ip: string,
+  host: string,
+  ts: string,
+  ua = "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+) => ({
   ts,
-  ua: "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)",
+  ua,
   ip,
   host,
   path: "/blog",
@@ -66,7 +71,7 @@ it("looks tokens up by hash, never by the raw token", async () => {
   expect((await post(raw, [])).status).toBe(401);
 });
 
-it("stores spoofed bots unverified, counts only verified ones, ignores foreign hosts, and keeps IPs out of storage", async () => {
+it("excludes spoofed bots, counts unverifiable ones as unverifiable, ignores foreign hosts, and keeps IPs out of storage", async () => {
   const { token } = await TrafficService.connect(
     { projectId: "project", organizationId: "organization" },
     "snippet",
@@ -80,20 +85,27 @@ it("stores spoofed bots unverified, counts only verified ones, ignores foreign h
     event(OPENAI_IP, "blog.openseo.so", ts),
     event(SPOOF_IP, "blog.openseo.so", ts),
     event(OPENAI_IP, "evil.example", ts),
+    event(
+      SPOOF_IP,
+      "blog.openseo.so",
+      ts,
+      "Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)",
+    ),
   ]);
   expect(response.status).toBe(202);
-  expect(await response.json()).toEqual({ accepted: 2, ignored: 1 });
-
-  const hits = await testDb.client.execute(
-    "SELECT verified FROM bot_hits ORDER BY verified",
-  );
-  expect(hits.rows.map((r) => Number(r.verified))).toEqual([0, 1]);
+  expect(await response.json()).toEqual({ accepted: 3, ignored: 1 });
 
   const traffic = await TrafficService.getAiTraffic(
     { projectId: "project", organizationId: "organization" },
     { from: day, to: day },
   );
-  expect(traffic.totals.visits).toBe(1);
+  expect(traffic.totals).toMatchObject({ visits: 2, unverifiableVisits: 1 });
+  expect(traffic.platforms.map((p) => [p.botId, p.unverifiable])).toEqual(
+    expect.arrayContaining([
+      ["GPTBot", false],
+      ["ClaudeBot", true],
+    ]),
+  );
 
   for (const table of ["bot_hits", "bot_hit_daily", "traffic_sites"]) {
     const rows = await testDb.client.execute(`SELECT * FROM ${table}`);

@@ -29,7 +29,7 @@ This route is public. It is listed under `public` in `everyapp.config.ts` and di
 
 1. Drop events whose `host` doesn't match the project domain (or a subdomain of it).
 2. Drop user agents that aren't in the catalog.
-3. Verify each event's bot (IP ranges, rDNS or signature). Unverifiable bots are stored with `verified=0`.
+3. Verify each event's bot (IP ranges, rDNS or signature). Both outcomes store `verified=0`. Reads count a hit when `verified = 1` or its `bot_id` is in the catalog's unverifiable set (`verification.kind: 'none'`, e.g. Claude bots, CCBot). A bot with a verification method that fails it is spoofed: shown in Logs as "Unverified", never counted.
 4. Discard the IP address. It is never stored.
 5. Insert into `bot_hits` and upsert `bot_hit_daily` in batches of 100.
 
