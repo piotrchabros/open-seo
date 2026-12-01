@@ -105,6 +105,7 @@ export interface AiTracker {
   projectId: string;
   enabled: boolean;
   trackAds: boolean;
+  assessMentions: boolean;
   locationCode: number;
   languageCode: string;
   scheduleInterval: AiScheduleInterval;

@@ -22,6 +22,7 @@ export type TrackerDraft = {
   languageCode: string;
   engines: AiEngine[];
   trackAds: boolean;
+  assessMentions: boolean;
   topic: { name: string; prompts: string[] };
 };
 
@@ -154,6 +155,23 @@ export function TrackerTrackingFields({
           <span className="block text-sm text-muted-foreground">
             Record sponsored results next to Google AI Overview and AI Mode
             answers. Free. Earlier runs can't be reconstructed.
+          </span>
+        </span>
+      </label>
+      <label className="flex items-start gap-3">
+        <Switch
+          checked={value.assessMentions}
+          disabled={disabled}
+          onCheckedChange={(checked) =>
+            onChange({ ...value, assessMentions: checked })
+          }
+        />
+        <span className="space-y-0.5">
+          <span className="block text-sm font-medium">Analyse sentiment</span>
+          <span className="block text-sm text-muted-foreground">
+            Rate how each answer presents your brand and competitors. Uses
+            credits, billed as used. Answers collected while off aren't analysed
+            later.
           </span>
         </span>
       </label>

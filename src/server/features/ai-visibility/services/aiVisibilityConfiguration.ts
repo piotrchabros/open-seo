@@ -132,6 +132,7 @@ export function projectAiConfiguration(input: {
           nextCheckAt: firstWeeklyCheckAt(),
           lastSkipReason: null,
           trackAds: false,
+          assessMentions: true,
           createdAt: now,
         },
         prompts: [],
@@ -139,6 +140,8 @@ export function projectAiConfiguration(input: {
   if (patch.engines)
     Object.assign(rows.tracker, engineColumns([...new Set(patch.engines)]));
   if (patch.trackAds !== undefined) rows.tracker.trackAds = patch.trackAds;
+  if (patch.assessMentions !== undefined)
+    rows.tracker.assessMentions = patch.assessMentions;
   applyMarket(rows, patch, !previous, trackerEngines(rows.tracker));
   const counts = applyPrompts(rows, patch, now);
   const unarchived = rows.prompts.filter((p) => !p.archived);

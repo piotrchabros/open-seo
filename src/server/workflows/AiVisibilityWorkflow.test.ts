@@ -15,11 +15,13 @@ const mocks = vi.hoisted(() => ({
   sleep: vi.fn(),
   sleepUntil: vi.fn(),
   steps: vi.fn(),
+  plan: vi.fn(),
+  assess: vi.fn(),
 }));
 vi.mock("cloudflare:workers", () => ({ WorkflowEntrypoint: vi.fn() }));
 vi.mock("@/server/features/ai-visibility/services/aiMentionAssessment", () => ({
-  planMentionAssessment: vi.fn().mockResolvedValue([]),
-  assessMentionBatch: vi.fn(),
+  planMentionAssessment: mocks.plan,
+  assessMentionBatch: mocks.assess,
 }));
 vi.mock("@/server/features/ai-visibility/services/aiResearchKeywords", () => ({
   runAiResearchSetup: vi.fn(),
@@ -96,6 +98,8 @@ beforeEach(() => {
   mocks.post.mockResolvedValue({ pending: [task], hold });
   mocks.collect.mockResolvedValue({ pending: [], retry: [] });
   mocks.late.mockResolvedValue([]);
+  mocks.plan.mockResolvedValue([]);
+  mocks.assess.mockResolvedValue({ assessed: 0, stopped: false });
 });
 
 describe("AI visibility workflow", () => {
@@ -168,6 +172,24 @@ describe("AI visibility workflow", () => {
     );
     expect(mocks.late.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.settle.mock.invocationCallOrder[0],
+    );
+  });
+
+  it("assesses answers that late reads saved, in its own steps after settling", async () => {
+    mocks.collect.mockResolvedValue({ pending: [task], retry: [] });
+    mocks.plan.mockResolvedValue([["answer"]]);
+    await execute();
+    expect(mocks.steps).toHaveBeenCalledWith(
+      "assess-mentions-0",
+      expect.anything(),
+    );
+    expect(mocks.steps).toHaveBeenCalledWith(
+      "late-assess-mentions-0",
+      expect.anything(),
+    );
+    expect(mocks.assess).toHaveBeenCalledTimes(2);
+    expect(mocks.settle.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.assess.mock.invocationCallOrder[1],
     );
   });
 

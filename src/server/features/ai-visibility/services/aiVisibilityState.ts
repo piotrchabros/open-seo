@@ -88,6 +88,7 @@ export async function getTracker(input: {
       nextCheckAt: tracker.nextCheckAt,
       lastSkipReason: tracker.lastSkipReason,
       trackAds: tracker.trackAds,
+      assessMentions: tracker.assessMentions,
       createdAt: tracker.createdAt,
     },
     topics: aiTopics(config),
