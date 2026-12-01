@@ -262,27 +262,35 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     } catch (error) {
       return failRun(error);
     }
-    // Sentiment and citation quality are a bonus: nothing here fails the run,
-    // and answers saved by late reads are not assessed. Each chunk is a paid
-    // model call, so its step runs once.
-    try {
-      const chunks = await pgStep(step, "assess-plan", FREE_STEP, () =>
-        planMentionAssessment(runId),
-      );
-      for (const [index, observationIds] of chunks.entries()) {
-        const { stopped } = await pgStep(
+    // Sentiment and citation quality are a bonus: nothing here fails the run.
+    // Answers saved by late reads get a second pass after them. A pass only
+    // picks matches with no assessment yet, so nothing is assessed or billed
+    // twice. Each chunk is a paid model call, so its step runs once.
+    const assess = async (prefix: "" | "late-") => {
+      try {
+        const chunks = await pgStep(
           step,
-          `assess-mentions-${index}`,
-          SINGLE_ATTEMPT,
-          () => assessMentionBatch(runId, customer, observationIds),
+          `${prefix}assess-plan`,
+          FREE_STEP,
+          () => planMentionAssessment(runId),
         );
-        if (stopped) break;
+        for (const [index, observationIds] of chunks.entries()) {
+          const { stopped } = await pgStep(
+            step,
+            `${prefix}assess-mentions-${index}`,
+            SINGLE_ATTEMPT,
+            () => assessMentionBatch(runId, customer, observationIds),
+          );
+          if (stopped) break;
+        }
+      } catch (error) {
+        console.warn(
+          `[ai-visibility] ${runId} ${prefix}assess-mentions: ${describeError(error)}`,
+        );
       }
-    } catch (error) {
-      console.warn(
-        `[ai-visibility] ${runId} assess-mentions: ${describeError(error)}`,
-      );
-    }
+    };
+    await assess("");
+    const lateStart = pending.length;
     const lateUntil = event.timestamp.getTime() + LATE_READS_FOR_MS;
     for (let round = 1; pending.length > 0; round++) {
       const wakeAt = finishedAt + round * LATE_READ_INTERVAL_MS;
@@ -303,5 +311,6 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
       }
     }
     await settle();
+    if (pending.length < lateStart) await assess("late-");
   }
 }

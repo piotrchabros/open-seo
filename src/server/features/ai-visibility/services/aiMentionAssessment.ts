@@ -42,9 +42,12 @@ const SYSTEM_PROMPT = [
   "citationQuality: primary = the brand's site is the main source for the answer; supporting = it backs a specific claim; passing = it appears only in a list or in passing; none = the brand's site is not cited.",
 ].join("\n");
 
-/** Batches of answers to assess after a run; none when no AI model key is set. */
+/** Batches of answers to assess after a run; none when no AI model key is set or the tracker turned assessment off. */
 export async function planMentionAssessment(runId: string) {
   if (!getOpenRouterAccess((await getWorkersEnv()) ?? {})) return [];
+  const run = await repo.getRunInternal(runId);
+  const tracker = run ? await repo.getTracker(run.projectId) : null;
+  if (!tracker?.assessMentions) return [];
   return chunk(await listAssessableObservationIds(runId), 20);
 }
 

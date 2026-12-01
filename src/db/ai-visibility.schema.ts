@@ -43,6 +43,9 @@ export const aiTrackers = sqliteTable(
     trackAds: integer("track_ads", { mode: "boolean" })
       .notNull()
       .default(false),
+    assessMentions: integer("assess_mentions", { mode: "boolean" })
+      .notNull()
+      .default(true),
   },
   (t) => [
     uniqueIndex("ai_trackers_project_idx").on(t.projectId),

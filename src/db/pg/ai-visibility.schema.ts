@@ -36,6 +36,7 @@ export const aiTrackers = pgTable(
     lastSkipReason: text("last_skip_reason"),
     createdAt: text("created_at").notNull(),
     trackAds: boolean("track_ads").notNull().default(false),
+    assessMentions: boolean("assess_mentions").notNull().default(true),
   },
   (t) => [
     uniqueIndex("ai_trackers_project_idx").on(t.projectId),

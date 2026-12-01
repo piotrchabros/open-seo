@@ -43,6 +43,12 @@ export const aiTrackerPatchSchema = z.object({
     .describe(
       "Record sponsored placements next to tracked answers (Google AI Overview and AI Mode only). Free. History starts when enabled; earlier runs cannot be reconstructed.",
     ),
+  assessMentions: z
+    .boolean()
+    .optional()
+    .describe(
+      "Analyse sentiment and citation quality of each answer that names or cites a brand, with an AI model, billed as used. On by default; turn off to save credits. Answers collected while off are not analysed later.",
+    ),
   locationCode: z
     .number()
     .int()

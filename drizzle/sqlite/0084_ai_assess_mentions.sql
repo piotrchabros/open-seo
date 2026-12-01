@@ -1,0 +1,1 @@
+ALTER TABLE `ai_trackers` ADD `assess_mentions` integer DEFAULT true NOT NULL;
