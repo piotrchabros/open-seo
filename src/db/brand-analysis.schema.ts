@@ -31,6 +31,8 @@ export const brandAnalysisRuns = sqliteTable(
     createdBy: text("created_by").notNull(),
     createdAt: text("created_at").notNull(),
     completedAt: text("completed_at"),
+    // null: not finished, failed, or finished before this was recorded.
+    consistencyAudited: integer("consistency_audited", { mode: "boolean" }),
   },
   (t) => [
     index("brand_analysis_runs_project_created_idx").on(

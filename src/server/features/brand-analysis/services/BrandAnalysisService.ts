@@ -266,6 +266,7 @@ async function get(input: {
       answersAnalysed: found.answersAnalysed,
       createdAt: found.createdAt,
       completedAt: found.completedAt,
+      consistencyAudited: found.consistencyAudited,
     };
   }
 

@@ -51,5 +51,6 @@ export const listReadinessAudits = createServerFn({ method: "GET" })
     ReadinessService.listAudits({
       projectId: context.projectId,
       cursor: data.cursor,
+      url: data.url,
     }),
   );

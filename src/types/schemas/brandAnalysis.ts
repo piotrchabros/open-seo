@@ -44,6 +44,8 @@ export type BrandAnalysisRunSummary = {
   answersAnalysed: number | null;
   createdAt: string;
   completedAt: string | null;
+  /** Whether the consistency audit ran. False: skipped (credits ran out, or no project context to compare against). Null: not finished, failed, or run before this was recorded. */
+  consistencyAudited: boolean | null;
 };
 
 export type BrandGapSeverityPoint = {

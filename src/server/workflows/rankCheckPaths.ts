@@ -12,11 +12,7 @@ import type {
 } from "@/server/lib/dataforseo";
 import type { RankTrackingConfig } from "@/types/schemas/rank-tracking";
 import { pgStep } from "@/server/workflows/pgStep";
-
-const SINGLE_ATTEMPT_STEP_CONFIG = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
+import { SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 
 type KeywordEntry = { id: string; keyword: string };
 export type RankCheckResultWithDevice = RankCheckResult & {
@@ -119,7 +115,7 @@ const TASK_GETS_PER_COLLECT = 500;
 const STRAGGLER_SHARE = 0.02;
 
 // Collect steps may issue hundreds of task_get calls, so they get more room
-// than SINGLE_ATTEMPT_STEP_CONFIG's 2-minute timeout. Unlike the metered
+// than SINGLE_ATTEMPT's 2-minute timeout. Unlike the metered
 // steps, retrying is safe and free: task_get isn't charged and snapshot
 // writes are idempotent.
 export const COLLECT_STEP_CONFIG = {
@@ -219,7 +215,7 @@ export async function runQueuedTasks(
     const postLabel = `${label}post-tasks-${Math.floor(i / MAX_TASKS_PER_POST)}`;
     try {
       pending.push(
-        ...(await pgStep(step, postLabel, SINGLE_ATTEMPT_STEP_CONFIG, () =>
+        ...(await pgStep(step, postLabel, SINGLE_ATTEMPT, () =>
           ctx.client.serp.rankCheckTaskPost({
             tasks: chunk,
             locationCode: ctx.locationCode,

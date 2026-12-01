@@ -1,4 +1,8 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  infiniteQueryOptions,
+  keepPreviousData,
+  queryOptions,
+} from "@tanstack/react-query";
 import { getSchemaOverview, listSchemaChecks } from "@/serverFunctions/schema";
 import type { SchemaOverviewFilters } from "@/types/schemas/schemaMarkup";
 
@@ -26,6 +30,7 @@ export const schemaChecksInfiniteOptions = (
       listSchemaChecks({ data: { projectId, ...filters, cursor: pageParam } }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+    placeholderData: keepPreviousData,
     refetchInterval: (query) =>
       query.state.data?.pages.some((page) =>
         page.checks.some((check) => isActive(check.status)),

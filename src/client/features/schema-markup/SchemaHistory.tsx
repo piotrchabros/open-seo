@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import { formatStartedAt } from "@/client/features/audit/shared";
+import { useDebouncedDraft } from "@/client/hooks/useDebouncedDraft";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import { startSchemaCheck } from "@/serverFunctions/schema";
@@ -165,7 +166,9 @@ export function SchemaHistory({
   const query = useInfiniteQuery(
     schemaChecksInfiniteOptions(projectId, filters),
   );
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useDebouncedDraft(filters.url ?? "", (next) =>
+    onFiltersChange({ ...filters, url: next.trim() || undefined }),
+  );
   const [sorting, setSorting] = useState<SortingState>([
     { id: "checkedAt", desc: true },
   ]);
@@ -240,12 +243,8 @@ export function SchemaHistory({
     () => toRows(query.data?.pages.flatMap((page) => page.checks) ?? []),
     [query.data],
   );
-  const needle = search.trim().toLowerCase();
-  const rows = needle
-    ? allRows.filter((row) => row.url.toLowerCase().includes(needle))
-    : allRows;
   const table = useDataTable({
-    data: rows,
+    data: allRows,
     columns,
     getRowId: (row) => row.id,
     state: { sorting },
@@ -259,7 +258,9 @@ export function SchemaHistory({
   ].filter((type): type is string => Boolean(type));
   const grouped = sorting[0]?.id === "domain";
   const isFiltered =
-    needle !== "" || filters.result !== undefined || filters.type !== undefined;
+    filters.url !== undefined ||
+    filters.result !== undefined ||
+    filters.type !== undefined;
 
   return (
     <DataTable
@@ -278,7 +279,6 @@ export function SchemaHistory({
       empty={{ title: "No pages checked yet" }}
       isFiltered={isFiltered}
       onClearFilters={() => {
-        setSearch("");
         onFiltersChange({});
       }}
       toolbar={
@@ -286,7 +286,7 @@ export function SchemaHistory({
           actions={
             <ExportMenu
               actions={EXPORT_ACTIONS}
-              onExport={(format) => void exportHistory(rows, format)}
+              onExport={(format) => void exportHistory(allRows, format)}
             />
           }
         >

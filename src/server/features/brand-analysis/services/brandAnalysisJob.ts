@@ -159,18 +159,19 @@ export async function runBrandAnalysisJob(
       return null;
     });
 
-    if (!stopped && plan.ownMentionIds.length) {
-      await pgStep(step, "audit", SINGLE_ATTEMPT, async () => {
-        await auditStatements(job, runId, plan.own, plan.ownMentionIds);
-        return null;
-      });
-    }
+    const consistencyAudited =
+      !stopped && plan.ownMentionIds.length > 0
+        ? await pgStep(step, "audit", SINGLE_ATTEMPT, () =>
+            auditStatements(job, runId, plan.own, plan.ownMentionIds),
+          )
+        : false;
 
     await pgStep(step, "complete", FREE_STEP, async () => {
       await repo.completeRun(projectId, runId, {
         status: "completed",
         answersAnalysed: plan.answersAnalysed,
         completedAt: new Date().toISOString(),
+        consistencyAudited,
       });
       return null;
     });
@@ -323,7 +324,7 @@ async function auditStatements(
   runId: string,
   own: { name: string; domain: string },
   observationIds: string[],
-) {
+): Promise<boolean> {
   const [answers, context, profile] = await Promise.all([
     repo.getAnswers(job.projectId, observationIds),
     ProjectContextService.getProjectContext(job.projectId),
@@ -338,7 +339,7 @@ async function auditStatements(
   );
   if (profileFields.length)
     sections.profile = JSON.stringify(Object.fromEntries(profileFields));
-  if (!Object.keys(sections).length) return;
+  if (!Object.keys(sections).length) return false;
 
   const names = aiBrandNames({ ...own, own: true });
   const statements = answers
@@ -352,7 +353,7 @@ async function auditStatements(
       ),
     }))
     .filter((a) => a.statements.length);
-  if (!statements.length) return;
+  if (!statements.length) return true;
 
   const output = await generateBilled(job, auditSchema, AUDIT_PROMPT, {
     languageCode: job.languageCode,
@@ -360,7 +361,7 @@ async function auditStatements(
     sections,
     answers: statements,
   });
-  if (!output) return;
+  if (!output) return false;
   const sent = new Set(statements.map((a) => a.observationId));
   await repo.saveStatements(
     job.projectId,
@@ -372,6 +373,7 @@ async function auditStatements(
       )
       .map((c) => ({ id: crypto.randomUUID(), ...c })),
   );
+  return true;
 }
 
 /** Up to three sentences of the text that name the brand, each at most 300 characters. */

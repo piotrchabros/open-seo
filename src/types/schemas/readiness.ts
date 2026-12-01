@@ -50,6 +50,7 @@ export const readinessProjectSchema = z.object({
 
 export const readinessHistoryInputSchema = readinessProjectSchema.extend({
   cursor: z.string().max(200).optional(),
+  url: z.string().trim().max(200).optional(),
 });
 
 export const startReadinessAuditSchema = z.object({

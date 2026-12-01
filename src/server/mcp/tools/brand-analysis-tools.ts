@@ -168,6 +168,11 @@ export const getBrandAnalysisTool = {
                 : [
                     "No analysed answer mentions the brand, so sentiment and the consistency audit have no data.",
                   ]),
+              ...(view.brandMentioned && run.consistencyAudited === false
+                ? [
+                    "The consistency audit was skipped (credits ran out, or the project has no context or profile to compare against), so 0 conflicting statements does not mean none.",
+                  ]
+                : []),
             ].join("\n\n");
     return mcpResponse({
       text,
