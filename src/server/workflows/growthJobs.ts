@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { growthJobs } from "@/db/schema";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
@@ -77,15 +77,17 @@ export async function finishGrowthJob(
   return null;
 }
 
-/** True while a job of this kind started within the window and has not finished. */
-export async function hasRecentGrowthJob(
+/** Newest live job of this kind started within the window, after clearing rows whose
+ *  workflow stopped without finishing. Null when none blocks. retryAfter (ISO) is when the window stops counting it. */
+export async function findLiveRecentGrowthJob(
+  env: Pick<Env, "GROWTH_JOB_WORKFLOW">,
   projectId: string,
   kind: GrowthJobParams["kind"],
   withinMs = 60 * 60_000,
-): Promise<boolean> {
+): Promise<{ id: string; retryAfter: string } | null> {
   const since = new Date(Date.now() - withinMs).toISOString();
   const rows = await db
-    .select({ id: growthJobs.id })
+    .select({ id: growthJobs.id, createdAt: growthJobs.createdAt })
     .from(growthJobs)
     .where(
       and(
@@ -94,8 +96,19 @@ export async function hasRecentGrowthJob(
         gt(growthJobs.createdAt, since),
       ),
     )
-    .limit(1);
-  return rows.length > 0;
+    .orderBy(desc(growthJobs.createdAt));
+  for (const row of rows) {
+    if (await growthJobStopped(env, row.id, row.createdAt)) {
+      await finishGrowthJob(projectId, row.id);
+      console.warn(`[growth-job] ${kind} ${row.id} stopped; clearing`);
+      continue;
+    }
+    return {
+      id: row.id,
+      retryAfter: new Date(Date.parse(row.createdAt) + withinMs).toISOString(),
+    };
+  }
+  return null;
 }
 
 const STARTUP_GRACE_MS = 60_000;

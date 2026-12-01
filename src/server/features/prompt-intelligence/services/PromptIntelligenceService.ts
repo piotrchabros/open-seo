@@ -239,15 +239,13 @@ async function bulkAction(
 async function rateAwaitingPrompts(
   input: { projectId: string },
   customer: BillingCustomerContext,
-): Promise<{ started: boolean }> {
+): Promise<{ started: boolean; retryAfter: string | null }> {
   if (!hasClassificationModel())
     throw new AppError(
       "VALIDATION_ERROR",
       "Prompt rating needs an AI model key.",
     );
-  return {
-    started: await startPromptClassification(input.projectId, customer),
-  };
+  return startPromptClassification(input.projectId, customer);
 }
 
 export const PromptIntelligenceService = {

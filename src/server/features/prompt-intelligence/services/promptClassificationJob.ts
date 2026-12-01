@@ -16,7 +16,7 @@ import {
 } from "@/server/lib/openrouter";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import {
-  hasRecentGrowthJob,
+  findLiveRecentGrowthJob,
   startGrowthJob,
 } from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
@@ -62,18 +62,25 @@ export function hasClassificationModel(): boolean {
   return Boolean(getOpenRouterAccess(env));
 }
 
-/** Rates the project's unrated prompts in the background. Never throws; true when a job started. */
+/** Rates the project's unrated prompts in the background. Never throws. started is true when a
+ *  job started; retryAfter (ISO) is set only when a live recent job blocks starting another. */
 export async function startPromptClassification(
   projectId: string,
   customer: BillingCustomerContext,
-): Promise<boolean> {
-  if (!hasClassificationModel()) return false;
+): Promise<{ started: boolean; retryAfter: string | null }> {
+  const notStarted = { started: false, retryAfter: null };
+  if (!hasClassificationModel()) return notStarted;
   try {
     // A running job would rate the same prompts twice; it re-plans before it
     // ends, so prompts added meanwhile are still rated.
-    if (await hasRecentGrowthJob(projectId, "promptClassification"))
-      return false;
-    if (!(await repo.listClassificationTargets(projectId)).length) return false;
+    const live = await findLiveRecentGrowthJob(
+      env,
+      projectId,
+      "promptClassification",
+    );
+    if (live) return { started: false, retryAfter: live.retryAfter };
+    if (!(await repo.listClassificationTargets(projectId)).length)
+      return notStarted;
     await startGrowthJob(env, {
       kind: "promptClassification",
       projectId,
@@ -81,11 +88,11 @@ export async function startPromptClassification(
       subjectId: crypto.randomUUID(),
       customer,
     });
-    return true;
+    return { started: true, retryAfter: null };
   } catch (error) {
     // Saving prompts must never fail because rating did not start.
     console.warn("[prompt-intelligence] classification did not start", error);
-    return false;
+    return notStarted;
   }
 }
 

@@ -21,7 +21,7 @@ Register each tool in `registerOpenSeoTools`. Each PR that adds tools bumps all 
 | US3 | `generate_schema_markup` | free | `recommendationId` or `type` | `{ markup, instructions }` |
 | US4 | `get_prompt_intelligence` | readOnly | filters | summary, funnel matrix, prompts |
 | US4 | `update_prompt_classification` | mutation | `promptId, priority?, funnelStage?` | classification |
-| US5 | `run_brand_analysis` | paid | `from?, to?` | `{ runId, estimatedCredits }` |
+| US5 | `run_brand_analysis` | paid | `from?, to?` | `{ runId, estimatedCredits }` (`estimatedCredits` null self-hosted) |
 | US5 | `get_brand_analysis` | readOnly | `runId?` | gaps, statements, sentiment trend |
 | US6 | `list_knowledge` | readOnly | `base?, catalogId?, q?` | catalogs/documents with coverage |
 | US6 | `add_knowledge_document` | mutation (text/url only; no file upload over MCP) | `catalogId, name, text?` or `url?` | `{ documentId }` |

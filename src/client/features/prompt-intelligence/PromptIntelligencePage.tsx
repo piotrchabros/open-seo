@@ -136,8 +136,12 @@ function PromptIntelligenceContent({
   const queryClient = useQueryClient();
   const rateNow = useMutation({
     mutationFn: () => ratePromptsNow({ data: { projectId } }),
-    onSuccess: ({ started }) => {
-      if (!started) toast("Rating is already running");
+    onSuccess: ({ started, retryAfter }) => {
+      if (!started && retryAfter)
+        toast(
+          `Rating is already running. If prompts stay unrated, try again after ${new Date(retryAfter).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`,
+        );
+      else if (!started) toast("Nothing to rate");
       // Poll again for the new ratings.
       setMountedAt(Date.now());
       return queryClient.invalidateQueries({

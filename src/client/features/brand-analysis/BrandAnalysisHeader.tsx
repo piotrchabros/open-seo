@@ -21,7 +21,6 @@ import {
   getErrorCode,
   getStandardErrorMessage,
 } from "@/client/lib/error-messages";
-import { isHostedClientAuthMode } from "@/lib/auth-mode";
 import { startBrandAnalysis } from "@/serverFunctions/brandAnalysis";
 import {
   brandAnalysisEstimateQueryOptions,
@@ -113,7 +112,7 @@ export function BrandAnalysisHeader({
         {estimate && (
           <span className="text-sm text-muted-foreground">
             About {Math.max(1, Math.round(estimate.estimatedSeconds / 60))} min
-            {isHostedClientAuthMode() &&
+            {estimate.estimatedCredits !== null &&
               ` · ~${estimate.estimatedCredits} credits`}
           </span>
         )}
