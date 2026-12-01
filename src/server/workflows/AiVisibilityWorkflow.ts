@@ -5,6 +5,7 @@ import {
 } from "cloudflare:workers";
 import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
+import { FREE_STEP, SINGLE_ATTEMPT } from "./stepConfigs";
 import {
   collectAiLiveBatch,
   collectAiModelBatch,
@@ -41,17 +42,6 @@ type AiVisibilityPayload = (
   customer: BillingCustomerContext;
 };
 
-// Metered and paid steps run once: a retry could post (and bill) twice.
-const SINGLE_ATTEMPT = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
-// Steps that only read and write our own rows are free and safe to repeat, so
-// an engine failure on one attempt does not fail the run.
-const FREE_STEP = {
-  retries: { limit: 2, delay: "10 seconds" as const },
-  timeout: "2 minutes" as const,
-};
 // task_get is free and saving an answer replaces its evidence, so collect
 // steps can retry.
 const COLLECT_STEP = {

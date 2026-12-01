@@ -20,6 +20,7 @@ import {
 } from "@/server/lib/schema-org/rules";
 import { discoverSiteUrls } from "@/server/lib/scrape";
 import { pgStep } from "@/server/workflows/pgStep";
+import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { AuditStatus } from "@/shared/audit-status";
 import {
@@ -30,16 +31,6 @@ import {
   type SchemaRecommendationStage,
 } from "@/types/schemas/schemaMarkup";
 
-// Fetching a page is free, so a step may retry.
-const FREE_STEP = {
-  retries: { limit: 2, delay: "10 seconds" as const },
-  timeout: "2 minutes" as const,
-};
-// Claiming allowance units or rendering a page must not repeat.
-const SINGLE_ATTEMPT = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
 const SITE_MAX_PAGES = 50;
 const AUDIT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 

@@ -10,10 +10,8 @@ import {
   getAllowanceUsage,
   releaseAllowance,
 } from "@/server/billing/allowances";
-import {
-  billResearchSpend,
-  withResearchAdmission,
-} from "@/server/billing/researchSpend";
+import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
+import { withResearchAdmission } from "@/server/billing/researchSpend";
 import {
   getOrCreateOrganizationCustomer,
   getPaidPlanId,
@@ -26,7 +24,6 @@ import { GscService } from "@/server/features/gsc/services/GscService";
 import { IndexNowService } from "@/server/features/indexnow/services/IndexNowService";
 import { KnowledgeRepository } from "@/server/features/knowledge/repositories/KnowledgeRepository";
 import { isCrawlableUrl } from "@/server/lib/audit/url-policy";
-import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
 import { AppError, asAppError } from "@/server/lib/errors";
 import { GscNotConnectedError, GscTokenError } from "@/server/lib/gscErrors";
 import {
@@ -274,19 +271,11 @@ async function proposePrompt(
             },
           }),
           // Admitted above, so settle the actual cost even if credits ran out since.
-          onStepFinish: async (step) => {
-            const costUsd = await requireOpenRouterCostUsd(
-              step.providerMetadata,
-            );
-            await billResearchSpend(customer, [
-              {
-                provider: "openrouter",
-                creditFeature: "content_generation",
-                operation: "content_prompt_proposal",
-                costUsd,
-              },
-            ]);
-          },
+          onStepFinish: billOpenRouterStep(
+            customer,
+            "content_generation",
+            "content_prompt_proposal",
+          ),
         }),
     );
     return result.output.prompt.trim() || undefined;
