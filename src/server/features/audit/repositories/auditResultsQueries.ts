@@ -5,6 +5,7 @@
  * Lives beside AuditRepository (like auditSummaryQueries) to keep that file
  * under the file-size limit.
  */
+import { containsText } from "@/db/containsText";
 import {
   and,
   asc,
@@ -96,17 +97,9 @@ export async function getAuditResultsSummary(auditId: string) {
   return { issueGroups, fetchClassRows, lighthouse, okPageUrls };
 }
 
-function escapeLike(value: string) {
-  return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-function containsText(column: AnyColumn, needle: string) {
-  return sql`lower(${column}) like ${`%${escapeLike(needle)}%`} escape '\\'`;
-}
-
 function buildPagesWhere(auditId: string, params: AuditPagesParams) {
   const clauses: (SQL | undefined)[] = [eq(auditPages.auditId, auditId)];
-  const query = params.query?.toLocaleLowerCase();
+  const query = params.query;
   if (query) {
     clauses.push(
       or(
@@ -117,9 +110,7 @@ function buildPagesWhere(auditId: string, params: AuditPagesParams) {
     );
   }
   if (params.urlContains) {
-    clauses.push(
-      containsText(auditPages.url, params.urlContains.toLocaleLowerCase()),
-    );
+    clauses.push(containsText(auditPages.url, params.urlContains));
   }
   if (params.statusCode !== undefined) {
     clauses.push(eq(auditPages.statusCode, params.statusCode));

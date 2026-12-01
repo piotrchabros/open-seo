@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   index,
   integer,
   primaryKey,
@@ -31,6 +32,8 @@ export const brandAnalysisRuns = pgTable(
     createdBy: text("created_by").notNull(),
     createdAt: text("created_at").notNull(),
     completedAt: text("completed_at"),
+    // null: not finished, failed, or finished before this was recorded.
+    consistencyAudited: boolean("consistency_audited"),
   },
   (t) => [
     index("brand_analysis_runs_project_created_idx").on(

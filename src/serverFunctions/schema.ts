@@ -42,6 +42,7 @@ export const listSchemaChecks = createServerFn({ method: "GET" })
       projectId: context.projectId,
       result: data.result,
       type: data.type,
+      url: data.url,
       cursor: data.cursor,
     }),
   );

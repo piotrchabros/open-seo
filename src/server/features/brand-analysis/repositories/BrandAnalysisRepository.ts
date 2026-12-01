@@ -227,6 +227,7 @@ async function completeRun(
     status: "completed" | "failed";
     answersAnalysed: number | null;
     completedAt: string;
+    consistencyAudited?: boolean;
   },
 ) {
   const rows = await db
@@ -258,6 +259,7 @@ async function listRuns(projectId: string, limit = 30) {
       answersAnalysed: brandAnalysisRuns.answersAnalysed,
       createdAt: brandAnalysisRuns.createdAt,
       completedAt: brandAnalysisRuns.completedAt,
+      consistencyAudited: brandAnalysisRuns.consistencyAudited,
       critical: bucket(sql`${brandAnalysisTopics.gapPct} > 66`),
       moderate: bucket(sql`${brandAnalysisTopics.gapPct} BETWEEN 33 AND 66`),
       low: bucket(sql`${brandAnalysisTopics.gapPct} BETWEEN 1 AND 32`),

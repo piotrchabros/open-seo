@@ -17,7 +17,10 @@ export function BrandAnalysisSummaryCards({
   counts,
   sentimentTrend,
   brandMentioned,
-}: Pick<BrandAnalysisView, "counts" | "sentimentTrend" | "brandMentioned">) {
+  consistencyAudited,
+}: Pick<BrandAnalysisView, "counts" | "sentimentTrend" | "brandMentioned"> & {
+  consistencyAudited: boolean | null;
+}) {
   const latest = sentimentTrend.at(-1);
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -29,7 +32,13 @@ export function BrandAnalysisSummaryCards({
       />
       <StatCard
         label="Consistency issues"
-        value={brandMentioned ? formatCount(counts.statements) : "No data"}
+        value={
+          !brandMentioned
+            ? "No data"
+            : consistencyAudited === false
+              ? "Not audited"
+              : formatCount(counts.statements)
+        }
       />
       <StatCard label="Topics detected" value={formatCount(counts.topics)} />
       <StatCard

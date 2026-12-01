@@ -179,3 +179,59 @@ it("a run whose workflow died before its fail step no longer blocks a new analys
   expect(runs[0]).toMatchObject({ id: second.runId, status: "queued" });
   expect(runs[1].status).toBe("failed");
 });
+
+it("records the consistency audit as skipped when the project has no context to compare against", async () => {
+  const tracker = await AiVisibilityRepository.getTracker("project");
+  await AiVisibilityRepository.createRun(
+    {
+      id: "run-own",
+      trackerId: tracker?.id ?? "",
+      projectId: "project",
+      trigger: "baseline",
+      status: "completed",
+      locationCode: 2840,
+      languageCode: "en",
+      createdAt,
+    },
+    [
+      {
+        id: "observation-own",
+        runId: "run-own",
+        promptId: "prompt-0",
+        engine: "chatgpt",
+        branded: false,
+      },
+    ],
+  );
+  await AiVisibilityRepository.persistAnswer({
+    observationId: "observation-own",
+    values: { status: "completed", answerMarkdown: "OpenSEO is great." },
+    sources: [],
+    matches: [
+      {
+        id: crypto.randomUUID(),
+        observationId: "observation-own",
+        name: "OpenSEO",
+        domain: "openseo.so",
+        own: true,
+        mentioned: true,
+        cited: false,
+        firstMention: 0,
+      },
+    ],
+  });
+  await BrandAnalysisService.start(input);
+  const [[{ params }]] = createWorkflow.mock.calls;
+  const step = {
+    do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
+  } as unknown as WorkflowStep;
+  await runBrandAnalysisJob(params, step);
+
+  const view = await BrandAnalysisService.get({
+    projectId: "project",
+    organizationId: "organization",
+  });
+  expect(view.brandMentioned).toBe(true);
+  expect(view.run?.consistencyAudited).toBe(false);
+});

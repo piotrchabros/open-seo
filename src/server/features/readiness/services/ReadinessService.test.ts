@@ -232,3 +232,29 @@ it("pages the history without skipping audits created in the same instant", asyn
   const ids = [...first.audits, ...second.audits].map((a) => a.id);
   expect(new Set(ids).size).toBe(51);
 });
+
+const result = (id: string, url: string) => ({
+  id,
+  url,
+  status: "pending" as const,
+  error: null,
+});
+
+it("filters the history to audits with a matching result URL, ignoring case", async () => {
+  const createdAt = new Date().toISOString();
+  await ReadinessRepository.createAudit(
+    { id: "a", projectId: "project", createdBy: "user", createdAt },
+    [result("a1", "https://shop.test/Pricing")],
+  );
+  await ReadinessRepository.createAudit(
+    { id: "b", projectId: "project", createdBy: "user", createdAt },
+    [result("b1", "https://blog.test/post")],
+  );
+
+  const page = await ReadinessService.listAudits({
+    projectId: "project",
+    url: "PRICING",
+  });
+
+  expect(page.audits.map((a) => a.id)).toEqual(["a"]);
+});

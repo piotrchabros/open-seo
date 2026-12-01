@@ -40,11 +40,14 @@ export function ConsistencyAuditList({
   projectId,
   statements,
   brandMentioned,
+  consistencyAudited,
 }: {
   projectId: string;
   statements: BrandAnalysisStatementView[];
   /** False when no answers mention the brand, so there is nothing to audit. */
   brandMentioned: boolean;
+  /** False when the run skipped the audit; null for runs that did not record it. */
+  consistencyAudited: boolean | null;
 }) {
   const [search, setSearch] = useState("");
   const [sorting, setSorting] = useState<SortingState>([]);
@@ -112,17 +115,27 @@ export function ConsistencyAuditList({
   });
 
   if (statements.length === 0) {
-    return brandMentioned ? (
+    if (!brandMentioned)
+      return (
+        <EmptyState
+          variant="plain"
+          title="No mentions of your brand to audit"
+          description="The consistency audit checks what AI engines say once tracking runs mention your brand."
+        />
+      );
+    if (consistencyAudited === false)
+      return (
+        <EmptyState
+          variant="plain"
+          title="Consistency not audited"
+          description="Credits ran out, or the project has no context or company profile to compare against. Add project context and run the analysis again."
+        />
+      );
+    return (
       <EmptyState
         variant="plain"
         title="No contradictions found"
         description="Statements AI engines made about your brand match your project facts."
-      />
-    ) : (
-      <EmptyState
-        variant="plain"
-        title="No mentions of your brand to audit"
-        description="The consistency audit checks what AI engines say once tracking runs mention your brand."
       />
     );
   }

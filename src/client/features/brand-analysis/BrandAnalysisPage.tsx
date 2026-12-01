@@ -64,6 +64,7 @@ export function BrandAnalysisPage({
                     counts={data.counts}
                     sentimentTrend={data.sentimentTrend}
                     brandMentioned={data.brandMentioned}
+                    consistencyAudited={data.run?.consistencyAudited ?? null}
                   />
                   <div className="grid gap-4 lg:grid-cols-2">
                     <SentimentTrendChart trend={data.sentimentTrend} />
@@ -74,6 +75,7 @@ export function BrandAnalysisPage({
                     projectId={projectId}
                     statements={data.statements}
                     brandMentioned={data.brandMentioned}
+                    consistencyAudited={data.run?.consistencyAudited ?? null}
                   />
                 </>
               )}

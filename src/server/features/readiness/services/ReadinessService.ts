@@ -264,10 +264,12 @@ async function getAudit(input: {
 async function listAudits(input: {
   projectId: string;
   cursor?: string;
+  url?: string;
 }): Promise<ReadinessHistoryPage> {
   const rows = await ReadinessRepository.listAudits(input.projectId, {
     limit: HISTORY_PAGE_SIZE + 1,
     cursor: input.cursor ? decodeCursor(input.cursor) : undefined,
+    url: input.url || undefined,
   });
   const page = rows.slice(0, HISTORY_PAGE_SIZE);
   const last = page.at(-1);

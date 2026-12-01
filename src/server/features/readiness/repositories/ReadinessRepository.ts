@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
+import { containsText } from "@/db/containsText";
 import { runBatch } from "@/db/runBatch";
 import {
   projects,
@@ -258,15 +259,28 @@ async function listActiveAudits(projectId: string) {
 /** Newest first; the cursor is the last row of the previous page. */
 async function listAudits(
   projectId: string,
-  opts: { limit: number; cursor?: { createdAt: string; id: string } },
+  opts: {
+    limit: number;
+    cursor?: { createdAt: string; id: string };
+    url?: string;
+  },
 ) {
-  const { cursor } = opts;
+  const { cursor, url } = opts;
   const audits = await db
     .select()
     .from(readinessAudits)
     .where(
       and(
         eq(readinessAudits.projectId, projectId),
+        url
+          ? inArray(
+              readinessAudits.id,
+              db
+                .select({ id: readinessResults.auditId })
+                .from(readinessResults)
+                .where(containsText(readinessResults.url, url)),
+            )
+          : undefined,
         cursor
           ? or(
               lt(readinessAudits.createdAt, cursor.createdAt),

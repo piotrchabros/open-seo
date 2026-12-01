@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
+import { containsText } from "@/db/containsText";
 import { runBatch } from "@/db/runBatch";
 import {
   schemaCheckPages,
@@ -14,7 +15,7 @@ import type {
   SchemaCheckStatus,
   SchemaCheckView,
   SchemaHistoryPage,
-  SchemaPageStatus,
+  SchemaOverviewFilters,
   SchemaRecommendationStage,
 } from "@/types/schemas/schemaMarkup";
 
@@ -251,16 +252,15 @@ async function listPages(projectId: string, checkId: string) {
  */
 async function listChecks(
   projectId: string,
-  opts: {
+  opts: SchemaOverviewFilters & {
     limit: number;
     cursor?: { createdAt: string; id: string };
-    result?: SchemaPageStatus;
-    type?: string;
   },
 ): Promise<SchemaCheckView[]> {
-  const { cursor, result, type } = opts;
+  const { cursor, result, type, url } = opts;
   const pageFilter = and(
     result === undefined ? undefined : eq(schemaCheckPages.status, result),
+    url ? containsText(schemaCheckPages.url, url) : undefined,
     type === undefined
       ? undefined
       : inArray(
@@ -298,19 +298,12 @@ async function listChecks(
     .orderBy(desc(schemaChecks.createdAt), desc(schemaChecks.id))
     .limit(opts.limit);
   if (checks.length === 0) return [];
+  const checkIds = checks.map((c) => c.id);
 
   const rows = await db
     .select()
     .from(schemaCheckPages)
-    .where(
-      and(
-        inArray(
-          schemaCheckPages.checkId,
-          checks.map((c) => c.id),
-        ),
-        pageFilter,
-      ),
-    )
+    .where(and(inArray(schemaCheckPages.checkId, checkIds), pageFilter))
     .orderBy(schemaCheckPages.url);
   const checkIdOf = new Map(rows.map((r) => [r.id, r.checkId]));
   const pages = await attachDetails(rows);

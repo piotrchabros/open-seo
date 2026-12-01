@@ -220,6 +220,7 @@ async function listChecks(input: {
   projectId: string;
   result?: SchemaPageStatus;
   type?: string;
+  url?: string;
   cursor?: string;
 }): Promise<SchemaCheckList> {
   const rows = await SchemaMarkupRepository.listChecks(input.projectId, {
@@ -227,6 +228,7 @@ async function listChecks(input: {
     cursor: input.cursor ? decodeCursor(input.cursor) : undefined,
     result: input.result,
     type: input.type,
+    url: input.url || undefined,
   });
   const checks = rows.slice(0, HISTORY_PAGE_SIZE);
   const last = checks.at(-1);

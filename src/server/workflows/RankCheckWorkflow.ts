@@ -30,15 +30,11 @@ import {
 } from "@/shared/rank-tracking";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import { isErrorCode } from "@/shared/error-codes";
+import { FREE_STEP } from "@/server/workflows/stepConfigs";
 
-// These steps cost nothing and are safe to repeat: they touch our own rows,
+// FREE_STEP steps cost nothing and are safe to repeat: they touch our own rows,
 // prepare's Autumn calls only read balances, and its credits email is sent
-// once a day. So an engine failure on one attempt does not fail the run. The
-// paid batch steps live in rankCheckPaths and run once.
-const FREE_STEP_CONFIG = {
-  retries: { limit: 2, delay: "10 seconds" as const },
-  timeout: "2 minutes" as const,
-};
+// once a day. The paid batch steps live in rankCheckPaths and run once.
 
 interface RankCheckParams {
   runId: string;
@@ -346,7 +342,7 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
       const configCheck = await pgStep(
         step,
         "check-active",
-        FREE_STEP_CONFIG,
+        FREE_STEP,
         async () => {
           const cfg = await RankTrackingRepository.getConfigById({
             configId,
@@ -364,21 +360,17 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
         `[rank-check] ${runId} starting (trigger=${trigger}, devices=${devices})`,
       );
 
-      const prepareResult = await pgStep(
-        step,
-        "prepare",
-        FREE_STEP_CONFIG,
-        async () =>
-          prepareRankCheckKeywords({
-            runId,
-            configId,
-            billingCustomer,
-            devices,
-            serpDepth,
-            trigger,
-            keywordIds,
-            maxCostCredits,
-          }),
+      const prepareResult = await pgStep(step, "prepare", FREE_STEP, async () =>
+        prepareRankCheckKeywords({
+          runId,
+          configId,
+          billingCustomer,
+          devices,
+          serpDepth,
+          trigger,
+          keywordIds,
+          maxCostCredits,
+        }),
       );
 
       const keywords = prepareResult.keywords;
@@ -423,7 +415,7 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
       }
 
       try {
-        await pgStep(step, "resolve-goto-urls", FREE_STEP_CONFIG, () =>
+        await pgStep(step, "resolve-goto-urls", FREE_STEP, () =>
           resolveRunGotoUrls(runId),
         );
       } catch (error) {
@@ -434,7 +426,7 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
         );
       }
 
-      await pgStep(step, "finalize", FREE_STEP_CONFIG, async () =>
+      await pgStep(step, "finalize", FREE_STEP, async () =>
         finalizeRankCheckRun({
           runId,
           configId,
@@ -463,7 +455,7 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
       }
       // A retry after the body finished (an engine storage failure) sends the
       // failed event again; harmless.
-      await pgStep(step, "mark-failed", FREE_STEP_CONFIG, async () =>
+      await pgStep(step, "mark-failed", FREE_STEP, async () =>
         markRankCheckRunFailed({
           runId,
           configId,

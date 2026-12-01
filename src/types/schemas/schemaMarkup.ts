@@ -135,6 +135,7 @@ export const schemaRecommendationInputSchema = z.object({
 export const schemaOverviewFiltersSchema = z.object({
   result: z.enum(SCHEMA_PAGE_STATUSES).optional(),
   type: z.string().max(100).optional(),
+  url: z.string().trim().max(200).optional(),
 });
 
 export const schemaOverviewInputSchema = z.object({

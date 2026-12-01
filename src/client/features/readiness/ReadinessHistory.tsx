@@ -9,6 +9,7 @@ import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { Button } from "@/client/components/ui/button";
 import { Input } from "@/client/components/ui/input";
 import { formatStartedAt } from "@/client/features/audit/shared";
+import { useDebouncedDraft } from "@/client/hooks/useDebouncedDraft";
 import { readinessAuditsInfiniteOptions } from "@/client/features/readiness/queries";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import type { ReadinessHistoryRow } from "@/types/schemas/readiness";
@@ -79,23 +80,22 @@ export function ReadinessHistory({
   selectedAuditId?: string;
   onSelect: (id: string) => void;
 }) {
-  const query = useInfiniteQuery(readinessAuditsInfiniteOptions(projectId));
+  const [url, setUrl] = useState("");
+  const [search, setSearch] = useDebouncedDraft(url, (next) =>
+    setUrl(next.trim()),
+  );
+  const query = useInfiniteQuery(
+    readinessAuditsInfiniteOptions(projectId, url || undefined),
+  );
   const history = useMemo(
     () => query.data?.pages.flatMap((page) => page.audits) ?? [],
     [query.data],
   );
-  const [search, setSearch] = useState("");
   const [sorting, setSorting] = useState<SortingState>([
     { id: "createdAt", desc: true },
   ]);
-  const needle = search.trim().toLowerCase();
-  const rows = needle
-    ? history.filter((row) =>
-        row.urls.some((url) => url.toLowerCase().includes(needle)),
-      )
-    : history;
   const table = useDataTable({
-    data: rows,
+    data: history,
     columns,
     getRowId: (row) => row.id,
     state: { sorting },
@@ -118,8 +118,11 @@ export function ReadinessHistory({
         ) : undefined
       }
       empty={{ title: "No audits yet" }}
-      isFiltered={needle !== ""}
-      onClearFilters={() => setSearch("")}
+      isFiltered={url !== ""}
+      onClearFilters={() => {
+        setUrl("");
+        setSearch("");
+      }}
       onRowClick={(row) => onSelect(row.original.id)}
       activeRowId={selectedAuditId}
       toolbar={
@@ -127,7 +130,7 @@ export function ReadinessHistory({
           actions={
             <ExportMenu
               actions={EXPORT_ACTIONS}
-              onExport={(format) => void exportHistory(rows, format)}
+              onExport={(format) => void exportHistory(history, format)}
             />
           }
         >
