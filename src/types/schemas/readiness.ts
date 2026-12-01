@@ -48,6 +48,10 @@ export const readinessProjectSchema = z.object({
   projectId: z.string().min(1),
 });
 
+export const readinessHistoryInputSchema = readinessProjectSchema.extend({
+  cursor: z.string().max(200).optional(),
+});
+
 export const startReadinessAuditSchema = z.object({
   projectId: z.string().min(1),
   urls: readinessUrlsSchema,
@@ -103,6 +107,11 @@ export type ReadinessAuditDetail = {
 };
 
 export type ReadinessHistoryRow = ReadinessAuditSummary & { urls: string[] };
+
+export type ReadinessHistoryPage = {
+  audits: ReadinessHistoryRow[];
+  nextCursor: string | null;
+};
 
 export type ReadinessOverview = {
   usage: { used: number; limit: number | null; resetsAt: string };

@@ -5,6 +5,7 @@ import {
   normalizeAndValidateStartUrl,
 } from "@/server/lib/audit/url-policy";
 import { auditRequestHeaders } from "@/server/lib/audit/web-bot-auth";
+import { AppError } from "@/server/lib/errors";
 import { publicFetch } from "@/server/lib/public-fetch";
 
 type ReadinessPage =
@@ -21,7 +22,27 @@ const MAX_REDIRECT_HOPS = 5;
 const PAGE_TIMEOUT_MS = 15_000;
 const ROBOTS_TIMEOUT_MS = 10_000;
 const MAX_ROBOTS_BYTES = 500 * 1024;
-const BLOCKED_HOST_ERROR = "The address points to a private or blocked host.";
+export const BLOCKED_HOST_ERROR =
+  "The address points to a private or blocked host.";
+
+/** Normalized URL, or the reason it can never be fetched (private/blocked host). Other invalid input still throws. */
+export async function validatePageUrl(
+  raw: string,
+): Promise<{ url: string; error: string | null }> {
+  try {
+    return { url: await normalizeAndValidateStartUrl(raw), error: null };
+  } catch (error) {
+    if (!(error instanceof AppError) || error.code !== "CRAWL_TARGET_BLOCKED") {
+      throw error;
+    }
+    const trimmed = raw.trim();
+    const parsed = new URL(
+      /^https?:\/\//.test(trimmed) ? trimmed : `https://${trimmed}`,
+    );
+    parsed.hash = "";
+    return { url: parsed.toString(), error: BLOCKED_HOST_ERROR };
+  }
+}
 
 function redirectTarget(response: Response, current: string): string | null {
   if (response.status < 300 || response.status >= 400) return null;

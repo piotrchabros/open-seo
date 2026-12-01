@@ -2,7 +2,13 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { growthJobs } from "@/db/schema";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
-import { startWorkflow } from "@/server/lib/startWorkflow";
+import {
+  isWorkflowActive,
+  readWorkflowStatus,
+  startWorkflow,
+  STUCK_RUN_AFTER_MS,
+  terminateStuckWorkflow,
+} from "@/server/lib/startWorkflow";
 
 type GrowthJobBase = {
   projectId: string;
@@ -90,4 +96,22 @@ export async function hasRecentGrowthJob(
     )
     .limit(1);
   return rows.length > 0;
+}
+
+const STARTUP_GRACE_MS = 60_000;
+
+/** True when the job's workflow stopped without settling its row; a stuck one (STUCK_RUN_AFTER_MS) is terminated first. A failed lookup counts as running. Mirrors BrandAnalysisService.takeOverStaleRun. */
+export async function growthJobStopped(
+  env: Pick<Env, "GROWTH_JOB_WORKFLOW">,
+  subjectId: string,
+  createdAt: string,
+): Promise<boolean> {
+  const ageMs = Date.now() - Date.parse(createdAt);
+  if (ageMs < STARTUP_GRACE_MS) return false;
+  const status = await readWorkflowStatus(env.GROWTH_JOB_WORKFLOW, subjectId);
+  if (status === null || (status !== "missing" && isWorkflowActive(status))) {
+    if (ageMs < STUCK_RUN_AFTER_MS) return false;
+    await terminateStuckWorkflow(env.GROWTH_JOB_WORKFLOW, subjectId);
+  }
+  return true;
 }

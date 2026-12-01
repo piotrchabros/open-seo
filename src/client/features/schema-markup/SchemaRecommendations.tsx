@@ -4,8 +4,10 @@ import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { Check, Code, Download, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { CopyButton } from "@/client/components/CopyButton";
+import { ExportMenu } from "@/client/components/ExportMenu";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
+import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
@@ -17,8 +19,10 @@ import {
   DialogTitle,
 } from "@/client/components/ui/dialog";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
+import { Input } from "@/client/components/ui/input";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { downloadFile } from "@/client/lib/download";
+import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import {
   dismissSchemaRecommendation,
   generateSchemaMarkup,
@@ -32,6 +36,7 @@ import {
 import { schemaQueryKey } from "./queries";
 
 const MAX_PRIORITY = 5;
+const EXPORT_ACTIONS: ExportFormat[] = ["csv", "json", "sheets"];
 
 const STAGE_LABELS: Record<SchemaRecommendationStage, string> = {
   generate: "Generate",
@@ -65,6 +70,39 @@ function schemaFilename(rec: SchemaRecommendationView) {
   return `${rec.schemaType.toLowerCase()}-${rec.domain}.html`;
 }
 
+function exportRecommendations(
+  recs: SchemaRecommendationView[],
+  format: ExportFormat,
+) {
+  return exportRows({
+    format,
+    feature: "schema-recommendations",
+    headers: [
+      "Type",
+      "Site",
+      "Page",
+      "Scope",
+      "Stage",
+      "Priority",
+      "Reason",
+      "Created",
+      "Updated",
+    ],
+    rows: recs.map((r) => [
+      r.schemaType,
+      r.domain,
+      r.pageUrl,
+      r.scope,
+      STAGE_LABELS[r.stage],
+      r.priority,
+      SCHEMA_REASON_TEXT[r.reasonKey],
+      r.createdAt,
+      r.updatedAt,
+    ]),
+    filename: "schema-recommendations",
+  });
+}
+
 export function SchemaRecommendations({
   projectId,
   recommendations,
@@ -73,6 +111,7 @@ export function SchemaRecommendations({
   recommendations: SchemaRecommendationView[];
 }) {
   const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
   const [sorting, setSorting] = useState<SortingState>([]);
   const [viewingId, setViewingId] = useState<string | null>(null);
 
@@ -224,8 +263,18 @@ export function SchemaRecommendations({
     }),
   ];
 
+  const needle = search.trim().toLowerCase();
+  const rows = needle
+    ? recommendations.filter((rec) =>
+        [
+          rec.schemaType,
+          rec.pageUrl ?? rec.domain,
+          STAGE_LABELS[rec.stage],
+        ].some((value) => value.toLowerCase().includes(needle)),
+      )
+    : recommendations;
   const table = useDataTable({
-    data: recommendations,
+    data: rows,
     columns,
     getRowId: (row) => row.id,
     state: { sorting },
@@ -239,10 +288,26 @@ export function SchemaRecommendations({
       <DataTable
         table={table}
         empty={{ title: "No recommendations yet" }}
+        isFiltered={needle !== ""}
+        onClearFilters={() => setSearch("")}
         toolbar={
-          <div className="border-b border-border px-4 py-2.5">
+          <DataTableToolbar
+            actions={
+              <ExportMenu
+                actions={EXPORT_ACTIONS}
+                onExport={(format) => void exportRecommendations(rows, format)}
+              />
+            }
+          >
             <h2 className="text-sm font-semibold">Recommendations</h2>
-          </div>
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search type, page or stage"
+              aria-label="Search recommendations by type, page or stage"
+              className="w-56"
+            />
+          </DataTableToolbar>
         }
       />
       <Dialog

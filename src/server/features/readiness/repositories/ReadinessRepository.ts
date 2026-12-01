@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
@@ -48,7 +48,7 @@ const auditIdsOfProject = (projectId: string) =>
     .from(readinessAudits)
     .where(eq(readinessAudits.projectId, projectId));
 
-/** One atomic batch: the audit and one pending result per URL. */
+/** One atomic batch: the audit and one result per URL, pending unless it can never be fetched. */
 async function createAudit(
   audit: {
     id: string;
@@ -56,14 +56,21 @@ async function createAudit(
     createdBy: string;
     createdAt: string;
   },
-  results: { id: string; url: string }[],
+  results: {
+    id: string;
+    url: string;
+    status: "pending" | "unreachable";
+    error: string | null;
+  }[],
 ) {
   await runBatch((tx) => [
     tx.insert(readinessAudits).values({ ...audit, urlCount: results.length }),
-    // 3 bound parameters per row, at most 25 rows: under D1's 100 limit.
-    tx
-      .insert(readinessResults)
-      .values(results.map((r) => ({ ...r, auditId: audit.id }))),
+    // 5 bound parameters per row, 20 rows a statement: D1's limit is 100.
+    ...chunk(results, 20).map((rows) =>
+      tx
+        .insert(readinessResults)
+        .values(rows.map((r) => ({ ...r, auditId: audit.id }))),
+    ),
   ]);
 }
 
@@ -235,13 +242,44 @@ async function getLatestAuditId(projectId: string) {
   return row?.id ?? null;
 }
 
-async function listAudits(projectId: string, limit = 50) {
+/** Queued and running audits, for the stale-run reconcile. */
+async function listActiveAudits(projectId: string) {
+  return db
+    .select({ id: readinessAudits.id, createdAt: readinessAudits.createdAt })
+    .from(readinessAudits)
+    .where(
+      and(
+        eq(readinessAudits.projectId, projectId),
+        inArray(readinessAudits.status, ["queued", "running"]),
+      ),
+    );
+}
+
+/** Newest first; the cursor is the last row of the previous page. */
+async function listAudits(
+  projectId: string,
+  opts: { limit: number; cursor?: { createdAt: string; id: string } },
+) {
+  const { cursor } = opts;
   const audits = await db
     .select()
     .from(readinessAudits)
-    .where(eq(readinessAudits.projectId, projectId))
+    .where(
+      and(
+        eq(readinessAudits.projectId, projectId),
+        cursor
+          ? or(
+              lt(readinessAudits.createdAt, cursor.createdAt),
+              and(
+                eq(readinessAudits.createdAt, cursor.createdAt),
+                lt(readinessAudits.id, cursor.id),
+              ),
+            )
+          : undefined,
+      ),
+    )
     .orderBy(desc(readinessAudits.createdAt), desc(readinessAudits.id))
-    .limit(limit);
+    .limit(opts.limit);
   if (audits.length === 0) return [];
 
   const results = await db
@@ -311,6 +349,7 @@ export const ReadinessRepository = {
   completeAudit,
   getAudit,
   getLatestAuditId,
+  listActiveAudits,
   listAudits,
   listLatestCheckedResults,
 };

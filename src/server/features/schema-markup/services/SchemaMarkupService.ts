@@ -9,9 +9,14 @@ import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
+import { CHECK_STOPPED_ERROR } from "@/server/features/schema-markup/services/schemaCheckJob";
 import { normalizeAndValidateStartUrl } from "@/server/lib/audit/url-policy";
 import { AppError } from "@/server/lib/errors";
-import { fetchReadinessPage } from "@/server/lib/readiness/fetchPage";
+import { decodeCursor, encodeCursor } from "@/server/lib/pageCursor";
+import {
+  fetchReadinessPage,
+  validatePageUrl,
+} from "@/server/lib/readiness/fetchPage";
 import {
   generateArticle,
   generateBreadcrumb,
@@ -21,10 +26,15 @@ import {
   instructionsFor,
   type GeneratedMarkup,
 } from "@/server/lib/schema-org/generate";
-import { startGrowthJob } from "@/server/workflows/growthJobs";
+import {
+  finishGrowthJob,
+  growthJobStopped,
+  startGrowthJob,
+} from "@/server/workflows/growthJobs";
 import { ownBrandName } from "@/shared/ai-visibility";
 import {
   SCHEMA_OPEN_STAGES,
+  type SchemaCheckList,
   type SchemaCheckMode,
   type SchemaGeneratableType,
   type SchemaOverview,
@@ -35,6 +45,7 @@ import {
 type Customer = BillingCustomerContext & { projectId: string };
 
 const ALLOWANCE = "schema_site_page";
+const HISTORY_PAGE_SIZE = 20;
 
 const domainOf = (url: string) =>
   new URL(url).hostname.toLowerCase().replace(/^www\./, "");
@@ -42,7 +53,11 @@ const domainOf = (url: string) =>
 const isOpen = (stage: SchemaRecommendationStage) =>
   SCHEMA_OPEN_STAGES.some((s) => s === stage);
 
-/** Creates a check and starts its job; only site mode claims an allowance unit, for the root page. */
+/**
+ * Creates a check and starts its job; only site mode claims an allowance
+ * unit, for the root page. A URL on a private or blocked host is recorded as
+ * a completed check with an unreachable page: no allowance, no job.
+ */
 async function startCheck(input: {
   customer: Customer;
   mode: SchemaCheckMode;
@@ -50,9 +65,31 @@ async function startCheck(input: {
 }) {
   const { customer, mode } = input;
   const { projectId, organizationId } = customer;
-  const rootUrl = await normalizeAndValidateStartUrl(input.url);
+  const { url: rootUrl, error: blockedError } = await validatePageUrl(
+    input.url,
+  );
   const checkId = crypto.randomUUID();
   const rootPageId = crypto.randomUUID();
+  const check = {
+    id: checkId,
+    projectId,
+    mode,
+    rootUrl,
+    domain: domainOf(rootUrl),
+    createdAt: new Date().toISOString(),
+  };
+  if (blockedError) {
+    await SchemaMarkupRepository.createCheck(
+      { ...check, status: "completed", completedAt: check.createdAt },
+      {
+        id: rootPageId,
+        url: rootUrl,
+        status: "unreachable",
+        error: blockedError,
+      },
+    );
+    return { checkId };
+  }
   const release = () =>
     releaseAllowance({
       organizationId,
@@ -69,13 +106,11 @@ async function startCheck(input: {
   }
 
   try {
-    await SchemaMarkupRepository.createCheck({
-      id: checkId,
-      projectId,
-      mode,
-      rootUrl,
-      domain: domainOf(rootUrl),
-      createdAt: new Date().toISOString(),
+    await SchemaMarkupRepository.createCheck(check, {
+      id: rootPageId,
+      url: rootUrl,
+      status: "pending",
+      error: null,
     });
   } catch (error) {
     await release();
@@ -103,30 +138,46 @@ async function startCheck(input: {
   return { checkId };
 }
 
+/**
+ * Fails the checks whose workflow stopped without settling them, so one does
+ * not keep the client polling: their unchecked pages become unreachable and
+ * give their allowance units back.
+ */
+async function reconcileStaleChecks(projectId: string, organizationId: string) {
+  for (const check of await SchemaMarkupRepository.listActiveChecks(
+    projectId,
+  )) {
+    if (!(await growthJobStopped(env, check.id, check.createdAt))) continue;
+    console.warn(`[schema] ${check.id} check workflow stopped; failing it`);
+    const unchecked = await SchemaMarkupRepository.failPendingPages(
+      projectId,
+      check.id,
+      CHECK_STOPPED_ERROR,
+    );
+    await Promise.all(
+      unchecked.map((subjectId) =>
+        releaseAllowance({ organizationId, allowance: ALLOWANCE, subjectId }),
+      ),
+    );
+    // Last, so a crash before it leaves the check active and this retries.
+    await SchemaMarkupRepository.completeCheck(projectId, check.id, {
+      status: "failed",
+      completedAt: new Date().toISOString(),
+    });
+    await finishGrowthJob(projectId, check.id);
+  }
+}
+
 async function getOverview(input: {
   projectId: string;
   organizationId: string;
-  result?: SchemaPageStatus;
-  type?: string;
 }): Promise<SchemaOverview> {
-  const { result, type } = input;
-  const [usage, recommendations, checks] = await Promise.all([
+  await reconcileStaleChecks(input.projectId, input.organizationId);
+  const [usage, recommendations, [latestCheck = null]] = await Promise.all([
     getAllowanceUsage(input.organizationId, ALLOWANCE),
     SchemaMarkupRepository.listRecommendations(input.projectId),
-    SchemaMarkupRepository.listChecks(input.projectId),
+    SchemaMarkupRepository.listChecks(input.projectId, { limit: 1 }),
   ]);
-
-  const filtered = result !== undefined || type !== undefined;
-  const history = checks
-    .map((check) => ({
-      ...check,
-      pages: check.pages.filter(
-        (p) =>
-          (result === undefined || p.status === result) &&
-          (type === undefined || p.types.includes(type)),
-      ),
-    }))
-    .filter((check) => !filtered || check.pages.length > 0);
 
   // Open recommendations first, highest priority first; the rest keep the
   // repository's most-recently-updated order.
@@ -160,7 +211,29 @@ async function getOverview(input: {
       createdAt: rec.createdAt,
       updatedAt: rec.updatedAt,
     })),
-    history,
+    latestCheck,
+  };
+}
+
+/** One page of the check history, newest first; a result or type filter keeps the matching pages only. */
+async function listChecks(input: {
+  projectId: string;
+  result?: SchemaPageStatus;
+  type?: string;
+  cursor?: string;
+}): Promise<SchemaCheckList> {
+  const rows = await SchemaMarkupRepository.listChecks(input.projectId, {
+    limit: HISTORY_PAGE_SIZE + 1,
+    cursor: input.cursor ? decodeCursor(input.cursor) : undefined,
+    result: input.result,
+    type: input.type,
+  });
+  const checks = rows.slice(0, HISTORY_PAGE_SIZE);
+  const last = checks.at(-1);
+  return {
+    checks,
+    nextCursor:
+      rows.length > HISTORY_PAGE_SIZE && last ? encodeCursor(last) : null,
   };
 }
 
@@ -302,6 +375,7 @@ async function dismiss(input: { projectId: string; recommendationId: string }) {
 export const SchemaMarkupService = {
   startCheck,
   getOverview,
+  listChecks,
   generateMarkup,
   generateForType,
   markDeployed,

@@ -32,9 +32,7 @@ function formatDate(iso: string) {
 export function SchemaPage({ projectId }: { projectId: string }) {
   const [filters, setFilters] = useState<SchemaOverviewFilters>({});
   const [editingProfile, setEditingProfile] = useState(false);
-  const overviewQuery = useQuery(
-    schemaOverviewQueryOptions(projectId, filters),
-  );
+  const overviewQuery = useQuery(schemaOverviewQueryOptions(projectId));
   const projectsQuery = useQuery(projectsQueryOptions());
   const profileQuery = useQuery(projectProfileQueryOptions(projectId));
 
@@ -82,8 +80,7 @@ export function SchemaPage({ projectId }: { projectId: string }) {
               defaultUrl={defaultUrl}
               usage={overview.usage}
             />
-            {overview.history.length === 0 &&
-            Object.keys(filters).length === 0 ? (
+            {overview.latestCheck === null ? (
               <EmptyState
                 title="No schema checks yet"
                 description="Check a page or your whole site to see which structured data is present and what to add."
@@ -96,7 +93,6 @@ export function SchemaPage({ projectId }: { projectId: string }) {
                 />
                 <SchemaHistory
                   projectId={projectId}
-                  history={overview.history}
                   filters={filters}
                   onFiltersChange={setFilters}
                 />

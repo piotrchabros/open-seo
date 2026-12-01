@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, or } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
@@ -23,30 +23,21 @@ import type {
 type PageRow = typeof schemaCheckPages.$inferSelect;
 type RecommendationInsert = typeof schemaRecommendations.$inferInsert;
 
-type SavePageInput = {
-  id: string;
-  url: string;
-  status: SchemaPageStatus;
-  error: string | null;
-  types: string[];
-  issues: SchemaIssue[];
-};
-
 const checkIdsOfProject = (projectId: string) =>
   db
     .select({ id: schemaChecks.id })
     .from(schemaChecks)
     .where(eq(schemaChecks.projectId, projectId));
 
-async function createCheck(check: {
-  id: string;
-  projectId: string;
-  mode: SchemaCheckMode;
-  rootUrl: string;
-  domain: string;
-  createdAt: string;
-}) {
-  await db.insert(schemaChecks).values(check);
+/** Inserts the check with its root page, so a check always has a row for the URL it was asked about. */
+async function createCheck(
+  check: typeof schemaChecks.$inferInsert,
+  rootPage: Omit<PageRow, "checkId">,
+) {
+  await runBatch((tx) => [
+    tx.insert(schemaChecks).values(check),
+    tx.insert(schemaCheckPages).values({ ...rootPage, checkId: check.id }),
+  ]);
 }
 
 /** Moves a queued check to running; null when it is missing or already started. */
@@ -83,12 +74,7 @@ async function completeCheck(
     );
 }
 
-/** Writes a page with its types and issues atomically, replacing an earlier attempt; NOT_FOUND when the check is not this project's. */
-async function savePage(
-  projectId: string,
-  checkId: string,
-  page: SavePageInput,
-) {
+async function assertOwned(projectId: string, checkId: string) {
   const [owned] = await db
     .select({ id: schemaChecks.id })
     .from(schemaChecks)
@@ -97,7 +83,15 @@ async function savePage(
     )
     .limit(1);
   if (!owned) throw new AppError("NOT_FOUND");
+}
 
+/** Writes a page with its types and issues atomically, replacing an earlier attempt; NOT_FOUND when the check is not this project's. */
+async function savePage(
+  projectId: string,
+  checkId: string,
+  page: SchemaHistoryPage,
+) {
+  await assertOwned(projectId, checkId);
   await runBatch((tx) => [
     tx.delete(schemaPageIssues).where(eq(schemaPageIssues.pageId, page.id)),
     tx.delete(schemaPageTypes).where(eq(schemaPageTypes.pageId, page.id)),
@@ -133,6 +127,77 @@ async function savePage(
       ),
     ),
   ]);
+}
+
+/** Replaces the check's pending pages, except the root one, with the discovered ones; NOT_FOUND when the check is not this project's. */
+async function replacePendingPages(
+  projectId: string,
+  checkId: string,
+  keepId: string,
+  pages: { id: string; url: string }[],
+) {
+  await assertOwned(projectId, checkId);
+  await runBatch((tx) => [
+    tx
+      .delete(schemaCheckPages)
+      .where(
+        and(
+          eq(schemaCheckPages.checkId, checkId),
+          eq(schemaCheckPages.status, "pending"),
+          ne(schemaCheckPages.id, keepId),
+        ),
+      ),
+    // 5 bound parameters per row, 20 rows: within D1's 100 limit.
+    ...chunk(pages, 20).map((rows) =>
+      tx.insert(schemaCheckPages).values(
+        rows.map((row) => ({
+          ...row,
+          checkId,
+          status: "pending" as const,
+          error: null,
+        })),
+      ),
+    ),
+  ]);
+}
+
+async function deletePages(
+  projectId: string,
+  checkId: string,
+  pageIds: string[],
+) {
+  // Bound parameters per statement are capped at 100 on D1.
+  for (const ids of chunk(pageIds, 50)) {
+    await db
+      .delete(schemaCheckPages)
+      .where(
+        and(
+          eq(schemaCheckPages.checkId, checkId),
+          inArray(schemaCheckPages.checkId, checkIdsOfProject(projectId)),
+          inArray(schemaCheckPages.id, ids),
+        ),
+      );
+  }
+}
+
+/** Marks the check's pending pages unreachable and returns their ids. */
+async function failPendingPages(
+  projectId: string,
+  checkId: string,
+  error: string,
+): Promise<string[]> {
+  const rows = await db
+    .update(schemaCheckPages)
+    .set({ status: "unreachable", error })
+    .where(
+      and(
+        eq(schemaCheckPages.checkId, checkId),
+        inArray(schemaCheckPages.checkId, checkIdsOfProject(projectId)),
+        eq(schemaCheckPages.status, "pending"),
+      ),
+    )
+    .returning({ id: schemaCheckPages.id });
+  return rows.map((row) => row.id);
 }
 
 async function attachDetails(pages: PageRow[]): Promise<SchemaHistoryPage[]> {
@@ -182,26 +247,70 @@ async function listPages(projectId: string, checkId: string) {
   return attachDetails(pages);
 }
 
-/** Newest checks first, each with its pages, types and issues. */
+/**
+ * Newest checks first, each with its pages, types and issues. A result or
+ * type filter keeps only the matching pages and the checks that have one.
+ */
 async function listChecks(
   projectId: string,
-  limit = 30,
+  opts: {
+    limit: number;
+    cursor?: { createdAt: string; id: string };
+    result?: SchemaPageStatus;
+    type?: string;
+  },
 ): Promise<SchemaCheckView[]> {
+  const { cursor, result, type } = opts;
+  const pageFilter = and(
+    result === undefined ? undefined : eq(schemaCheckPages.status, result),
+    type === undefined
+      ? undefined
+      : inArray(
+          schemaCheckPages.id,
+          db
+            .select({ id: schemaPageTypes.pageId })
+            .from(schemaPageTypes)
+            .where(eq(schemaPageTypes.type, type)),
+        ),
+  );
   const checks = await db
     .select()
     .from(schemaChecks)
-    .where(eq(schemaChecks.projectId, projectId))
+    .where(
+      and(
+        eq(schemaChecks.projectId, projectId),
+        pageFilter &&
+          inArray(
+            schemaChecks.id,
+            db
+              .select({ id: schemaCheckPages.checkId })
+              .from(schemaCheckPages)
+              .where(pageFilter),
+          ),
+        cursor &&
+          or(
+            lt(schemaChecks.createdAt, cursor.createdAt),
+            and(
+              eq(schemaChecks.createdAt, cursor.createdAt),
+              lt(schemaChecks.id, cursor.id),
+            ),
+          ),
+      ),
+    )
     .orderBy(desc(schemaChecks.createdAt), desc(schemaChecks.id))
-    .limit(limit);
+    .limit(opts.limit);
   if (checks.length === 0) return [];
 
   const rows = await db
     .select()
     .from(schemaCheckPages)
     .where(
-      inArray(
-        schemaCheckPages.checkId,
-        checks.map((c) => c.id),
+      and(
+        inArray(
+          schemaCheckPages.checkId,
+          checks.map((c) => c.id),
+        ),
+        pageFilter,
       ),
     )
     .orderBy(schemaCheckPages.url);
@@ -217,6 +326,19 @@ async function listChecks(
     completedAt: check.completedAt,
     pages: pages.filter((p) => checkIdOf.get(p.id) === check.id),
   }));
+}
+
+/** Checks whose job has not settled them yet. */
+async function listActiveChecks(projectId: string) {
+  return db
+    .select({ id: schemaChecks.id, createdAt: schemaChecks.createdAt })
+    .from(schemaChecks)
+    .where(
+      and(
+        eq(schemaChecks.projectId, projectId),
+        inArray(schemaChecks.status, ["queued", "running"]),
+      ),
+    );
 }
 
 async function listRecommendations(
@@ -307,8 +429,12 @@ export const SchemaMarkupRepository = {
   markRunning,
   completeCheck,
   savePage,
+  replacePendingPages,
+  deletePages,
+  failPendingPages,
   listPages,
   listChecks,
+  listActiveChecks,
   listRecommendations,
   getRecommendation,
   insertRecommendations,

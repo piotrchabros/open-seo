@@ -12,6 +12,7 @@ export const SCHEMA_PAGE_STATUSES = [
   "has_issues",
   "no_schema",
   "unreachable",
+  "pending",
 ] as const;
 export const SCHEMA_ISSUE_SEVERITIES = [
   "critical",
@@ -112,7 +113,12 @@ export type SchemaRecommendationView = {
 export type SchemaOverview = {
   usage: { used: number; limit: number | null; resetsAt: string };
   recommendations: SchemaRecommendationView[];
-  history: SchemaCheckView[];
+  latestCheck: SchemaCheckView | null;
+};
+
+export type SchemaCheckList = {
+  checks: SchemaCheckView[];
+  nextCursor: string | null;
 };
 
 export const startSchemaCheckSchema = z.object({
@@ -131,8 +137,13 @@ export const schemaOverviewFiltersSchema = z.object({
   type: z.string().max(100).optional(),
 });
 
-export const schemaOverviewInputSchema = schemaOverviewFiltersSchema.extend({
+export const schemaOverviewInputSchema = z.object({
   projectId: z.string().min(1),
+});
+
+export const schemaHistoryInputSchema = schemaOverviewFiltersSchema.extend({
+  projectId: z.string().min(1),
+  cursor: z.string().max(200).optional(),
 });
 
 export type SchemaOverviewFilters = z.infer<typeof schemaOverviewFiltersSchema>;

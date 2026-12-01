@@ -7,6 +7,7 @@ import { ExportMenu } from "@/client/components/ExportMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
+import { Input } from "@/client/components/ui/input";
 import {
   Sheet,
   SheetContent,
@@ -191,7 +192,15 @@ function ResultsTable({
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [openId, setOpenId] = useState<string | null>(null);
-  const data = useMemo(() => results, [results]);
+  const [search, setSearch] = useState("");
+  const needle = search.trim().toLowerCase();
+  const data = useMemo(
+    () =>
+      needle
+        ? results.filter((r) => r.url.toLowerCase().includes(needle))
+        : results,
+    [results, needle],
+  );
   const table = useDataTable({
     data,
     columns,
@@ -207,6 +216,8 @@ function ResultsTable({
       <DataTable
         table={table}
         empty={{ title: "No URLs in this audit" }}
+        isFiltered={needle !== ""}
+        onClearFilters={() => setSearch("")}
         onRowClick={(row) => setOpenId(row.id)}
         activeRowId={openId ?? undefined}
         toolbar={
@@ -214,11 +225,18 @@ function ResultsTable({
             actions={
               <ExportMenu
                 actions={EXPORT_ACTIONS}
-                onExport={(format) => void exportResults(results, format)}
+                onExport={(format) => void exportResults(data, format)}
               />
             }
           >
             <h2 className="text-sm font-semibold">Results</h2>
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by URL"
+              aria-label="Search results by URL"
+              className="w-56"
+            />
           </DataTableToolbar>
         }
       />

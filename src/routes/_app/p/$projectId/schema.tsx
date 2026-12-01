@@ -9,7 +9,7 @@ export const Route = createFileRoute("/_app/p/$projectId/schema")({
   head: () => pageHead("Schema markup"),
   loader: ({ params }) => {
     void queryClient.prefetchQuery(
-      schemaOverviewQueryOptions(params.projectId, {}),
+      schemaOverviewQueryOptions(params.projectId),
     );
   },
   component: SchemaRoute,

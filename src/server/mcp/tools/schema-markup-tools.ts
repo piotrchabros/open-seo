@@ -34,7 +34,7 @@ export const checkSchemaMarkupTool = {
   config: {
     title: "Check schema markup",
     description:
-      "Fetch a page or a whole site and check its JSON-LD schema markup for missing or incomplete Organization, WebSite and BreadcrumbList types and for critical issues in existing markup. Site mode uses the organization's monthly page allowance (unreachable pages are refunded); page mode is free. The check runs in the background: poll get_schema_recommendations until latestCheck.status is completed or failed.",
+      "Fetch a page or a whole site and check its JSON-LD schema markup for missing or incomplete Organization, WebSite and BreadcrumbList types and for critical issues in existing markup. Site mode uses the organization's monthly page allowance (unreachable pages are refunded); page mode is free. A URL on a private or blocked host is recorded as unreachable and uses no allowance. The check runs in the background: poll get_schema_recommendations until latestCheck.status is completed or failed.",
     inputSchema: checkInputSchema,
     outputSchema: z.looseObject({
       checkId: z.string(),
@@ -112,7 +112,7 @@ export const getSchemaRecommendationsTool = {
     const recommendations = overview.recommendations.filter((r) =>
       SCHEMA_OPEN_STAGES.some((stage) => stage === r.stage),
     );
-    const latestCheck = overview.history[0] ?? null;
+    const latestCheck = overview.latestCheck;
     const meta = buildProjectMeta(
       context,
       args.projectId,

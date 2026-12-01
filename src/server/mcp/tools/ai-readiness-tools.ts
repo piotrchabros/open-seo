@@ -37,7 +37,7 @@ export const runAiReadinessAuditTool = {
   config: {
     title: "Run AI readiness audit",
     description:
-      "Check pages for 8 AI-readiness checks: HowTo, FAQ, Breadcrumb and Organization schema, content structure, AI crawler access, authority signals, and reading age. Each URL uses the organization's monthly URL allowance; URLs that turn out to be unreachable are refunded. The audit runs in the background: poll get_ai_readiness_audit with the returned auditId until the status is completed or failed.",
+      "Check pages for 8 AI-readiness checks: HowTo, FAQ, Breadcrumb and Organization schema, content structure, AI crawler access, authority signals, and reading age. Each URL uses the organization's monthly URL allowance; URLs that turn out to be unreachable are refunded. URLs on private or blocked hosts are recorded as unreachable and use no allowance. The audit runs in the background: poll get_ai_readiness_audit with the returned auditId until the status is completed or failed.",
     inputSchema: runInputSchema,
     outputSchema: z.looseObject({
       auditId: z.string(),
@@ -145,10 +145,11 @@ export const getAiReadinessAuditTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: GetArgs, context) => {
-    const detail = await ReadinessService.getAudit(
-      args.projectId,
-      args.auditId,
-    );
+    const detail = await ReadinessService.getAudit({
+      projectId: args.projectId,
+      organizationId: context.billing.organizationId,
+      auditId: args.auditId,
+    });
     const meta = buildProjectMeta(
       context,
       args.projectId,
