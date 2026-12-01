@@ -11,13 +11,13 @@ import { BOT_HITS_PATH, type TrafficMethod } from "@/shared/traffic";
 import { TrafficAggregatesRepository } from "../repositories/TrafficAggregatesRepository";
 import { TrafficRepository } from "../repositories/TrafficRepository";
 import { getAiReferralOverview } from "./trafficGa4";
+import { getLogs } from "./trafficLogs";
 import { buildTrafficSnippets } from "./trafficSnippets";
 import {
   DAY_MS,
   addDays,
   dayString,
   getAiTraffic,
-  getLogs,
   getOverview,
   getSeoCrawlers,
   loadProject,

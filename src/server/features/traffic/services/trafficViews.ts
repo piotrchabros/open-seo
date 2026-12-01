@@ -15,7 +15,7 @@ export interface ProjectScope {
   organizationId: string;
 }
 
-type ViewInput = { from: string; to: string; bots?: string[] };
+export type ViewInput = { from: string; to: string; bots?: string[] };
 
 export const DAY_MS = 86_400_000;
 const AI_CATEGORIES: string[] = [
@@ -59,7 +59,7 @@ function daysBetween(from: string, to: string) {
   return days;
 }
 
-function botInfo(botId: string) {
+export function botInfo(botId: string) {
   const bot = AI_BOTS.find((b) => b.id === botId);
   return {
     name: bot?.name ?? botId,
@@ -128,7 +128,14 @@ async function viewContext(
   categories: string[],
 ) {
   const site = await requireSite(scope);
-  const dataUntil = addDays(dayString(new Date()), -1);
+  const yesterday = addDays(dayString(new Date()), -1);
+  // When hits stop arriving (connection removed), don't report the silent days as zero traffic.
+  const lastHitDay =
+    site.lastHitAt && Date.now() - Date.parse(site.lastHitAt) > DAY_MS
+      ? site.lastHitAt.slice(0, 10)
+      : null;
+  const dataUntil =
+    lastHitDay && lastHitDay < yesterday ? lastHitDay : yesterday;
   const range: DayRange = {
     from: input.from,
     to: input.to > dataUntil ? dataUntil : input.to,
@@ -319,22 +326,32 @@ export async function getAiTraffic(scope: ProjectScope, input: ViewInput) {
     AI_CATEGORIES,
   );
   const assistantIds = groupBotIds(["ai_assistant"], input.bots);
-  const [core, fetchRows, recent, citationPages] = await Promise.all([
-    buildTraffic(site.id, range, length, botIds),
-    TrafficAggregatesRepository.pageFetches(site.id, range, assistantIds),
-    TrafficAggregatesRepository.listHits(site.id, {
-      range,
-      botIds,
-      limit: 100,
-    }),
-    TrafficAggregatesRepository.countUniquePages(
-      site.id,
-      range,
-      groupBotIds(["ai_assistant"], input.bots).filter(
-        (id) => id === "ChatGPT-User",
+  const [core, fetchRows, lastFetches, recent, citationPages] =
+    await Promise.all([
+      buildTraffic(site.id, range, length, botIds),
+      TrafficAggregatesRepository.pageFetches(site.id, range, assistantIds),
+      TrafficAggregatesRepository.lastFetchByPathAndBot(
+        site.id,
+        range,
+        assistantIds,
       ),
-    ),
-  ]);
+      TrafficAggregatesRepository.listHits(site.id, {
+        range,
+        botIds,
+        limit: 100,
+      }),
+      TrafficAggregatesRepository.countUniquePages(
+        site.id,
+        range,
+        groupBotIds(["ai_assistant"], input.bots).filter(
+          (id) => id === "ChatGPT-User",
+        ),
+      ),
+    ]);
+
+  const lastFetchAt = new Map(
+    lastFetches.map((r) => [`${r.path}|${r.botId}`, r.lastAt]),
+  );
 
   return {
     dataUntil,
@@ -364,6 +381,7 @@ export async function getAiTraffic(scope: ProjectScope, input: ViewInput) {
           botId: r.botId,
           fetches: r.hits,
           lastFetchDay: r.lastDay,
+          lastFetchAt: lastFetchAt.get(`${r.path}|${r.botId}`) ?? null,
         })),
         [(p) => p.fetches, "desc"],
       ).slice(0, 50),
@@ -394,39 +412,5 @@ export async function getSeoCrawlers(scope: ProjectScope, input: ViewInput) {
     ),
     topPages: core.topPages,
     crawlHealth: core.crawlHealth,
-  };
-}
-
-const LOGS_PAGE_SIZE = 100;
-
-export async function getLogs(
-  scope: ProjectScope,
-  input: ViewInput & { statusClass?: number; cursor?: string },
-) {
-  const site = await requireSite(scope);
-  let cursor: { ts: string; id: string } | undefined;
-  if (input.cursor) {
-    const split = input.cursor.lastIndexOf("|");
-    if (split <= 0 || split === input.cursor.length - 1) {
-      throw new AppError("VALIDATION_ERROR", "Invalid cursor.");
-    }
-    cursor = {
-      ts: input.cursor.slice(0, split),
-      id: input.cursor.slice(split + 1),
-    };
-  }
-  const hits = await TrafficAggregatesRepository.listHits(site.id, {
-    range: { from: input.from, to: input.to },
-    botIds: input.bots,
-    statusClass: input.statusClass,
-    cursor,
-    limit: LOGS_PAGE_SIZE + 1,
-  });
-  const page = hits.slice(0, LOGS_PAGE_SIZE);
-  const last = page.at(-1);
-  return {
-    rows: page.map((r) => ({ ...r, ...botInfo(r.botId) })),
-    nextCursor:
-      hits.length > LOGS_PAGE_SIZE && last ? `${last.ts}|${last.id}` : null,
   };
 }

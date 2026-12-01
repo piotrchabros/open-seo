@@ -28,11 +28,15 @@ const columns = [
     header: ({ column }) => <SortableHeader column={column} label="Fetches" />,
     cell: ({ getValue }) => formatCount(getValue()),
   }),
-  columnHelper.accessor("lastFetchDay", {
+  columnHelper.accessor((row) => row.lastFetchAt ?? row.lastFetchDay, {
+    id: "lastFetch",
     header: ({ column }) => (
       <SortableHeader column={column} label="Last fetch" />
     ),
-    cell: ({ getValue }) => formatDay(getValue()),
+    cell: ({ row }) =>
+      row.original.lastFetchAt
+        ? new Date(row.original.lastFetchAt).toLocaleString()
+        : formatDay(row.original.lastFetchDay),
   }),
 ];
 
@@ -41,7 +45,12 @@ function exportPages(pages: FetchedPage[]) {
     format: "csv",
     feature: "ai-traffic",
     headers: ["Page", "Bot", "Fetches", "Last fetch"],
-    rows: pages.map((p) => [p.path, p.botId, p.fetches, p.lastFetchDay]),
+    rows: pages.map((p) => [
+      p.path,
+      p.botId,
+      p.fetches,
+      p.lastFetchAt ?? p.lastFetchDay,
+    ]),
     filename: "ai-assistant-fetches",
   });
 }

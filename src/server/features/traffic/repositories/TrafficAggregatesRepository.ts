@@ -129,6 +129,31 @@ async function problemRows(
     .limit(limit);
 }
 
+async function lastFetchByPathAndBot(
+  siteId: string,
+  range: DayRange,
+  botIds: string[],
+) {
+  if (botIds.length === 0) return [];
+  const bounds = hitBounds(range);
+  return db
+    .select({
+      path: botHits.path,
+      botId: botHits.botId,
+      lastAt: sql<string>`max(${botHits.ts})`,
+    })
+    .from(botHits)
+    .where(
+      and(
+        eq(botHits.siteId, siteId),
+        eq(botHits.verified, true),
+        between(botHits.ts, bounds.from, bounds.to),
+        inArray(botHits.botId, botIds),
+      ),
+    )
+    .groupBy(botHits.path, botHits.botId);
+}
+
 async function latestHit(siteId: string, botIds: string[]) {
   if (botIds.length === 0) return null;
   const [row] = await db
@@ -222,6 +247,7 @@ export const TrafficAggregatesRepository = {
   hitsByStatusClass,
   pageFetches,
   problemRows,
+  lastFetchByPathAndBot,
   latestHit,
   listHits,
   lastVisitByPathAndBot,
