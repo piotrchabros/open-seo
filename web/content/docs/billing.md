@@ -34,6 +34,11 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - [AI visibility](/docs/ai-visibility) research, prompt answers and tracking checks
 - Local SEO searches and rank grids
 - Lighthouse and JavaScript rendering in [site audits](/docs/site-audits)
+- Sentiment analysis of tracked answers in [AI visibility](/docs/ai-visibility), billed as used
+- Prompt rating in [Prompt Intelligence](/docs/prompt-intelligence), billed as used
+- [Brand analysis](/docs/brand-analysis), billed as used
+- Tagging of documents in the [knowledge base](/docs/knowledge-base), billed as used
+- Rendering JavaScript-only pages in [AI readiness](/docs/ai-readiness) audits, billed as used
 
 **Uses no credits:**
 
@@ -41,10 +46,27 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - Saved results, exports and [reports](/docs/reports)
 - [Search Console and Google Analytics](/docs/google-integrations) data
 - Site audit crawls without Lighthouse or rendering
+- [Schema](/docs/schema-markup) checks and generated markup
+- [AI traffic](/docs/ai-traffic) and [AI ads](/docs/ai-ads)
+- [AI readiness](/docs/ai-readiness) audits, apart from rendering JavaScript-only pages
+- Reading saved metrics in [AI visibility](/docs/ai-visibility)
 
 Running the same lookup again soon after is free, because the result is reused within the same project. Keyword research and Prompt Research results are reused for 24 hours, SERPs and domain data for 12 hours, backlinks for 6 hours, and Prompt Explorer answers for 7 days.
 
 Features that can run up a bill show the cost first. Rank tracking and AI visibility tracking show an "up to" estimate before you start a check or a schedule, and a rendered audit shows its maximum cost on the form.
+
+## Monthly plan allowances
+
+Some features also have a monthly allowance on hosted OpenSEO, separate from credits. The Free plan has the same allowances as Base.
+
+| Allowance                                                 | Free and Base | Pro       | Agency    |
+| --------------------------------------------------------- | ------------- | --------- | --------- |
+| URLs in [AI readiness](/docs/ai-readiness) audits         | 5             | 25        | 100       |
+| [Brand analyses](/docs/brand-analysis)                    | 2             | 10        | 30        |
+| Pages in whole-site [schema](/docs/schema-markup) checks  | 25            | 100       | 500       |
+| Characters in your [knowledge base](/docs/knowledge-base) | 600,000       | 2,000,000 | 5,000,000 |
+
+Monthly allowances count the UTC calendar month and reset on the 1st. They are shared across your organization's projects. The knowledge base limit is a total, not a monthly one: deleting documents frees characters, and nothing resets. When an item fails or a page can't be reached, OpenSEO gives its unit back.
 
 ## When you run out
 
