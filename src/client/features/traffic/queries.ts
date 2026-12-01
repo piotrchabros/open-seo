@@ -2,12 +2,17 @@ import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 import {
   getAiTraffic,
   getSeoCrawlerTraffic,
+  getSitemapCoverage,
   getTrafficLogs,
   getTrafficOverview,
   getTrafficSetup,
 } from "@/serverFunctions/traffic";
 import { formatCount } from "@/shared/format";
-import type { TrafficSearch, TrafficViewInput } from "@/types/schemas/traffic";
+import type {
+  SitemapCoverageInput,
+  TrafficSearch,
+  TrafficViewInput,
+} from "@/types/schemas/traffic";
 
 export { formatCount };
 
@@ -21,6 +26,9 @@ export type CrawlHealthData = AiTrafficData["crawlHealth"];
 export type TrafficLogRow = Awaited<
   ReturnType<typeof getTrafficLogs>
 >["rows"][number];
+export type SitemapCoverageData = Awaited<
+  ReturnType<typeof getSitemapCoverage>
+>;
 
 const RANGE_DAYS = { "7d": 7, "30d": 30, "90d": 90 } as const;
 const DAY_MS = 86_400_000;
@@ -60,6 +68,12 @@ export const trafficLogsInfiniteOptions = (input: TrafficViewInput) =>
       getTrafficLogs({ data: { ...input, cursor: pageParam } }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.nextCursor ?? undefined,
+  });
+
+export const sitemapCoverageQueryOptions = (input: SitemapCoverageInput) =>
+  queryOptions({
+    queryKey: [...trafficKey(input.projectId), "sitemap", input],
+    queryFn: () => getSitemapCoverage({ data: input }),
   });
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);

@@ -73,7 +73,6 @@ export const getTrafficLogs = createServerFn({ method: "GET" })
   .validator(trafficViewSchema)
   .handler(async ({ data, context }) => TrafficService.getLogs(context, data));
 
-/** @public Called by the sitemap coverage UI (next PR). */
 export const syncTrafficSitemap = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(syncSitemapSchema)
@@ -82,7 +81,6 @@ export const syncTrafficSitemap = createServerFn({ method: "POST" })
     return TrafficService.syncSitemap(context, data);
   });
 
-/** @public */
 export const getSitemapCoverage = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
   .validator(sitemapCoverageSchema)
@@ -90,7 +88,6 @@ export const getSitemapCoverage = createServerFn({ method: "GET" })
     TrafficService.getSitemapCoverage(context, data),
   );
 
-/** @public */
 export const removeTrafficSitemap = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(trafficProjectSchema)

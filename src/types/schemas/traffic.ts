@@ -82,5 +82,4 @@ export const snippetEventSchema = z.object({
 
 export type TrafficViewInput = z.infer<typeof trafficViewSchema>;
 export type TrafficSearch = z.infer<typeof trafficSearchSchema>;
-/** @public */
 export type SitemapCoverageInput = z.infer<typeof sitemapCoverageSchema>;
