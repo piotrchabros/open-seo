@@ -83,8 +83,7 @@ async function discoverSitePages(rootUrl: string): Promise<string[]> {
  * ones. In site mode each page beyond the root claims an allowance unit; a
  * page that could not be checked gives its unit back. Every page has a pending
  * row until it is checked, so a check that stops leaves none unaccounted for.
- * Page mode also reads
- * the domain's home page (no allowance) so site-wide recommendations are
+ * Page mode also reads the domain's home page (no allowance) so site-wide recommendations are
  * judged against the site, not just the one page. A JavaScript-shell page is
  * rendered in its own single-attempt step, which holds rendering credits on
  * hosted installs.
