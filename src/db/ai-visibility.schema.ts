@@ -283,6 +283,10 @@ export const aiSourceDomainMetrics = sqliteTable(
     monthlyVisits: integer("monthly_visits"), // rounded organic ETV
     domainRating: integer("domain_rating"), // DataForSEO rank, 0-100
     fetchedAt: text("fetched_at").notNull(),
+    // Set when fetchedAt is fresh but this metric still needs loading; null = both loaded.
+    pendingMetric: text("pending_metric", {
+      enum: ["domain_rating", "monthly_visits"],
+    }),
   },
   (t) => [
     uniqueIndex("ai_source_domain_metrics_project_domain_idx").on(

@@ -14,6 +14,7 @@ import {
   loadAiSourceMetrics,
 } from "./aiSourceMetrics";
 import { exportAiData } from "./aiVisibilityExport";
+import { AppError } from "@/server/lib/errors";
 import { getTrendObservations } from "../repositories/aiVisibilityTrendRepository";
 
 const { testDb } = await vi.hoisted(async () => {
@@ -408,5 +409,21 @@ describe("AI source Visits & DR", () => {
     expect(client.backlinks.bulkRanks).toHaveBeenLastCalledWith(
       expect.objectContaining({ targets: ["ahrefs.com"] }),
     );
+  });
+
+  it("a retry after a failed traffic call bills only traffic", async () => {
+    await seedRun("baseline", [
+      { markdown: "a", sources: ["https://openseo.so/pricing"] },
+    ]);
+    client.domain.bulkTrafficEstimation.mockRejectedValueOnce(
+      new AppError("UPSTREAM_UNAVAILABLE"),
+    );
+    await expect(loadAiSourceMetrics(metrics, customer)).rejects.toThrow();
+    await loadAiSourceMetrics(metrics, customer);
+
+    expect(client.backlinks.bulkRanks).toHaveBeenCalledTimes(1);
+    expect(client.domain.bulkTrafficEstimation).toHaveBeenCalledTimes(2);
+    const { rows } = await loadAiSources(sources);
+    expect(rows[0]).toMatchObject({ domainRating: 50, monthlyVisits: 1200 });
   });
 });

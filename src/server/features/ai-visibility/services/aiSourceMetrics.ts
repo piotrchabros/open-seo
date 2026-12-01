@@ -25,7 +25,10 @@ const SOURCE_METRICS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 const providerTarget = (domain: string) => domain.replace(/^www\./, "");
 
-/** The domains in the filtered view whose metrics are missing or stale. */
+/**
+ * The domains in the filtered view whose metrics are missing, stale, or
+ * half-loaded, split by the provider call each one still needs.
+ */
 async function sourceMetricsScope(input: AiPageSourcesInput) {
   const { tracker } = await requireConfiguration(input.projectId);
   const sources = await loadAiSources({
@@ -35,34 +38,60 @@ async function sourceMetricsScope(input: AiPageSourcesInput) {
   });
   const domains = [...new Set(sources.rows.map((row) => row.domain))];
   const cached = new Map(
-    (await listSourceDomainMetrics(input.projectId)).map((m) => [
-      m.domain,
-      m.fetchedAt,
-    ]),
+    (await listSourceDomainMetrics(input.projectId)).map((m) => [m.domain, m]),
   );
-  const staleBefore = Date.now() - SOURCE_METRICS_TTL_MS;
-  const uncached = domains.filter((domain) => {
-    const fetchedAt = cached.get(domain);
-    return !fetchedAt || new Date(fetchedAt).getTime() < staleBefore;
-  });
+  const rankDomains = domains.filter(
+    (d) =>
+      isStale(cached.get(d)) ||
+      cached.get(d)?.pendingMetric === "domain_rating",
+  );
+  const trafficDomains = domains.filter(
+    (d) =>
+      isStale(cached.get(d)) ||
+      cached.get(d)?.pendingMetric === "monthly_visits",
+  );
+  const uncached = domains.filter(
+    (d) => rankDomains.includes(d) || trafficDomains.includes(d),
+  );
   return {
     domains,
     uncached,
-    targets: [...new Set(uncached.map(providerTarget))],
+    cached,
+    rankDomains,
+    trafficDomains,
+    rankTargets: [...new Set(rankDomains.map(providerTarget))],
+    trafficTargets: [...new Set(trafficDomains.map(providerTarget))],
     locationCode: tracker.locationCode,
     languageCode: tracker.languageCode,
   };
 }
 
-/** Customer cost of both metered calls: credits when hosted, else provider USD. */
+function isStale(row?: { fetchedAt: string }) {
+  return (
+    !row ||
+    new Date(row.fetchedAt).getTime() < Date.now() - SOURCE_METRICS_TTL_MS
+  );
+}
+
+/** Customer cost of the metered calls: credits when hosted, else provider USD. */
 async function sourceMetricsCost(
   scope: Awaited<ReturnType<typeof sourceMetricsScope>>,
 ) {
-  if (!scope.targets.length) return { costUsd: 0, costCredits: 0 };
   const calls = [
-    dataforseoPricing.backlinks.bulkRanks(scope),
-    dataforseoPricing.domain.bulkTrafficEstimation(scope),
+    ...(scope.rankTargets.length
+      ? [dataforseoPricing.backlinks.bulkRanks({ targets: scope.rankTargets })]
+      : []),
+    ...(scope.trafficTargets.length
+      ? [
+          dataforseoPricing.domain.bulkTrafficEstimation({
+            targets: scope.trafficTargets,
+            locationCode: scope.locationCode,
+            languageCode: scope.languageCode,
+          }),
+        ]
+      : []),
   ];
+  if (!calls.length) return { costUsd: 0, costCredits: 0 };
   if (!(await isHostedServerAuthMode()))
     return {
       costUsd: Math.round(calls.reduce((a, b) => a + b, 0) * 1e6) / 1e6,
@@ -111,35 +140,71 @@ export async function loadAiSourceMetrics(
   if (!scope.uncached.length) return { loadedDomainCount: 0 };
 
   const client = createDataforseoClient(customer);
-  const [ranks, traffic] = await Promise.all([
-    client.backlinks.bulkRanks({
-      targets: scope.targets,
-      creditFeature: "ai_citations",
-    }),
-    client.domain.bulkTrafficEstimation({
-      targets: scope.targets,
-      locationCode: scope.locationCode,
-      languageCode: scope.languageCode,
-      creditFeature: "ai_citations",
-    }),
+  const [ranks, traffic] = await Promise.allSettled([
+    scope.rankTargets.length
+      ? client.backlinks.bulkRanks({
+          targets: scope.rankTargets,
+          creditFeature: "ai_citations",
+        })
+      : Promise.resolve([]),
+    scope.trafficTargets.length
+      ? client.domain.bulkTrafficEstimation({
+          targets: scope.trafficTargets,
+          locationCode: scope.locationCode,
+          languageCode: scope.languageCode,
+          creditFeature: "ai_citations",
+        })
+      : Promise.resolve([]),
   ]);
-  const rankByTarget = new Map(ranks.map((r) => [r.target, r.rank]));
-  const etvByTarget = new Map(
-    traffic.map((t) => [t.target, t.metrics?.organic?.etv]),
+  const rankByTarget = new Map(
+    ranks.status === "fulfilled"
+      ? ranks.value.map((r) => [r.target, r.rank])
+      : [],
   );
+  const etvByTarget = new Map(
+    traffic.status === "fulfilled"
+      ? traffic.value.map((t) => [t.target, t.metrics?.organic?.etv])
+      : [],
+  );
+  const rankDomains = new Set(scope.rankDomains);
+  const trafficDomains = new Set(scope.trafficDomains);
+  const rankOk = ranks.status === "fulfilled";
+  const trafficOk = traffic.status === "fulfilled";
+  const now = new Date().toISOString();
   // Domains the provider skipped are stored as null, so they are not billed
   // again until the cache expires.
-  await upsertSourceDomainMetrics(
-    input.projectId,
-    scope.uncached.map((domain) => {
-      const etv = etvByTarget.get(providerTarget(domain));
-      return {
+  const rows = scope.uncached.flatMap((domain) => {
+    const needRank = rankDomains.has(domain);
+    const needTraffic = trafficDomains.has(domain);
+    if (!(needRank && rankOk) && !(needTraffic && trafficOk)) return [];
+    const existing = scope.cached.get(domain);
+    const etv = etvByTarget.get(providerTarget(domain));
+    return [
+      {
         domain,
-        monthlyVisits: etv == null ? null : Math.round(etv),
-        domainRating: rankByTarget.get(providerTarget(domain)) ?? null,
-      };
-    }),
-    new Date().toISOString(),
-  );
+        domainRating:
+          needRank && rankOk
+            ? (rankByTarget.get(providerTarget(domain)) ?? null)
+            : (existing?.domainRating ?? null),
+        monthlyVisits:
+          needTraffic && trafficOk
+            ? etv == null
+              ? null
+              : Math.round(etv)
+            : (existing?.monthlyVisits ?? null),
+        pendingMetric:
+          needRank && !rankOk
+            ? ("domain_rating" as const)
+            : needTraffic && !trafficOk
+              ? ("monthly_visits" as const)
+              : null,
+        fetchedAt: existing && !isStale(existing) ? existing.fetchedAt : now,
+      },
+    ];
+  });
+  await upsertSourceDomainMetrics(input.projectId, rows);
+  // The succeeded half is cached, so a retry bills only the missing one.
+  const failed = [ranks, traffic].find((r) => r.status === "rejected");
+  if (failed) throw failed.reason;
   return { loadedDomainCount: scope.uncached.length };
 }

@@ -16,6 +16,23 @@ describe("parseTaskItems", () => {
   ])("returns [] for a task without items (%o)", (task) => {
     expect(parseTaskItems("x", task, itemSchema)).toEqual([]);
   });
+
+  it("throws a charged error when a billed task's items fail parsing", () => {
+    const task = {
+      path: ["v3", "x"],
+      cost: 0.02,
+      result: [{ items: [{ keyword: 1 }] }],
+    };
+    try {
+      parseTaskItems("x", task, z.object({ keyword: z.string() }));
+      throw new Error("expected parseTaskItems to throw");
+    } catch (error) {
+      expect(error).toBeInstanceOf(DataforseoChargedTaskError);
+      if (error instanceof DataforseoChargedTaskError) {
+        expect(error.billing).toEqual({ path: ["v3", "x"], costUsd: 0.02 });
+      }
+    }
+  });
 });
 
 describe("assertOk", () => {
