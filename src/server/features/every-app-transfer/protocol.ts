@@ -56,6 +56,8 @@ export const EXCLUDED_TABLES = new Set([
   // Bookkeeping.
   "telemetry_state",
   "data_refresh_claims",
+  // GrowthJobWorkflow instances of this install; the Gateway has none of them.
+  "growth_jobs",
   "every_app_transfers",
   "every_app_transfer_users",
 ]);

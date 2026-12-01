@@ -21,6 +21,12 @@ import * as sqliteLocalSeo from "./local-seo.schema";
 import * as sqliteGrowthAllowances from "./growth-allowances.schema";
 import * as sqliteTraffic from "./traffic.schema";
 import * as sqliteBrandAnalysis from "./brand-analysis.schema";
+import * as sqliteReadiness from "./readiness.schema";
+import * as sqliteProjectProfile from "./project-profile.schema";
+import * as sqliteSchemaMarkup from "./schema-markup.schema";
+import * as sqliteGrowthJobs from "./growth-jobs.schema";
+import * as sqliteKnowledge from "./knowledge.schema";
+import * as sqliteContent from "./content.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -37,6 +43,12 @@ import * as pgAiVisibility from "./pg/ai-visibility.schema";
 import * as pgLocalSeo from "./pg/local-seo.schema";
 import * as pgGrowthAllowances from "./pg/growth-allowances.schema";
 import * as pgTraffic from "./pg/traffic.schema";
+import * as pgReadiness from "./pg/readiness.schema";
+import * as pgProjectProfile from "./pg/project-profile.schema";
+import * as pgSchemaMarkup from "./pg/schema-markup.schema";
+import * as pgGrowthJobs from "./pg/growth-jobs.schema";
+import * as pgKnowledge from "./pg/knowledge.schema";
+import * as pgContent from "./pg/content.schema";
 
 // Guards the ONE structural artifact `db:generate` does not regenerate: the
 // hand-written Postgres schema. The provider-aware `db`/`@/db/schema` barrel
@@ -174,6 +186,12 @@ const sqliteAppTables = tablesFrom(
   sqliteGrowthAllowances,
   sqliteTraffic,
   sqliteBrandAnalysis,
+  sqliteReadiness,
+  sqliteProjectProfile,
+  sqliteSchemaMarkup,
+  sqliteGrowthJobs,
+  sqliteKnowledge,
+  sqliteContent,
 );
 const pgAppTables = tablesFrom(
   pgApp,
@@ -191,6 +209,12 @@ const pgAppTables = tablesFrom(
   pgGrowthAllowances,
   pgTraffic,
   pgBrandAnalysis,
+  pgReadiness,
+  pgProjectProfile,
+  pgSchemaMarkup,
+  pgGrowthJobs,
+  pgKnowledge,
+  pgContent,
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);

@@ -1,4 +1,4 @@
-import { and, asc, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
@@ -211,6 +211,7 @@ async function listSitesDueForSitemapSync(beforeIso: string, limit: number) {
     .where(
       and(
         isNotNull(projects.domain),
+        isNull(projects.archivedAt),
         isNotNull(trafficSites.sitemapSyncedAt),
         lt(trafficSites.sitemapSyncedAt, beforeIso),
       ),
