@@ -3,7 +3,7 @@ title: "Schema markup"
 description: "Check the structured data on your pages, generate the markup that's missing, and confirm it once you've added it."
 ---
 
-Schema markup is structured data in a page's code that tells search engines and AI assistants what the page is about: your company, your articles, your FAQs. This page helps you check what your site has, generate the markup it lacks, and confirm it's live after you add it. Checking and generating use no credits.
+Schema markup is structured data in a page's code that tells search engines and AI assistants what the page is about: your company, your articles, your FAQs. This page helps you check what your site has, generate the markup it lacks, and confirm it's live after you add it. Checking and generating use no credits, except when a JavaScript-only page has to be rendered.
 
 ## The loop
 
@@ -83,13 +83,13 @@ Below the recommendations, the history lists your last 30 checks. Use it to see 
 ## Limits
 
 - **JSON-LD only.** The check reads JSON-LD. Markup written as Microdata or RDFa isn't read, so a page that uses only those shows as having no schema.
-- **No JavaScript rendering.** The check reads the page the way a plain request receives it. If your site builds its pages in the browser and the HTML arrives empty, the page shows as **Unreachable**.
+- **JavaScript-only pages are rendered once.** If your site builds its pages in the browser and the HTML arrives empty, OpenSEO loads the page in a browser before reading its markup. If it can't render the page, or you're out of credits, the page shows as **Unreachable**.
 - **You paste the code.** OpenSEO generates the markup and checks it afterwards. Publishing it is up to you.
 - **Counts, not details.** The history reports how many issues a page has, not which property is wrong. Open the markup in your own tools to see exactly where.
 
 ## Credits and limits
 
-Single-page checks, re-checks, and generating markup use no credits. Whole-site checks use a monthly allowance on hosted OpenSEO:
+Single-page checks, re-checks, and generating markup use no credits. The one exception is rendering a JavaScript-only page, which costs about 1 to 4 credits (roughly $0.001 to $0.004) per page on hosted OpenSEO. Whole-site checks use a monthly allowance on hosted OpenSEO:
 
 | Plan   | Whole-site pages per month |
 | ------ | -------------------------- |
