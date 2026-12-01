@@ -1,8 +1,8 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { CopyButton } from "@/client/components/CopyButton";
 import { Button } from "@/client/components/ui/button";
-import { contentProposedPromptKey } from "../queries";
+import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import { useSaveContentStep } from "../queries";
 import { WizardFooter, type WizardStepProps } from "./WizardFooter";
 
 const PREVIEW_CHARS = 600;
@@ -13,11 +13,8 @@ export function PromptStep({
   onBack,
   onNext,
 }: WizardStepProps) {
-  // Set by the create mutation; nothing fetches it.
-  const queryClient = useQueryClient();
-  const proposed = queryClient.getQueryData<string>(
-    contentProposedPromptKey(item.id),
-  );
+  const save = useSaveContentStep(projectId, item.id);
+  const proposed = item.proposedPrompt;
 
   return (
     <div className="space-y-4">
@@ -49,16 +46,25 @@ export function PromptStep({
             <CopyButton value={proposed} successMessage="Prompt copied" />
           </p>
           <p className="text-sm text-muted-foreground">
-            Your title is not tracked yet.{" "}
-            <Link
-              className="underline underline-offset-2"
-              to="/p/$projectId/ai-visibility"
-              params={{ projectId }}
-            >
-              Track it in Prompt Tracking
-            </Link>{" "}
-            to see whether the article earns citations.
+            Your title is not tracked yet. Accept adds this prompt to Prompt
+            Tracking, so you can see whether the article earns citations.
+            Scheduled checks use credits.
           </p>
+          <Button
+            size="sm"
+            onClick={() => save.mutate({ step: "prompt" })}
+            disabled={save.isPending}
+          >
+            Accept and track
+          </Button>
+          {save.isError && (
+            <p className="text-sm text-destructive">
+              {getStandardErrorMessage(
+                save.error,
+                "Could not add the prompt to tracking.",
+              )}
+            </p>
+          )}
         </section>
       ) : (
         <p className="text-sm text-muted-foreground">No prompt linked.</p>

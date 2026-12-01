@@ -3,6 +3,7 @@ import { BrandAnalysisService } from "@/server/features/brand-analysis/services/
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   brandGapEvidenceSchema,
+  createGapRecommendationSchema,
   getBrandAnalysisSchema,
   startBrandAnalysisSchema,
 } from "@/types/schemas/brandAnalysis";
@@ -50,4 +51,16 @@ export const getBrandGapEvidence = createServerFn({ method: "GET" })
   .validator(brandGapEvidenceSchema)
   .handler(async ({ data, context }) =>
     BrandAnalysisService.getEvidence(context.projectId, data.topicId),
+  );
+
+// gapPct only orders this project's own recommendations.
+export const createGapRecommendation = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(createGapRecommendationSchema)
+  .handler(async ({ data, context }) =>
+    BrandAnalysisService.createRecommendationFromGap({
+      projectId: context.projectId,
+      topicId: data.topicId,
+      gapPct: data.gapPct,
+    }),
   );

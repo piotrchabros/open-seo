@@ -46,6 +46,8 @@ type ItemPatch = Partial<
   Pick<
     ItemRow,
     | "title"
+    | "promptId"
+    | "proposedPrompt"
     | "style"
     | "status"
     | "publicationUrl"

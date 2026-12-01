@@ -36,6 +36,8 @@ export const contentItems = sqliteTable(
     promptId: text("prompt_id").references(() => aiPrompts.id, {
       onDelete: "set null",
     }),
+    // A prompt proposed for a title item, until accepted.
+    proposedPrompt: text("proposed_prompt"),
     // The item this optimize revision rewrites.
     revisesItemId: text("revises_item_id").references(
       (): AnySQLiteColumn => contentItems.id,

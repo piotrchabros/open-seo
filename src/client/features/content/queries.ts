@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
+import { aiVisibilityKey } from "@/client/features/ai-visibility/shared";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import {
   createContentItem,
@@ -70,11 +71,6 @@ export const contentItemQueryOptions = (projectId: string, itemId: string) =>
         : false,
   });
 
-// The prompt proposed for a title item is not stored server-side; the create
-// mutation keeps it here for the wizard's Prompt step.
-export const contentProposedPromptKey = (itemId: string) =>
-  ["contentProposedPrompt", itemId] as const;
-
 type NewContentInput =
   | { origin: "prompt"; promptId: string }
   | { origin: "title"; title: string }
@@ -102,16 +98,10 @@ export function useCreateContentItem(projectId: string) {
       }
       return createContentItem({ data: { projectId, ...input } });
     },
-    onSuccess: ({ itemId, proposedPrompt }) => {
+    onSuccess: ({ itemId }) => {
       void queryClient.invalidateQueries({
         queryKey: contentQueryKey(projectId),
       });
-      if (proposedPrompt) {
-        queryClient.setQueryData(
-          contentProposedPromptKey(itemId),
-          proposedPrompt,
-        );
-      }
       void navigate({
         to: "/p/$projectId/content/new",
         params: { projectId },
@@ -122,7 +112,7 @@ export function useCreateContentItem(projectId: string) {
 }
 
 type SaveContentStepInput = {
-  step: "knowledge" | "style" | "brief";
+  step: "knowledge" | "style" | "brief" | "prompt";
   documentIds?: string[];
   style?: ContentItemView["style"];
   briefMarkdown?: string;
@@ -133,11 +123,19 @@ export function useSaveContentStep(projectId: string, itemId: string) {
   return useMutation({
     mutationFn: (input: SaveContentStepInput) =>
       saveContentStep({ data: { projectId, itemId, ...input } }),
-    onSuccess: (view) => {
+    onSuccess: (view, variables) => {
       queryClient.setQueryData(
         contentItemQueryOptions(projectId, itemId).queryKey,
         view,
       );
+      if (variables.step === "prompt") {
+        void queryClient.invalidateQueries({
+          queryKey: aiVisibilityKey(projectId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: contentQueryKey(projectId),
+        });
+      }
     },
   });
 }

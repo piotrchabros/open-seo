@@ -470,6 +470,13 @@
       "when": 1796111442314,
       "tag": "0066_hard_deathstrike",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796112388619,
+      "tag": "0067_tough_fantastic_four",
+      "breakpoints": true
     }
   ]
 }
