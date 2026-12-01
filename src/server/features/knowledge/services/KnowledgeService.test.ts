@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type * as RuntimeEnv from "@/server/lib/runtime-env";
 import { KnowledgeService } from "./KnowledgeService";
 
@@ -162,4 +162,40 @@ it("topic excerpts put the project's matching live documents before the shared b
     { name: "topic", text: "t".repeat(2_000) },
     { name: "shared", text: "s".repeat(2_000) },
   ]);
+});
+
+it("a URL document keeps the page's paragraph breaks", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL) =>
+      String(input).includes("dns-query")
+        ? Response.json({
+            Status: 0,
+            Answer: [{ type: 1, data: "93.184.216.34" }],
+          })
+        : new Response(
+            "<body><p>First paragraph.</p><p>Second one.</p></body>",
+          ),
+    ),
+  );
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+  });
+  const { catalogId } = await KnowledgeService.createCatalog({
+    ...scope,
+    name: "Pages",
+    base: "project",
+  });
+
+  const { documentId } = await KnowledgeService.addUrl({
+    customer,
+    catalogId,
+    url: "https://example.com/page",
+  });
+
+  const result = await testDb.client.execute({
+    sql: "SELECT content FROM knowledge_document_texts WHERE document_id = ?",
+    args: [documentId],
+  });
+  expect(result.rows[0].content).toBe("First paragraph.\nSecond one.");
 });
