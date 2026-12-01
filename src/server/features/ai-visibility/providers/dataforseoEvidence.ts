@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resolveGoogleRedirect } from "@/shared/google-serp-url";
 import { normalizeCitationUrl } from "@/shared/safe-url";
 import type { AiEngine } from "@/shared/ai-visibility";
 import type { LlmResponseResult } from "@/server/lib/dataforseoLlmSchemas";
@@ -220,9 +221,10 @@ function citationsFrom(list: unknown[]): AiCitation[] {
   const citations = new Map<string, AiCitation>();
   for (const item of list) {
     const source = sourceSchema.safeParse(item);
-    const normalized = source.success
-      ? normalizeCitationUrl(source.data.url)
+    const resolved = source.success
+      ? resolveGoogleRedirect(source.data.url)
       : null;
+    const normalized = resolved ? normalizeCitationUrl(resolved) : null;
     if (!source.success || !normalized) continue;
     const existing = citations.get(normalized);
     if (existing) {

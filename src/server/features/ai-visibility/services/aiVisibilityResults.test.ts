@@ -223,6 +223,36 @@ describe("AI visibility results", () => {
     expect(results.runId).toBe(baseline);
   });
 
+  it("falls back to the latest manual check when no baseline or scheduled run exists", async () => {
+    const manual = await seedRun("manual", [{ markdown: "y" }]);
+    const results = await loadAiResults({
+      ...query,
+      includeHistory: false,
+      competitorGap: false,
+    });
+    expect(results.runId).toBe(manual);
+  });
+
+  it("credits a Google redirect citation to the page it names, never to google.com", async () => {
+    await seedRun("baseline", [
+      {
+        markdown: "a",
+        sources: [
+          "https://www.google.com/url?q=https://ahrefs.com/blog",
+          "https://www.google.com/goto?url=CAES",
+        ],
+      },
+    ]);
+    const sources = await loadAiSources({
+      ...query,
+      includeHistory: false,
+      competitorGap: false,
+      groupBy: "domain",
+      ownership: "all",
+    });
+    expect(sources.rows.map((row) => row.domain)).toEqual(["ahrefs.com"]);
+  });
+
   it("gives the app a run's every answer in one read, past the MCP page size", async () => {
     await seedRun(
       "baseline",

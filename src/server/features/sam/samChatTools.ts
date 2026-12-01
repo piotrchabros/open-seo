@@ -40,6 +40,7 @@ import { listKnowledgeTool } from "@/server/mcp/tools/knowledge-tools";
 import {
   getContentItemTool,
   getContentRecommendationsTool,
+  listContentItemsTool,
 } from "@/server/mcp/tools/content-tools";
 import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
 import { getAiAdsTool } from "@/server/mcp/tools/get-ai-ads";
@@ -380,6 +381,7 @@ export function buildSamMcpTools(
     update_prompt_classification: adaptTool(updatePromptClassificationTool),
     list_knowledge: adaptTool(listKnowledgeTool),
     get_content_recommendations: adaptTool(getContentRecommendationsTool),
+    list_content_items: adaptTool(listContentItemsTool),
     get_content_item: adaptTool(getContentItemTool),
     get_ai_traffic: adaptTool(getAiTrafficTool),
     get_ai_ads: adaptTool(getAiAdsTool),

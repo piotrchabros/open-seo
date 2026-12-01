@@ -104,6 +104,7 @@ Self-hosted OpenSEO has no allowance or knowledge limit. Usage is billed by Open
 The [MCP server](/docs/mcp) has these content tools:
 
 - `get_content_recommendations` lists the open recommendations.
+- `list_content_items` lists the project's articles with their status, generation status and publication URL.
 - `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It returns the estimated credits (empty when self-hosted), runs in the background and uses credits and allowance like the app. If a check refuses the request, nothing is created.
 - `get_content_item` returns an article's status, why its last generation failed if it did, its citation count and the latest Markdown.
 

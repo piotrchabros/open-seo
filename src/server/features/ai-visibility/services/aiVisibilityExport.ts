@@ -22,10 +22,7 @@ export async function exportAiData(input: AiExportInput, baseUrl: string) {
     );
   const { result, answers } = await loadAiFullAnswers(input);
   if (!result.runId)
-    throw new AiVisibilityError(
-      "NO_RESULTS",
-      "There is no baseline or scheduled run to export. Select a manual run explicitly if that is the evidence you want.",
-    );
+    throw new AiVisibilityError("NO_RESULTS", "There is no run to export yet.");
   const body =
     input.format === "json"
       ? JSON.stringify(

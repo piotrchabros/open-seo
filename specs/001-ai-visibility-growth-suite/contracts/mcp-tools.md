@@ -26,6 +26,7 @@ Register each tool in `registerOpenSeoTools`. Each PR that adds tools bumps all 
 | US6 | `list_knowledge` | readOnly | `base?, catalogId?, q?` | catalogs/documents with coverage |
 | US6 | `add_knowledge_document` | mutation (text/url only; no file upload over MCP) | `catalogId, name, text?` or `url?` | `{ documentId }` |
 | US7 | `get_content_recommendations` | readOnly | `type?` | recommendations |
+| US7 | `list_content_items` | readOnly | `status?, q?` | items with status, generation status, publication URL |
 | US7 | `generate_article` | paid | `promptId?` or `title?`, `documentIds?`, `style?` | `{ itemId, status, estimatedCredits }` (`estimatedCredits` null self-hosted) |
 | US7 | `get_content_item` | readOnly | `itemId` | latest version + sources + status + citations |
 | US8 | `get_ai_traffic` | readOnly | `from, to, view: 'overview'\|'ai'\|'seo'\|'sitemap'` | summary rows |

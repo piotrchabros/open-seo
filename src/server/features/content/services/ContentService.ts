@@ -59,7 +59,9 @@ import {
   CONTENT_MAX_SOURCE_CHARS,
   CONTENT_SOURCE_EXCERPT_CHARS,
   type ContentIndexState,
+  type ContentItemStatus,
   type ContentItemView,
+  type ContentLibraryRow,
   type ContentOverview,
   type ContentRecommendationList,
   type ContentRecommendationType,
@@ -165,9 +167,11 @@ async function getOverview(
   input: z.infer<typeof contentOverviewSchema> & { organizationId: string },
 ): Promise<ContentOverview> {
   const { projectId, organizationId } = input;
-  const [recommendations, listed, all, chart] = await Promise.all([
+  const [recommendations, library, all, chart] = await Promise.all([
     listRecommendations({ projectId, type: input.recType }),
-    repo.listItems(projectId, {
+    listLibrary({
+      projectId,
+      organizationId,
       status: input.libraryStatus,
       indexState: input.indexState,
       q: input.q,
@@ -175,6 +179,33 @@ async function getOverview(
     repo.listForRules(projectId),
     repo.monthlyCounts(projectId, input.from, input.to),
   ]);
+  const published = all.filter(
+    (i) => i.status === "published" || i.status === "tracked",
+  );
+  const indexed = published.filter((i) => i.indexState === "indexed").length;
+  return {
+    ...recommendations,
+    chart,
+    indexationRate: published.length
+      ? Math.round((100 * indexed) / published.length)
+      : null,
+    library,
+  };
+}
+
+async function listLibrary(input: {
+  projectId: string;
+  organizationId: string;
+  status?: ContentItemStatus;
+  indexState?: ContentIndexState;
+  q?: string;
+}): Promise<ContentLibraryRow[]> {
+  const { projectId, organizationId } = input;
+  const listed = await repo.listItems(projectId, {
+    status: input.status,
+    indexState: input.indexState,
+    q: input.q,
+  });
   const rows = await Promise.all(
     listed.map(async (r) =>
       (r.generationStatus === "queued" || r.generationStatus === "running") &&
@@ -191,34 +222,23 @@ async function getOverview(
     projectId,
     rows.flatMap((r) => (r.publicationUrl ? [r.publicationUrl] : [])),
   );
-  const published = all.filter(
-    (i) => i.status === "published" || i.status === "tracked",
-  );
-  const indexed = published.filter((i) => i.indexState === "indexed").length;
-  return {
-    ...recommendations,
-    chart,
-    indexationRate: published.length
-      ? Math.round((100 * indexed) / published.length)
-      : null,
-    library: rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      origin: r.origin,
-      status: r.status,
-      generationStatus: r.generationStatus,
-      promptId: r.promptId,
-      prompt: r.prompt,
-      authorId: r.authorId,
-      authorName: r.authorName,
-      publicationUrl: r.publicationUrl,
-      publishedAt: r.publishedAt,
-      indexState: r.indexState,
-      indexCheckedAt: r.indexCheckedAt,
-      citations: r.publicationUrl ? (citations.get(r.publicationUrl) ?? 0) : 0,
-      updatedAt: r.updatedAt,
-    })),
-  };
+  return rows.map((r) => ({
+    id: r.id,
+    title: r.title,
+    origin: r.origin,
+    status: r.status,
+    generationStatus: r.generationStatus,
+    promptId: r.promptId,
+    prompt: r.prompt,
+    authorId: r.authorId,
+    authorName: r.authorName,
+    publicationUrl: r.publicationUrl,
+    publishedAt: r.publishedAt,
+    indexState: r.indexState,
+    indexCheckedAt: r.indexCheckedAt,
+    citations: r.publicationUrl ? (citations.get(r.publicationUrl) ?? 0) : 0,
+    updatedAt: r.updatedAt,
+  }));
 }
 
 async function listRecommendations(
@@ -939,6 +959,7 @@ async function getVersion(
 
 export const ContentService = {
   getOverview,
+  listLibrary,
   listRecommendations,
   createItem,
   createItemFromFile,

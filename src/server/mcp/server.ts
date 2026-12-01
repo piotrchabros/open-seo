@@ -50,6 +50,7 @@ import {
   generateArticleTool,
   getContentItemTool,
   getContentRecommendationsTool,
+  listContentItemsTool,
 } from "@/server/mcp/tools/content-tools";
 import {
   updateContentItemTool,
@@ -415,6 +416,7 @@ export function registerOpenSeoTools(
   register(createRecommendationFromGapTool);
   register(manageKnowledgeCatalogsTool);
   register(loadSourceDomainMetricsTool);
+  register(listContentItemsTool);
 }
 
 export function createOpenSeoMcpServer(
