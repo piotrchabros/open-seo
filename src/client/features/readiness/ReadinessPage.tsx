@@ -38,13 +38,17 @@ function formatDate(iso: string) {
 export function ReadinessPage({
   projectId,
   auditId,
+  initialUrl,
   onAuditChange,
+  onDialogClose,
 }: {
   projectId: string;
   auditId?: string;
+  initialUrl?: string;
   onAuditChange: (id: string) => void;
+  onDialogClose?: () => void;
 }) {
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(initialUrl !== undefined);
   const overviewQuery = useQuery(readinessOverviewQueryOptions(projectId));
 
   return (
@@ -97,7 +101,11 @@ export function ReadinessPage({
       {adding && (
         <AddAuditDialog
           projectId={projectId}
-          onClose={() => setAdding(false)}
+          initialUrl={initialUrl}
+          onClose={() => {
+            setAdding(false);
+            onDialogClose?.();
+          }}
           onStarted={onAuditChange}
         />
       )}
@@ -171,15 +179,17 @@ function SummaryCard({
 
 function AddAuditDialog({
   projectId,
+  initialUrl,
   onClose,
   onStarted,
 }: {
   projectId: string;
+  initialUrl?: string;
   onClose: () => void;
   onStarted: (auditId: string) => void;
 }) {
   const queryClient = useQueryClient();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initialUrl ?? "");
   const urls = parseUrls(text);
   const mutation = useMutation({
     mutationFn: () => startReadinessAudit({ data: { projectId, urls } }),

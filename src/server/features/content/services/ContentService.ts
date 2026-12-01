@@ -34,7 +34,7 @@ import {
   isHostedServerAuthMode,
 } from "@/server/lib/runtime-env";
 import { extractKnowledgeFile } from "@/server/lib/knowledge/extractText";
-import { readPages } from "@/server/lib/scrape";
+import { readPageMarkdown } from "@/server/lib/scrape";
 import { startGrowthJob } from "@/server/workflows/growthJobs";
 import { ownBrandName } from "@/shared/ai-visibility";
 import {
@@ -239,21 +239,15 @@ async function readOptimizeSource(input: {
   const url = input.sourceUrl ?? "";
   if (!isCrawlableUrl(url))
     throw new AppError("VALIDATION_ERROR", "This URL can't be read.");
-  // readPages re-validates the URL and every redirect hop against the SSRF guard.
-  const { pages } = await readPages(
-    [url],
-    1,
-    undefined,
-    CONTENT_MAX_SOURCE_CHARS,
-  );
-  const page = pages[0];
+  // readPageMarkdown re-validates the URL and every redirect hop against the SSRF guard.
+  const page = await readPageMarkdown(url, CONTENT_MAX_SOURCE_CHARS);
   if (!page)
     throw new AppError("VALIDATION_ERROR", "We couldn't read that page.");
-  // Plain text: the page's headings and lists are lost, so the readiness
-  // baseline reflects the imported text, measured the same way as the revision.
+  // Kept as Markdown so headings, lists and tables reach the readiness
+  // baseline, measured the same way as the revision.
   return {
     title: (input.title ?? page.title ?? page.url).slice(0, TITLE_MAX),
-    text: page.text,
+    text: page.markdown,
   };
 }
 
@@ -275,6 +269,12 @@ async function createItem(
   };
   let proposedPrompt: string | undefined;
 
+  if (input.revisesItemId && input.origin !== "optimize")
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Only an optimize item can revise another item.",
+    );
+
   if (input.origin === "prompt") {
     if (!input.promptId)
       throw new AppError("VALIDATION_ERROR", "Choose a prompt to write for.");
@@ -292,9 +292,29 @@ async function createItem(
     await repo.createItem({ ...base, title: input.title, status: "brief" });
     proposedPrompt = await proposePrompt(customer, input.title);
   } else {
-    const source = await readOptimizeSource(input);
+    const original = input.revisesItemId
+      ? await repo.getItem(projectId, input.revisesItemId)
+      : undefined;
+    if (input.revisesItemId && !original) throw itemNotFound();
+    const source = await readOptimizeSource({
+      ...input,
+      sourceUrl:
+        input.sourceText || input.sourceUrl
+          ? input.sourceUrl
+          : (original?.publicationUrl ?? undefined),
+    });
     await repo.createItem(
-      { ...base, title: source.title, status: "draft" },
+      {
+        ...base,
+        title: source.title,
+        status: "draft",
+        // The revision keeps the original's prompt and URL so citations carry over.
+        ...(original && {
+          revisesItemId: original.id,
+          promptId: original.promptId,
+          publicationUrl: original.publicationUrl,
+        }),
+      },
       {
         id: crypto.randomUUID(),
         bodyMarkdown: source.text,

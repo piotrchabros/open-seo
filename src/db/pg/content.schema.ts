@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   index,
   integer,
   pgTable,
@@ -35,6 +36,11 @@ export const contentItems = pgTable(
     promptId: text("prompt_id").references(() => aiPrompts.id, {
       onDelete: "set null",
     }),
+    // The item this optimize revision rewrites.
+    revisesItemId: text("revises_item_id").references(
+      (): AnyPgColumn => contentItems.id,
+      { onDelete: "set null" },
+    ),
     origin: text("origin", { enum: CONTENT_ITEM_ORIGINS }).notNull(),
     title: text("title").notNull(),
     style: text("style", { enum: CONTENT_STYLE_KEYS })

@@ -106,6 +106,7 @@ export const createContentItemSchema = z.object({
   projectId,
   origin: z.enum(CONTENT_ITEM_ORIGINS),
   promptId: z.string().min(1).optional(),
+  revisesItemId: z.string().min(1).optional(),
   title: z.string().trim().min(1).max(200).optional(),
   sourceText: z.string().trim().min(1).max(CONTENT_MAX_SOURCE_CHARS).optional(),
   sourceUrl: url.optional(),

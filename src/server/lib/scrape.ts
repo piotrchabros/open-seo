@@ -279,3 +279,26 @@ export async function readSite(
   if (!root.hostname.startsWith("www.")) return site;
   return readSite(root.toString(), maxPages, contextUsage);
 }
+
+/**
+ * Reads one page as Markdown so heading, list and table structure survives.
+ * The URL goes through the SSRF guard and `fetchText` revalidates every
+ * redirect; null when the URL is blocked, unreachable or has no readable text.
+ */
+export async function readPageMarkdown(
+  rawUrl: string,
+  charLimit: number,
+): Promise<{ url: string; title: string | null; markdown: string } | null> {
+  let url: string;
+  try {
+    url = await normalizeAndValidateStartUrl(rawUrl);
+  } catch {
+    return null;
+  }
+  const html = await fetchText(url);
+  if (!html) return null;
+  const { htmlToMarkdown } = await import("@/server/lib/htmlToMarkdown");
+  const markdown = htmlToMarkdown(html).slice(0, charLimit).trim();
+  if (!markdown) return null;
+  return structuredClone({ url, title: extractTitle(html), markdown });
+}

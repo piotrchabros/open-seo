@@ -4,6 +4,7 @@ import { AiVisibilityRepository } from "@/server/features/ai-visibility/reposito
 import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
 import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
+import { ContentRepository } from "../repositories/ContentRepository";
 import { ContentService } from "./ContentService";
 import { runArticleGenerationJob } from "./articleGenerationJob";
 import { refreshRecommendations } from "./contentRecommendations";
@@ -180,4 +181,49 @@ it("a published item whose URL an AI answer cites is tracked", async () => {
   });
   expect(item.citations).toBe(1);
   expect(item.status).toBe("tracked");
+});
+
+it("a revision replaces the optimize recommendation and keeps the original's prompt and URL", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  await ContentService.updateStatus({
+    customer,
+    itemId,
+    status: "published",
+    publicationUrl: "https://openseo.so/other",
+  });
+  await ContentRepository.updateItem(
+    "project",
+    itemId,
+    { publishedAt: "2020-01-01T00:00:00.000Z" },
+    new Date().toISOString(),
+  );
+  const optimizeRows = async () =>
+    (
+      await ContentService.listRecommendations({
+        projectId: "project",
+        type: "optimize",
+      })
+    ).recommendations;
+
+  await refreshRecommendations("project");
+  expect(await optimizeRows()).toHaveLength(1);
+
+  const { itemId: revisionId } = await ContentService.createItem({
+    customer,
+    origin: "optimize",
+    sourceText: "# Guide\n\nBody",
+    revisesItemId: itemId,
+  });
+  expect(await optimizeRows()).toEqual([]);
+  const revision = await ContentService.getItem({
+    organizationId: customer.organizationId,
+    projectId: "project",
+    itemId: revisionId,
+  });
+  expect(revision.promptId).toBe(promptId);
+  expect(revision.publicationUrl).toBe("https://openseo.so/other");
 });
