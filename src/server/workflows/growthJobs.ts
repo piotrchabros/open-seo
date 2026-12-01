@@ -19,7 +19,7 @@ export type GrowthJobParams = GrowthJobBase &
     | { kind: "knowledgeIngest" }
   );
 
-/** @public Story services call this after inserting their status row. The instance id is the subject id. */
+/** Story services call this after inserting their status row. The instance id is the subject id. */
 export async function startGrowthJob(
   env: Pick<Env, "GROWTH_JOB_WORKFLOW">,
   params: GrowthJobParams,

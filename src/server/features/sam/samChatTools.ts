@@ -15,6 +15,7 @@ import {
   getAiVisibilityTrendTool,
   exportAiVisibilityDataTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
+import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import { tool, type Tool, type ToolSet } from "ai";
 import { z, type ZodRawShape } from "zod";
 import { withPgClient } from "@/db";
@@ -342,6 +343,7 @@ export function buildSamMcpTools(
     get_ai_visibility_answer: adaptTool(getAiVisibilityAnswerTool),
     get_ai_visibility_sources: adaptTool(getAiVisibilitySourcesTool),
     get_ai_visibility_trend: adaptTool(getAiVisibilityTrendTool),
+    get_ai_visibility_metrics: adaptTool(getAiVisibilityMetricsTool),
     export_ai_visibility_data: adaptTool(exportAiVisibilityDataTool),
     create_rank_tracker: adaptTool(createRankTrackerTool),
     get_rank_tracker: adaptTool(getRankTrackerTool),

@@ -124,7 +124,7 @@ export async function releaseAllowance(input: {
     );
 }
 
-/** @public Used by US2 readiness (usage display). `limit` null = unlimited. */
+/** `limit` null = unlimited. */
 export async function getAllowanceUsage(
   organizationId: string,
   allowance: GrowthAllowance,
