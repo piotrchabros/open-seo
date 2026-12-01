@@ -88,7 +88,10 @@ export const saveAiVisibilityTracker = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(saveAiTrackerSchema)
   .handler(({ data, context }) =>
-    AiVisibilityService.saveTracker({ ...data, projectId: context.projectId }),
+    AiVisibilityService.saveTracker(
+      { ...data, projectId: context.projectId },
+      context,
+    ),
   );
 
 export const estimateAiVisibilityCost = createServerFn({ method: "POST" })

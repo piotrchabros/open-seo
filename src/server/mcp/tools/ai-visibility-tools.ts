@@ -246,7 +246,7 @@ export const saveAiVisibilityTrackerTool = defineAiTool({
   openWorld: true,
   description:
     "Create or update AI visibility tracking in bulk: prompts, their topics, engines, country, and language. Call get_ai_visibility_tracker first and edit prompts by ID; pause or archive a topic by pausing or archiving each of its prompts. Do not rewrite the customer's prompts without direction. Brand and competitors come from project context: change them with update_project_context. Saving uses no credits. A new tracker starts on a weekly schedule, with its first paid check about a week later; estimate_ai_visibility_cost prices the checks, and set_ai_visibility_schedule pauses them.",
-  execute: (s, a) => s.saveTracker(a),
+  execute: (s, a, b) => s.saveTracker(a, b),
   summarize: (d) =>
     `Saved AI tracking: ${d.created} created, ${d.updated} updated, ${d.skipped} skipped.${
       d.created > 0 &&

@@ -9,6 +9,7 @@ import {
   Globe,
   LayoutDashboard,
   Link2,
+  ListChecks,
   MapPin,
   MessageSquare,
   ScanSearch,
@@ -94,6 +95,11 @@ const projectNavItems = [
     icon: Activity,
   },
   {
+    to: "/p/$projectId/prompt-intelligence" as const,
+    label: "Prompt Intelligence",
+    icon: ListChecks,
+  },
+  {
     to: "/p/$projectId/reports" as const,
     label: "Reports",
     icon: FileText,
@@ -153,11 +159,12 @@ export function getProjectNavGroups(projectId: string) {
     },
     {
       label: "AI Visibility",
-      // Prompt Intelligence, Brand analysis and Ads are added here as their routes land.
+      // Brand analysis and Ads are added here as their routes land.
       items: [
         byPath("/p/$projectId/ai-visibility/research"),
         byPath("/p/$projectId/prompt-explorer"),
         byPath("/p/$projectId/ai-visibility"),
+        byPath("/p/$projectId/prompt-intelligence"),
       ],
     },
     {
