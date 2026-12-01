@@ -6,9 +6,9 @@ import { settleAiRun, type AiPostedHold } from "./aiVisibilityBilling";
 import { configuration, customer } from "./aiVisibilityTestFixtures";
 
 const { testDb, settleTrackingHold } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
+  const { createTestDb } = await import("@/db/testDb");
   return {
-    testDb: await createAiVisibilityTestDb(),
+    testDb: await createTestDb(),
     settleTrackingHold: vi.fn(),
   };
 });
