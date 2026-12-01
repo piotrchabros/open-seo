@@ -175,3 +175,19 @@ export const aiMatches = pgTable(
     ),
   ],
 );
+
+// Sentiment and citation quality of one brand's result, filled in after the
+// answer is matched. A missing row means not assessed.
+export const aiMatchAssessments = pgTable("ai_match_assessments", {
+  matchId: text("match_id")
+    .primaryKey()
+    .references(() => aiMatches.id, { onDelete: "cascade" }),
+  sentiment: text("sentiment", {
+    enum: ["positive", "neutral", "negative"],
+  }).notNull(),
+  citationQuality: text("citation_quality", {
+    enum: ["primary", "supporting", "passing", "none"],
+  }).notNull(),
+  model: text("model").notNull(),
+  assessedAt: text("assessed_at").notNull(),
+});

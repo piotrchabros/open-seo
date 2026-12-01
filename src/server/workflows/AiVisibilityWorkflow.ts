@@ -22,6 +22,10 @@ import {
   settleAiRun,
   type AiPostedHold,
 } from "@/server/features/ai-visibility/services/aiVisibilityBilling";
+import {
+  assessMentionBatch,
+  planMentionAssessment,
+} from "@/server/features/ai-visibility/services/aiMentionAssessment";
 import { runAiResearchSetup } from "@/server/features/ai-visibility/services/aiResearchKeywords";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo";
@@ -257,6 +261,27 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
       });
     } catch (error) {
       return failRun(error);
+    }
+    // Sentiment and citation quality are a bonus: nothing here fails the run,
+    // and answers saved by late reads are not assessed. Each chunk is a paid
+    // model call, so its step runs once.
+    try {
+      const chunks = await pgStep(step, "assess-plan", FREE_STEP, () =>
+        planMentionAssessment(runId),
+      );
+      for (const [index, observationIds] of chunks.entries()) {
+        const { stopped } = await pgStep(
+          step,
+          `assess-mentions-${index}`,
+          SINGLE_ATTEMPT,
+          () => assessMentionBatch(runId, customer, observationIds),
+        );
+        if (stopped) break;
+      }
+    } catch (error) {
+      console.warn(
+        `[ai-visibility] ${runId} assess-mentions: ${describeError(error)}`,
+      );
     }
     const lateUntil = event.timestamp.getTime() + LATE_READS_FOR_MS;
     for (let round = 1; pending.length > 0; round++) {

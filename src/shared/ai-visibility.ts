@@ -164,11 +164,15 @@ export interface AiPromptResearchResult {
   /** Most common questions first. */
   prompts: AiResearchedPrompt[];
 }
+export type AiSentiment = "positive" | "neutral" | "negative";
+type AiCitationQuality = "primary" | "supporting" | "passing" | "none";
 export interface AiCostEstimate {
   promptCount: number;
   engineCount: number;
   observations: number;
   providerCostUsd: number;
+  /** Cost of assessing mention sentiment and citation quality per check. */
+  assessmentCostUsd: number;
   costUsd: number;
   costCredits: number;
   /** A one-off Run now check collects live answers, at the live price. */
@@ -188,6 +192,8 @@ export interface AiBrandResult {
   cited: boolean;
   /** Character offset of the first mention in the answer, or null. */
   firstMention: number | null;
+  sentiment?: AiSentiment | null;
+  citationQuality?: AiCitationQuality | null;
 }
 export interface AiObservationRow {
   id: string;
@@ -404,4 +410,12 @@ export function aiMarketLabel(market: {
     SERP_LANGUAGE_OPTIONS.find((option) => option.code === market.languageCode)
       ?.label ?? market.languageCode;
   return `${aiCountryLabel(market.locationCode)} · ${language}`;
+}
+
+export interface AiAnswerGroup {
+  date: string;
+  promptId: string;
+  prompt: string;
+  topic: string;
+  rows: AiObservationRow[];
 }

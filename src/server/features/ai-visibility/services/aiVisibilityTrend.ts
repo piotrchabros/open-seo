@@ -254,3 +254,48 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
     })),
   };
 }
+
+/**
+ * Per-prompt mention rate change between [start, split) and [split, end) on
+ * neutral prompts, over the same matched cells as the trend. Prompts missing
+ * a rate in either period are left out.
+ */
+export async function loadAiPromptChanges(input: {
+  projectId: string;
+  start: string;
+  split: string;
+  end: string;
+  engines?: AiEngine[];
+}) {
+  const runs = await listTrendRuns(input.projectId, input.start, input.end);
+  const rowsByRun = groupByProp(
+    await getTrendObservations(runs.map((run) => run.id)),
+    "runId",
+  );
+  const current = new Map<string, Cells>();
+  const previous = new Map<string, Cells>();
+  for (const run of runs) {
+    const periods = run.createdAt >= input.split ? current : previous;
+    for (const row of rowsByRun[run.id] ?? []) {
+      if (row.branded) continue;
+      if (input.engines && !input.engines.includes(row.engine)) continue;
+      const cells = periods.get(row.promptId) ?? new Map<string, Cell>();
+      const key = cellKey(row, run);
+      const cell = cells.get(key) ?? { engine: row.engine, ...emptyTally() };
+      addAnswer(cell, row);
+      cells.set(key, cell);
+      periods.set(row.promptId, cells);
+    }
+  }
+  const changes = [];
+  for (const [promptId, cells] of current) {
+    const {
+      current: after,
+      previous: before,
+      change,
+    } = metric(cells, previous.get(promptId) ?? new Map(), mentionRate);
+    if (after !== null && before !== null && change !== null)
+      changes.push({ promptId, before, after, delta: change });
+  }
+  return changes;
+}

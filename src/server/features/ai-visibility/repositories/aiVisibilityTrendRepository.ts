@@ -1,10 +1,14 @@
-import { and, desc, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, notInArray, sql } from "drizzle-orm";
 import { reverse } from "remeda";
 import { db } from "@/db";
 import { aiMatches, aiObservations, aiRuns } from "@/db/schema";
 
-/** Finished runs from every trigger created after `since`, oldest first. */
-export async function listTrendRuns(projectId: string, since: string) {
+/** Finished runs from every trigger created after `since` (and before `until`, if given), oldest first. */
+export async function listTrendRuns(
+  projectId: string,
+  since: string,
+  until?: string,
+) {
   // Keep the newest runs if the cap is ever reached.
   const runs = await db
     .select()
@@ -14,6 +18,7 @@ export async function listTrendRuns(projectId: string, since: string) {
         eq(aiRuns.projectId, projectId),
         notInArray(aiRuns.status, ["queued", "running"]),
         gt(aiRuns.createdAt, since),
+        until ? lt(aiRuns.createdAt, until) : undefined,
       ),
     )
     .orderBy(desc(aiRuns.createdAt), desc(aiRuns.id))

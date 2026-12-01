@@ -10,7 +10,21 @@ export const aiEngineSchema = z.enum([
   "claude",
   "perplexity",
 ]);
+export const aiSentimentSchema = z.enum(["positive", "neutral", "negative"]);
+export const aiSourcePeriodSchema = z.enum([
+  "7d",
+  "14d",
+  "1m",
+  "3m",
+  "6m",
+  "1y",
+  "all",
+]);
 export const aiProjectSchema = z.object({ projectId: z.string().uuid() });
+const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .describe("YYYY-MM-DD (UTC day, inclusive)");
 const topicSchema = z.string().trim().min(1).max(100);
 const scheduleIntervalSchema = z
   .enum(["daily", "weekly", "monthly"])
@@ -159,11 +173,37 @@ export const aiResultsSchema = aiProjectSchema.extend({
  */
 export const aiPageResultsSchema = aiResultsSchema
   .omit({ cursor: true })
-  .extend({ limit: z.number().int().min(1).optional() });
+  .extend({
+    limit: z.number().int().min(1).optional(),
+    from: isoDateSchema.optional(),
+    to: isoDateSchema.optional(),
+    brand: z
+      .string()
+      .trim()
+      .min(1)
+      .max(253)
+      .optional()
+      .describe('"own", "any", or a tracked brand domain'),
+    sentiment: aiSentimentSchema.optional(),
+  });
 export const aiSourcesSchema = aiResultsSchema.extend({
   groupBy: z.enum(["url", "domain"]).default("url"),
   ownership: z.enum(["all", "own", "competitor", "other"]).default("all"),
 });
+export const aiPageSourcesSchema = aiSourcesSchema.extend({
+  period: aiSourcePeriodSchema.optional(),
+  limit: z.number().int().min(1).max(1000).default(25),
+});
+export const aiMetricsInputSchema = aiProjectSchema.extend({
+  from: isoDateSchema,
+  to: isoDateSchema,
+  engines: z
+    .array(aiEngineSchema)
+    .max(aiEngineSchema.options.length)
+    .optional(),
+  topic: topicSchema.optional(),
+});
+export const aiMoversInputSchema = aiMetricsInputSchema.omit({ topic: true });
 export const aiTrendSchema = aiProjectSchema.extend({
   days: z
     .union([z.literal(7), z.literal(28), z.literal(90)])
@@ -189,3 +229,7 @@ export type AiPageResultsInput = z.infer<typeof aiPageResultsSchema>;
 export type AiSourcesInput = z.infer<typeof aiSourcesSchema>;
 export type AiExportInput = z.infer<typeof aiExportSchema>;
 export type AiTrendInput = z.infer<typeof aiTrendSchema>;
+export type AiPageSourcesInput = z.infer<typeof aiPageSourcesSchema>;
+export type AiMetricsInput = z.infer<typeof aiMetricsInputSchema>;
+export type AiMoversInput = z.infer<typeof aiMoversInputSchema>;
+export type AiSourcePeriod = z.infer<typeof aiSourcePeriodSchema>;

@@ -1,7 +1,11 @@
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import { AiVisibilityError } from "./aiVisibilityErrors";
 import { aiScope } from "./aiVisibilityConfiguration";
-import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import {
+  getWorkersEnv,
+  isHostedServerAuthMode,
+} from "@/server/lib/runtime-env";
+import { getOpenRouterAccess } from "@/server/lib/openrouter";
 import {
   aiEngineUsesModelApi,
   AI_ENGINE_LABELS,
@@ -19,6 +23,9 @@ import { scheduledChecksPerMonth } from "@/shared/rank-tracking";
 import type { EstimateAiCostInput } from "@/types/schemas/ai-visibility";
 import { projectPatch } from "./aiVisibilityMutation";
 import { hasDataforseoAccess } from "@/server/lib/provider-access";
+
+// Upper-bound estimate of the model cost to assess one answer's mentions.
+const AI_MENTION_ASSESSMENT_USD_PER_ANSWER = 0.0005;
 
 /**
  * Raw DataForSEO USD for one answer. Claude and Perplexity always use the
@@ -72,6 +79,12 @@ export async function estimateCost(
   const hosted = await isHostedServerAuthMode();
   const cost = aiCostForAnswers(answers, hosted, "queued");
   const runNow = aiCostForAnswers(answers, hosted, "live");
+  const assessmentUsd = getOpenRouterAccess((await getWorkersEnv()) ?? {})
+    ? answers.length * AI_MENTION_ASSESSMENT_USD_PER_ANSWER
+    : 0;
+  const assessmentCostUsd = hosted
+    ? creditsForProviderUsd(assessmentUsd) / AUTUMN_SEO_DATA_CREDITS_PER_USD
+    : assessmentUsd;
   const liveEngines = scope.engines.filter(aiEngineUsesModelApi);
   const scheduleInterval =
     input.scheduleInterval ?? current?.tracker.scheduleInterval ?? "weekly";
@@ -81,6 +94,7 @@ export async function estimateCost(
     engineCount: scope.engines.length,
     observations: answers.length,
     ...cost,
+    assessmentCostUsd,
     runNowCostUsd: runNow.costUsd,
     runNowCostCredits: runNow.costCredits,
     scheduleInterval,
@@ -95,6 +109,11 @@ export async function estimateCost(
       ...(liveEngines.length
         ? [
             `${liveEngines.map((e) => AI_ENGINE_LABELS[e]).join(" and ")} ${liveEngines.length === 1 ? "uses" : "use"} live API pricing, which costs more per answer.`,
+          ]
+        : []),
+      ...(assessmentCostUsd > 0
+        ? [
+            `Sentiment analysis adds about $${assessmentCostUsd.toFixed(4)} per check, billed as used.`,
           ]
         : []),
       ...(!(await hasDataforseoAccess())

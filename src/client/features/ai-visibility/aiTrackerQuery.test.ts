@@ -8,6 +8,11 @@ vi.mock("@/serverFunctions/ai-visibility", () => ({
   getAiVisibilityTracker: vi.fn(),
 }));
 
+vi.mock("@/serverFunctions/aiVisibilityMetrics", () => ({
+  getAiVisibilityMetrics: vi.fn(),
+  getAiVisibilityMovers: vi.fn(),
+}));
+
 const trend = [...aiVisibilityKey("p1"), "results", "trend", 7];
 
 const tracker = (status: AiRun["status"]) =>

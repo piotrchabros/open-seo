@@ -8,6 +8,14 @@ export const PROMPT_TRACKING_TABS = [
     label: "Prompts",
   },
   {
+    value: "overview",
+    label: "Overview",
+  },
+  {
+    value: "answers",
+    label: "Answers",
+  },
+  {
     value: "competitors",
     label: "Competitors",
   },

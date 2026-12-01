@@ -22,8 +22,10 @@ import {
 } from "@/shared/ai-visibility";
 import type { AiTrackerPatch } from "@/types/schemas/ai-visibility";
 import { PromptList } from "./PromptList";
+import { AnswersTab } from "./AnswersTab";
 import { CompetitorsTab } from "./CompetitorsTab";
 import { CitationsTab } from "./CitationsTab";
+import { VisibilityOverview } from "./VisibilityOverview";
 import {
   PromptTrackingTabs,
   type PromptTrackingTab,
@@ -87,6 +89,23 @@ export function PromptTrackingPage({
       }}
     />
   );
+}
+
+function ResultsTab({
+  tab,
+  projectId,
+  state,
+  collecting,
+}: {
+  tab: PromptTrackingTab;
+  projectId: string;
+  state: AiTrackerState;
+  collecting: boolean;
+}) {
+  const props = { projectId, state, collecting };
+  if (tab === "overview") return <VisibilityOverview {...props} />;
+  if (tab === "answers") return <AnswersTab {...props} />;
+  return null;
 }
 
 function PromptTrackingContent({
@@ -266,6 +285,12 @@ function PromptTrackingContent({
                 reducePending={reduceTracking.isPending}
               />
             )}
+            <ResultsTab
+              tab={tab}
+              projectId={projectId}
+              state={state}
+              collecting={busy}
+            />
             {tab === "competitors" && (
               <CompetitorsTab
                 projectId={projectId}
