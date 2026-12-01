@@ -9,11 +9,8 @@ import {
   saveMentionAssessments,
 } from "../repositories/aiMentionAssessmentRepository";
 import { type BillingCustomerContext } from "@/server/billing/subscription";
-import {
-  billResearchSpend,
-  withResearchAdmission,
-} from "@/server/billing/researchSpend";
-import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
+import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
+import { withResearchAdmission } from "@/server/billing/researchSpend";
 import { asAppError } from "@/server/lib/errors";
 import {
   buildChatAgentModel,
@@ -112,22 +109,11 @@ export async function assessMentionBatch(
                   })),
                 }),
                 // Admitted above, so settle the actual cost even if credits ran out since.
-                onStepFinish: async (step) => {
-                  const costUsd = await requireOpenRouterCostUsd(
-                    step.providerMetadata,
-                  );
-                  await billResearchSpend(
-                    { ...customer, projectId: run.projectId },
-                    [
-                      {
-                        provider: "openrouter",
-                        creditFeature: "ai_mention_assessment",
-                        operation: "ai_mention_assessment",
-                        costUsd,
-                      },
-                    ],
-                  );
-                },
+                onStepFinish: billOpenRouterStep(
+                  { ...customer, projectId: run.projectId },
+                  "ai_mention_assessment",
+                  "ai_mention_assessment",
+                ),
               });
               const assessedAt = new Date().toISOString();
               const saved = new Set<string>();

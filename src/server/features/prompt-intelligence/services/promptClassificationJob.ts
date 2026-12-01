@@ -6,11 +6,8 @@ import { PromptClassificationRepository as repo } from "../repositories/PromptCl
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { type BillingCustomerContext } from "@/server/billing/subscription";
-import {
-  billResearchSpend,
-  withResearchAdmission,
-} from "@/server/billing/researchSpend";
-import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
+import { withResearchAdmission } from "@/server/billing/researchSpend";
+import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
 import { asAppError } from "@/server/lib/errors";
 import {
   buildChatAgentModel,
@@ -23,6 +20,7 @@ import {
   startGrowthJob,
 } from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
+import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import {
   FUNNEL_STAGES,
   HEALTH_FACTORS,
@@ -30,16 +28,6 @@ import {
   PROMPT_HEALTH,
 } from "@/shared/prompt-intelligence";
 
-// The model call is billed, so a retry could bill twice.
-const SINGLE_ATTEMPT = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
-// Reading our own rows is free and safe to repeat.
-const FREE_STEP = {
-  retries: { limit: 2, delay: "10 seconds" as const },
-  timeout: "2 minutes" as const,
-};
 const BATCH_SIZE = 25;
 // Rounds of re-planning, so prompts added while a job runs still get rated.
 const MAX_ROUNDS = 3;
@@ -175,22 +163,11 @@ async function classifyPromptBatch(
             })),
           }),
           // Admitted above, so settle the actual cost even if credits ran out since.
-          onStepFinish: async (step) => {
-            const costUsd = await requireOpenRouterCostUsd(
-              step.providerMetadata,
-            );
-            await billResearchSpend(
-              { ...job.customer, projectId: job.projectId },
-              [
-                {
-                  provider: "openrouter",
-                  creditFeature: "ai_prompt_classification",
-                  operation: "ai_prompt_classification",
-                  costUsd,
-                },
-              ],
-            );
-          },
+          onStepFinish: billOpenRouterStep(
+            { ...job.customer, projectId: job.projectId },
+            "ai_prompt_classification",
+            "ai_prompt_classification",
+          ),
         }),
     );
     const sent = new Set(prompts.map(({ id }) => id));

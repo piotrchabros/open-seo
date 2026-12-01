@@ -12,19 +12,8 @@ import {
 } from "@/server/lib/readiness/renderShell";
 import { extractJsonLdNodes } from "@/server/lib/schema-org/extract";
 import { pgStep } from "@/server/workflows/pgStep";
+import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
-
-// Fetching a page is free, so a step may retry.
-const FREE_STEP = {
-  retries: { limit: 2, delay: "10 seconds" as const },
-  timeout: "2 minutes" as const,
-};
-
-// A render is paid, so it must not repeat.
-const SINGLE_ATTEMPT = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
 
 const STOPPED_ERROR = "The audit stopped before this URL was checked.";
 

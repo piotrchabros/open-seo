@@ -18,7 +18,7 @@ import { runSitemapSyncJob } from "@/server/features/traffic/services/sitemapSyn
 // classification, brand analysis, articles, knowledge ingest). Each story
 // replaces its case with a handler that takes yieldingStep(engineStep) and runs
 // every step through pgStep; paid steps use retries.limit 0 (see SINGLE_ATTEMPT
-// in AiVisibilityWorkflow.ts), free steps may retry.
+// in stepConfigs.ts), free steps may retry.
 // The daily sitemap sync (traffic) also runs here, without a billing customer.
 export class GrowthJobWorkflow extends WorkflowEntrypoint<
   Env,

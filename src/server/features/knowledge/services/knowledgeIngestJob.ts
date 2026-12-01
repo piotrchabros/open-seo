@@ -2,11 +2,8 @@ import { env, type WorkflowStep } from "cloudflare:workers";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { KnowledgeRepository as repo } from "@/server/features/knowledge/repositories/KnowledgeRepository";
-import {
-  billResearchSpend,
-  withResearchAdmission,
-} from "@/server/billing/researchSpend";
-import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
+import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
+import { withResearchAdmission } from "@/server/billing/researchSpend";
 import { asAppError } from "@/server/lib/errors";
 import {
   buildChatAgentModel,
@@ -16,13 +13,8 @@ import {
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
+import { SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import { KNOWLEDGE_MATERIALS } from "@/types/schemas/knowledge";
-
-// The model call is billed, so a retry could bill twice.
-const SINGLE_ATTEMPT = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
 
 const taggingSchema = z.object({
   materials: z.array(z.enum(KNOWLEDGE_MATERIALS)).max(5),
@@ -79,22 +71,11 @@ export async function runKnowledgeIngestJob(
               text: doc.content.slice(0, 30_000),
             }),
             // Admitted above, so settle the actual cost even if credits ran out since.
-            onStepFinish: async (modelStep) => {
-              const costUsd = await requireOpenRouterCostUsd(
-                modelStep.providerMetadata,
-              );
-              await billResearchSpend(
-                { ...job.customer, projectId: job.projectId },
-                [
-                  {
-                    provider: "openrouter",
-                    creditFeature: "knowledge_ingest",
-                    operation: "knowledge_ingest",
-                    costUsd,
-                  },
-                ],
-              );
-            },
+            onStepFinish: billOpenRouterStep(
+              { ...job.customer, projectId: job.projectId },
+              "knowledge_ingest",
+              "knowledge_ingest",
+            ),
           }),
       );
       const { materials } = taggingSchema.parse(result.output);

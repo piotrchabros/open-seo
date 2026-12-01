@@ -15,12 +15,9 @@ import { refreshRecommendationsQuietly } from "@/server/features/content/service
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
 import { releaseAllowance } from "@/server/billing/allowances";
-import {
-  billResearchSpend,
-  withResearchAdmission,
-} from "@/server/billing/researchSpend";
+import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
+import { withResearchAdmission } from "@/server/billing/researchSpend";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
-import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
 import { AppError, asAppError } from "@/server/lib/errors";
 import {
   buildChatAgentModel,
@@ -29,6 +26,7 @@ import {
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
+import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import {
   ownBrandName,
   type AiBrandSummary,
@@ -37,16 +35,6 @@ import {
 import { summarizeAiBrands } from "@/shared/ai-visibility-results";
 import { CUSTOM_SECTION_KEY_PREFIX } from "@/types/schemas/projectContext";
 
-// The model call is billed, so a retry could bill twice.
-const SINGLE_ATTEMPT = {
-  retries: { limit: 0, delay: "1 second" as const },
-  timeout: "2 minutes" as const,
-};
-// Reading our own rows is free and safe to repeat.
-const FREE_STEP = {
-  retries: { limit: 2, delay: "10 seconds" as const },
-  timeout: "2 minutes" as const,
-};
 const MAX_TOPICS = 25;
 const SAMPLE_ANSWERS = 6;
 const AUDIT_ANSWERS = 30;
@@ -404,22 +392,11 @@ async function generateBilled<S extends z.ZodType>(
           system,
           prompt: JSON.stringify(input),
           // Admitted above, so settle the actual cost even if credits ran out since.
-          onStepFinish: async (step) => {
-            const costUsd = await requireOpenRouterCostUsd(
-              step.providerMetadata,
-            );
-            await billResearchSpend(
-              { ...job.customer, projectId: job.projectId },
-              [
-                {
-                  provider: "openrouter",
-                  creditFeature: "brand_analysis",
-                  operation: "brand_analysis",
-                  costUsd,
-                },
-              ],
-            );
-          },
+          onStepFinish: billOpenRouterStep(
+            { ...job.customer, projectId: job.projectId },
+            "brand_analysis",
+            "brand_analysis",
+          ),
         }),
     );
     return schema.parse(result.output);

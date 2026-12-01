@@ -4,11 +4,8 @@ import { aiTopics } from "./aiVisibilityConfiguration";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
 import { type BillingCustomerContext } from "@/server/billing/subscription";
-import {
-  billResearchSpend,
-  withResearchAdmission,
-} from "@/server/billing/researchSpend";
-import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
+import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
+import { withResearchAdmission } from "@/server/billing/researchSpend";
 import {
   buildChatAgentModel,
   requireOpenRouterAccess,
@@ -98,17 +95,11 @@ export async function generateAiPrompts(
           excludedPrompts: input.excludePrompts.filter(Boolean),
         }),
         // Admitted above, so settle the actual cost even if credits ran out since.
-        onStepFinish: async (step) => {
-          const costUsd = await requireOpenRouterCostUsd(step.providerMetadata);
-          await billResearchSpend({ ...customer, projectId: input.projectId }, [
-            {
-              provider: "openrouter",
-              creditFeature: "agent",
-              operation: "ai_prompt_generation",
-              costUsd,
-            },
-          ]);
-        },
+        onStepFinish: billOpenRouterStep(
+          { ...customer, projectId: input.projectId },
+          "agent",
+          "ai_prompt_generation",
+        ),
       }),
   );
   const generated = generatedAiTopicSchema.parse(result.output);
