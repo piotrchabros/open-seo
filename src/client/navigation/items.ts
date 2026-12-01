@@ -1,6 +1,7 @@
 import {
   Activity,
   Bookmark,
+  Braces,
   Bot,
   Brain,
   ChartLine,
@@ -90,6 +91,11 @@ const projectNavItems = [
     icon: ScanSearch,
   },
   {
+    to: "/p/$projectId/schema" as const,
+    label: "Schema",
+    icon: Braces,
+  },
+  {
     to: "/p/$projectId/traffic" as const,
     label: "AI Traffic",
     icon: Activity,
@@ -177,6 +183,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/saved"),
         byPath("/p/$projectId/audit"),
         byPath("/p/$projectId/readiness"),
+        byPath("/p/$projectId/schema"),
         byPath("/p/$projectId/traffic"),
       ],
     },

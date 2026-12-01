@@ -49,3 +49,11 @@ export const EMPTY_PROJECT_PROFILE: ProjectProfile = {
   foundingDate: null,
   sameAs: [],
 };
+
+export const projectProfileProjectSchema = z.object({
+  projectId: z.string().min(1),
+});
+
+export const updateProjectProfileSchema = projectProfileSchema.extend({
+  projectId: z.string().min(1),
+});

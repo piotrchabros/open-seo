@@ -67,6 +67,7 @@ import { Route as AppPProjectIdRankTrackingRouteImport } from './routes/_app/p/$
 import { Route as AppPProjectIdReadinessRouteImport } from './routes/_app/p/$projectId/readiness'
 import { Route as AppPProjectIdSamRouteImport } from './routes/_app/p/$projectId/sam'
 import { Route as AppPProjectIdSavedRouteImport } from './routes/_app/p/$projectId/saved'
+import { Route as AppPProjectIdSchemaRouteImport } from './routes/_app/p/$projectId/schema'
 import { Route as AppPProjectIdSearchPerformanceRouteImport } from './routes/_app/p/$projectId/search-performance'
 import { Route as AppPProjectIdSettingsRouteImport } from './routes/_app/p/$projectId/settings'
 import { Route as AppPProjectIdTrafficRouteImport } from './routes/_app/p/$projectId/traffic'
@@ -391,6 +392,11 @@ const AppPProjectIdSavedRoute = AppPProjectIdSavedRouteImport.update({
   path: '/saved',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdSchemaRoute = AppPProjectIdSchemaRouteImport.update({
+  id: '/schema',
+  path: '/schema',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
 const AppPProjectIdSearchPerformanceRoute =
   AppPProjectIdSearchPerformanceRouteImport.update({
     id: '/search-performance',
@@ -601,6 +607,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/readiness': typeof AppPProjectIdReadinessRoute
   '/p/$projectId/sam': typeof AppPProjectIdSamRoute
   '/p/$projectId/saved': typeof AppPProjectIdSavedRoute
+  '/p/$projectId/schema': typeof AppPProjectIdSchemaRoute
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
   '/p/$projectId/traffic': typeof AppPProjectIdTrafficRouteWithChildren
@@ -680,6 +687,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/readiness': typeof AppPProjectIdReadinessRoute
   '/p/$projectId/sam': typeof AppPProjectIdSamRoute
   '/p/$projectId/saved': typeof AppPProjectIdSavedRoute
+  '/p/$projectId/schema': typeof AppPProjectIdSchemaRoute
   '/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
@@ -766,6 +774,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/readiness': typeof AppPProjectIdReadinessRoute
   '/_app/p/$projectId/sam': typeof AppPProjectIdSamRoute
   '/_app/p/$projectId/saved': typeof AppPProjectIdSavedRoute
+  '/_app/p/$projectId/schema': typeof AppPProjectIdSchemaRoute
   '/_app/p/$projectId/search-performance': typeof AppPProjectIdSearchPerformanceRoute
   '/_app/p/$projectId/settings': typeof AppPProjectIdSettingsRouteWithChildren
   '/_app/p/$projectId/traffic': typeof AppPProjectIdTrafficRouteWithChildren
@@ -852,6 +861,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/readiness'
     | '/p/$projectId/sam'
     | '/p/$projectId/saved'
+    | '/p/$projectId/schema'
     | '/p/$projectId/search-performance'
     | '/p/$projectId/settings'
     | '/p/$projectId/traffic'
@@ -931,6 +941,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/readiness'
     | '/p/$projectId/sam'
     | '/p/$projectId/saved'
+    | '/p/$projectId/schema'
     | '/p/$projectId/search-performance'
     | '/api/ga4/oauth/callback'
     | '/api/gsc/oauth/callback'
@@ -1016,6 +1027,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/readiness'
     | '/_app/p/$projectId/sam'
     | '/_app/p/$projectId/saved'
+    | '/_app/p/$projectId/schema'
     | '/_app/p/$projectId/search-performance'
     | '/_app/p/$projectId/settings'
     | '/_app/p/$projectId/traffic'
@@ -1488,6 +1500,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdSavedRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/schema': {
+      id: '/_app/p/$projectId/schema'
+      path: '/schema'
+      fullPath: '/p/$projectId/schema'
+      preLoaderRoute: typeof AppPProjectIdSchemaRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/search-performance': {
       id: '/_app/p/$projectId/search-performance'
       path: '/search-performance'
@@ -1797,6 +1816,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdReadinessRoute: typeof AppPProjectIdReadinessRoute
   AppPProjectIdSamRoute: typeof AppPProjectIdSamRoute
   AppPProjectIdSavedRoute: typeof AppPProjectIdSavedRoute
+  AppPProjectIdSchemaRoute: typeof AppPProjectIdSchemaRoute
   AppPProjectIdSearchPerformanceRoute: typeof AppPProjectIdSearchPerformanceRoute
   AppPProjectIdSettingsRoute: typeof AppPProjectIdSettingsRouteWithChildren
   AppPProjectIdTrafficRoute: typeof AppPProjectIdTrafficRouteWithChildren
@@ -1822,6 +1842,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdReadinessRoute: AppPProjectIdReadinessRoute,
   AppPProjectIdSamRoute: AppPProjectIdSamRoute,
   AppPProjectIdSavedRoute: AppPProjectIdSavedRoute,
+  AppPProjectIdSchemaRoute: AppPProjectIdSchemaRoute,
   AppPProjectIdSearchPerformanceRoute: AppPProjectIdSearchPerformanceRoute,
   AppPProjectIdSettingsRoute: AppPProjectIdSettingsRouteWithChildren,
   AppPProjectIdTrafficRoute: AppPProjectIdTrafficRouteWithChildren,

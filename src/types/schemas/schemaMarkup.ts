@@ -114,3 +114,25 @@ export type SchemaOverview = {
   recommendations: SchemaRecommendationView[];
   history: SchemaCheckView[];
 };
+
+export const startSchemaCheckSchema = z.object({
+  projectId: z.string().min(1),
+  mode: schemaCheckModeSchema,
+  url: schemaUrlSchema,
+});
+
+export const schemaRecommendationInputSchema = z.object({
+  projectId: z.string().min(1),
+  recommendationId: z.string().min(1),
+});
+
+export const schemaOverviewFiltersSchema = z.object({
+  result: z.enum(SCHEMA_PAGE_STATUSES).optional(),
+  type: z.string().max(100).optional(),
+});
+
+export const schemaOverviewInputSchema = schemaOverviewFiltersSchema.extend({
+  projectId: z.string().min(1),
+});
+
+export type SchemaOverviewFilters = z.infer<typeof schemaOverviewFiltersSchema>;
