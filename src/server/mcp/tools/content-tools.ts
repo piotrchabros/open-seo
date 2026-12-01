@@ -13,6 +13,7 @@ import {
   CONTENT_ITEM_STATUSES,
   CONTENT_RECOMMENDATION_TYPES,
   contentItemRefSchema,
+  contentOverviewSchema,
   contentRecommendationsSchema,
   createContentItemSchema,
   saveContentStepSchema,
@@ -227,6 +228,89 @@ export const getContentItemTool = {
         contentPath(args.projectId),
       ),
       structuredContent: item,
+    });
+  }),
+};
+
+// ─── list_content_items ──────────────────────────────────────────────────────
+
+const listInputSchema = {
+  projectId: projectIdSchema,
+  status: contentOverviewSchema.shape.libraryStatus.describe(
+    "Only items in this status. Omit for all.",
+  ),
+  q: contentOverviewSchema.shape.q.describe("Case-insensitive title search."),
+} as const;
+
+type ListArgs = z.infer<z.ZodObject<typeof listInputSchema>>;
+
+export const listContentItemsTool = {
+  name: "list_content_items",
+  config: {
+    title: "List content items",
+    description:
+      "List a project's content items (articles), newest first: id, title, status, generation status, publication URL, index state and citation count. Use an id with get_content_item, update_content_item or request_content_indexing. Uses no credits.",
+    inputSchema: listInputSchema,
+    outputSchema: z.looseObject({
+      items: z.array(
+        z.looseObject({
+          id: z.string(),
+          title: z.string(),
+          status: z.enum(CONTENT_ITEM_STATUSES),
+          generationStatus: z.enum(CONTENT_GENERATION_STATUSES).nullable(),
+          publicationUrl: z.string().nullable(),
+        }),
+      ),
+      ...optionalMetaOutputSchema,
+    }),
+    // Not read-only: listing reconciles a dead background generation to
+    // failed (like get_content_item).
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: ListArgs, context) => {
+    const rows = await ContentService.listLibrary({
+      projectId: args.projectId,
+      organizationId: context.auth.organizationId,
+      status: args.status,
+      q: args.q,
+    });
+    const items = rows.map((r) => ({
+      id: r.id,
+      title: r.title,
+      status: r.status,
+      generationStatus: r.generationStatus,
+      publicationUrl: r.publicationUrl,
+      indexState: r.indexState,
+      citations: r.citations,
+      updatedAt: r.updatedAt,
+    }));
+    const text =
+      items.length > 0
+        ? formatMcpTable(items, [
+            { header: "ID", value: (r) => r.id },
+            {
+              header: "Title",
+              value: (r) => r.title,
+              format: truncatedCell(60),
+            },
+            { header: "Status", value: (r) => r.status },
+            { header: "Generation", value: (r) => r.generationStatus },
+            { header: "URL", value: (r) => r.publicationUrl },
+          ])
+        : "No content items yet.";
+    return mcpResponse({
+      text,
+      meta: buildProjectMeta(
+        context,
+        args.projectId,
+        contentPath(args.projectId),
+      ),
+      structuredContent: { items },
     });
   }),
 };

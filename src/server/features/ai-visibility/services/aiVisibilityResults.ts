@@ -5,6 +5,8 @@ import {
   summarizeAiBrands,
 } from "@/shared/ai-visibility-results";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
+import { resolveGoogleRedirect } from "@/shared/google-serp-url";
+import { normalizeCitationUrl } from "@/shared/safe-url";
 import type {
   AiAnswer,
   AiResults,
@@ -87,7 +89,7 @@ async function loadAiResultSet(rawInput: ResultSetInput) {
   );
   let run = input.runId
     ? await repo.getRun(input.projectId, input.runId)
-    : await repo.getLatestScheduledRun(input.projectId);
+    : ((await repo.getLatestScheduledRun(input.projectId)) ?? runs[0] ?? null);
   if (input.runId && !run)
     throw new AiVisibilityError(
       "RUN_NOT_FOUND",
@@ -333,9 +335,22 @@ export async function loadAiSources(
     }
   >();
   const observed = new Map(first.rows.map((r) => [r.id, r]));
-  for (const source of evidence.sources) {
-    const answer = observed.get(source.observationId);
+  for (const stored of evidence.sources) {
+    const answer = observed.get(stored.observationId);
     if (answer?.answerStatus !== "answered") continue;
+    // Legacy rows can hold a Google redirect; credit the page it names instead.
+    const resolved = resolveGoogleRedirect(stored.url);
+    if (!resolved) continue;
+    const url =
+      resolved === stored.url
+        ? stored.url
+        : (normalizeCitationUrl(resolved) ?? null);
+    if (!url) continue;
+    const source = {
+      ...stored,
+      url,
+      domain: url === stored.url ? stored.domain : new URL(url).hostname,
+    };
     const own = answer.brands.find((b) => b.own);
     const ownership =
       own && ownedAiDomain(source.domain, own.domain)

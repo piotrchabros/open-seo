@@ -46,7 +46,7 @@ export const loadSourceDomainMetricsTool = defineAiTool({
     if (d.loaded)
       return `Loaded Visits & DR for ${d.loadedDomainCount} domains; read them with get_ai_visibility_sources.`;
     if (d.estimate.domainCount === 0)
-      return "No cited domains match these filters. runId defaults to the latest baseline or scheduled run; pass a manual run's id to load its domains.";
+      return "No cited domains match these filters. runId defaults to the latest baseline or scheduled run, or the latest manual check when none has run yet; pass a runId to load another run's domains.";
     if (d.estimate.uncachedDomainCount === 0)
       return `All ${d.estimate.domainCount} domains already have Visits & DR (cached); read them with get_ai_visibility_sources. Nothing to load, no confirmation needed.`;
     return `${d.estimate.uncachedDomainCount} of ${d.estimate.domainCount} domains need Visits & DR: $${d.estimate.costUsd} (${d.estimate.costCredits} credits). Call again with maxCostUsd=${d.estimate.costUsd} after the user confirms.`;

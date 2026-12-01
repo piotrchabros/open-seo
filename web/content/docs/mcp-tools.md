@@ -42,12 +42,13 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Run a [brand analysis](/docs/brand-analysis) (uses credits and counts against your monthly allowance) and read a saved one (free, no credits).
 - List [knowledge base](/docs/knowledge-base) documents and add text or URL documents. Listing is free; automatic tagging of added documents uses credits.
 - Create, rename, move (between the shared and project base), trash and restore knowledge catalogs. File upload stays in the app.
-- List [content studio](/docs/content-studio) recommendations and read an article's status, citation count and latest Markdown (free, no credits).
+- List [content studio](/docs/content-studio) recommendations and articles, and read an article's status, citation count and latest Markdown (free, no credits).
 - Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
 - Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).
 - Optimize an existing page or pasted text into a draft. It uses credits and one article from your monthly allowance, like writing one.
 - Add an article's proposed prompt to AI visibility tracking, creating a tracker if none exists.
-- Turn a [brand analysis](/docs/brand-analysis) gap topic into a content recommendation (free, no credits).- Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
+- Turn a [brand analysis](/docs/brand-analysis) gap topic into a content recommendation (free, no credits).
+- Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
 - Read [AI ads](/docs/ai-ads) data (free, no credits).
 - Read period metrics for [AI visibility](/docs/ai-visibility) (free, no credits).
 - Load Visits and DR for the source domains cited in your AI answers (paid). It returns the estimate first and only runs when you pass `maxCostUsd`.

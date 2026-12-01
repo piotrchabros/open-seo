@@ -787,6 +787,18 @@
         "open_world_justification": "Operates only on private OpenSEO state or private provider data and cannot change publicly visible internet state.",
         "destructive_justification": "Status reconciliation preserves collected results and does not delete or overwrite user-authored data."
       }
+    },
+    "list_content_items": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Lists articles and may persist a dead background generation as failed.",
+        "open_world_justification": "Operates only on private OpenSEO state or private provider data and cannot change publicly visible internet state.",
+        "destructive_justification": "Status reconciliation preserves collected results and does not delete or overwrite user-authored data."
+      }
     }
   },
   "test_cases": [

@@ -161,6 +161,10 @@ function sourceKey(groupBy: "url" | "domain") {
   return groupBy === "url" ? aiSources.url : aiSources.domain;
 }
 
+// Legacy rows stored a Google redirect instead of the page it hides; new rows
+// store the page or nothing.
+const notGoogleRedirect = sql`NOT ((${aiSources.domain} LIKE 'google.%' OR ${aiSources.domain} LIKE 'www.google.%') AND (${aiSources.url} LIKE '%/goto?%' OR ${aiSources.url} LIKE '%/url?%'))`;
+
 /** Per (key, engine) distinct answered observations citing the key. */
 export async function aggregateWindowSources(input: SourceWindow): Promise<
   {
@@ -187,7 +191,7 @@ export async function aggregateWindowSources(input: SourceWindow): Promise<
     .innerJoin(aiObservations, eq(aiObservations.id, aiSources.observationId))
     .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
     .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
-    .where(and(...filters(input), answered))
+    .where(and(...filters(input), answered, notGoogleRedirect))
     .groupBy(key, aiObservations.engine);
 }
 
@@ -213,6 +217,7 @@ export async function listWindowSourcePrompts(
           and(
             ...filters(input),
             answered,
+            notGoogleRedirect,
             inArray(key, keys.slice(offset, offset + KEY_CHUNK)),
           ),
         )),

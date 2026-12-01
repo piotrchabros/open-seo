@@ -1,13 +1,13 @@
 import { getIsoCountryCode } from "@/shared/keyword-locations";
+import { safeHttpUrl } from "@/shared/safe-url";
+
+const GOOGLE_HOST = /^(www\.)?google\.[a-z.]+$/;
 
 /** Google wraps many organic results in a google.com/goto redirect. */
 export function isGoogleRedirect(url: string): boolean {
   try {
     const parsed = new URL(url);
-    return (
-      parsed.pathname === "/goto" &&
-      /^(www\.)?google\.[a-z.]+$/.test(parsed.hostname)
-    );
+    return parsed.pathname === "/goto" && GOOGLE_HOST.test(parsed.hostname);
   } catch {
     return false;
   }
@@ -50,4 +50,28 @@ export function googleSerpUrl(keyword: string, market: SerpMarket): string {
     ? `&uule=w+${encodeURIComponent(encodeUule(market.locationName))}`
     : "";
   return `https://www.google.com/search?${params.toString()}${uule}`;
+}
+
+/**
+ * The page a Google redirect (`/goto?url=`, `/url?q=`) names. Returns the URL
+ * unchanged when it is not a Google redirect, and null when the redirect hides
+ * its target behind an opaque token.
+ */
+export function resolveGoogleRedirect(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url;
+  }
+  if (
+    !GOOGLE_HOST.test(parsed.hostname) ||
+    (parsed.pathname !== "/goto" && parsed.pathname !== "/url")
+  )
+    return url;
+  for (const name of ["url", "q"]) {
+    const target = safeHttpUrl(parsed.searchParams.get(name));
+    if (target) return target;
+  }
+  return null;
 }
