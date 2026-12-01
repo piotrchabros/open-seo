@@ -177,6 +177,7 @@ export const {
   aiMatches,
   aiMatchAssessments,
   aiPromptClassifications,
+  aiSponsoredPlacements,
   localRankTrackers,
   localRankChecks,
   localRankKeywords,

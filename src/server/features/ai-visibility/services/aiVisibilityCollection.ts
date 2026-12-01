@@ -18,6 +18,10 @@ import {
   type AiBrand,
   type AiEngine,
 } from "@/shared/ai-visibility";
+import {
+  parseSponsored,
+  type SponsoredPlacement,
+} from "../providers/dataforseoSponsored";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import {
   parseDataforseoAnswer,
@@ -190,8 +194,8 @@ export async function collectAiLiveBatch(
   market: AiRunMarket,
   tasks: AiLiveTask[],
 ) {
-  const brands = await runBrands(runId);
-  if (!brands) return;
+  const context = await runContext(runId);
+  if (!context) return;
   let remaining = tasks;
   for (let attempt = 1; remaining.length > 0; attempt++) {
     if (attempt > 1) await waitBeforeRetry();
@@ -211,7 +215,7 @@ export async function collectAiLiveBatch(
       // one failed write must not drop the rest. finalizeAiRun fails the
       // answer that stays pending.
       try {
-        await saveAiOutcome(runId, task, result, brands);
+        await saveAiOutcome(runId, task, result, context);
       } catch (error) {
         console.error(
           `[ai-visibility] ${runId} could not save answer ${task.tag}:`,
@@ -266,8 +270,8 @@ export async function collectAiModelBatch(
   const modelSlug = batch.engine;
   if (!aiEngineUsesModelApi(modelSlug))
     throw new AppError("INTERNAL_ERROR", `${modelSlug} has no model API batch`);
-  const brands = await runBrands(runId);
-  if (!brands) return;
+  const context = await runContext(runId);
+  if (!context) return;
   const client = createDataforseoClient(customer);
   const modelName = await resolveLatestLlmModelName(modelSlug);
   const country = getIsoCountryCode(market.locationCode).toUpperCase();
@@ -284,7 +288,11 @@ export async function collectAiModelBatch(
             webSearchCountryCode: country,
             maxOutputTokens: MODEL_MAX_OUTPUT_TOKENS,
           });
-          await saveAiAnswer(task.tag, parseLlmResponseAnswer(result), brands);
+          await saveAiAnswer(
+            task.tag,
+            parseLlmResponseAnswer(result),
+            context.brands,
+          );
           return;
         } catch (cause) {
           // A charged task error is a task DataForSEO returned with its cost.
@@ -329,8 +337,8 @@ export async function collectAiRound(
   tasks: AiPendingTask[],
   canRetry: boolean,
 ): Promise<{ pending: AiPendingTask[]; retry: AiTaskBatch[] }> {
-  const brands = await runBrands(runId);
-  if (!brands) return { pending: [], retry: [] };
+  const context = await runContext(runId);
+  if (!context) return { pending: [], retry: [] };
   // A retried or timed-out step hands back answers an earlier attempt already
   // saved or failed. Skip them, so each attempt continues where the last one
   // stopped instead of saving every answer again.
@@ -347,7 +355,7 @@ export async function collectAiRound(
       task.attempts < AI_ANSWER_ATTEMPTS
     )
       return retry.push(task);
-    await saveAiOutcome(runId, task, result, brands);
+    await saveAiOutcome(runId, task, result, context);
   });
   return { pending, retry: engineBatches(retry, MAX_TASKS_PER_POST) };
 }
@@ -362,8 +370,8 @@ export async function collectLateAiAnswers(
   runId: string,
   tasks: AiPendingTask[],
 ): Promise<AiPendingTask[]> {
-  const brands = await runBrands(runId);
-  if (!brands) return [];
+  const context = await runContext(runId);
+  if (!context) return [];
   const missing = new Set(
     await repo.listFailedObservationIds(runId, AI_ANSWER_FAILURES.notArrived),
   );
@@ -374,7 +382,7 @@ export async function collectLateAiAnswers(
       if (result.status === "pending") return pending.push(task);
       // DataForSEO failed it: the answer keeps its not-arrived message.
       if (result.status === "failed") return;
-      await saveAiOutcome(runId, task, result, brands);
+      await saveAiOutcome(runId, task, result, context);
     },
   );
   // Every read, not only one that saved: a retried step skips the answers an
@@ -407,12 +415,21 @@ async function readAiTasks(
   }
 }
 
-/** Brands come from the project as each answer is matched. */
-async function runBrands(runId: string) {
+/** Brands come from the project as each answer is matched; ad tracking from the tracker. */
+async function runContext(
+  runId: string,
+): Promise<{ brands: AiBrand[]; trackAds: boolean } | null> {
   const run = await repo.getRunInternal(runId);
   const project = run ? await repo.getProject(run.projectId) : null;
   if (!run || !project) return null;
-  return aiBrands(project, await repo.listCompetitors(project.id));
+  const [competitors, tracker] = await Promise.all([
+    repo.listCompetitors(project.id),
+    repo.getTracker(project.id),
+  ]);
+  return {
+    brands: aiBrands(project, competitors),
+    trackAds: tracker?.trackAds ?? false,
+  };
 }
 
 /** Saves a finished answer with its citations and brand results, or fails it. */
@@ -420,7 +437,7 @@ async function saveAiOutcome(
   runId: string,
   task: { tag: string; engine: AiEngine },
   outcome: AiTrackingAnswer,
-  brands: AiBrand[],
+  context: { brands: AiBrand[]; trackAds: boolean },
 ) {
   if (outcome.status === "failed") {
     console.warn(
@@ -437,7 +454,10 @@ async function saveAiOutcome(
     await repo.failPendingObservations(runId, "INTERNAL_ERROR", [task.tag]);
     return;
   }
-  await saveAiAnswer(task.tag, answer, brands);
+  const sponsored = context.trackAds
+    ? parseSponsored(outcome.result, task.engine)
+    : null;
+  await saveAiAnswer(task.tag, answer, context.brands, sponsored);
 }
 
 /** Saves one answer with its citations and brand results. */
@@ -445,6 +465,7 @@ async function saveAiAnswer(
   observationId: string,
   answer: ParsedAiAnswer,
   brands: AiBrand[],
+  sponsored: { placements: SponsoredPlacement[] } | null = null,
 ) {
   await repo.persistAnswer({
     observationId,
@@ -453,6 +474,7 @@ async function saveAiAnswer(
       collectedAt: answer.collectedAt ?? new Date().toISOString(),
       answerMarkdown: answer.answerMarkdown,
       error: null,
+      adsCollected: sponsored ? sponsored.placements.length > 0 : null,
     },
     sources: answer.citations.map((citation) => ({
       id: crypto.randomUUID(),
@@ -464,6 +486,11 @@ async function saveAiAnswer(
       observationId,
       ...brand,
       ...matchAiBrand(answer, brand),
+    })),
+    placements: (sponsored?.placements ?? []).map((placement) => ({
+      id: crypto.randomUUID(),
+      observationId,
+      ...placement,
     })),
   });
 }

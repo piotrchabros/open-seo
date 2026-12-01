@@ -104,6 +104,7 @@ export interface AiTracker {
   id: string;
   projectId: string;
   enabled: boolean;
+  trackAds: boolean;
   locationCode: number;
   languageCode: string;
   scheduleInterval: AiScheduleInterval;
@@ -419,3 +420,9 @@ export interface AiAnswerGroup {
   topic: string;
   rows: AiObservationRow[];
 }
+
+/** Engines whose provider payload exposes ads (research R17). Every other engine is "not collected". */
+export const AI_AD_ENGINES = [
+  "google_ai_overview",
+  "google_ai_mode",
+] as const satisfies readonly AiEngine[];

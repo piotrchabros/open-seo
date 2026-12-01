@@ -37,6 +37,12 @@ export const aiTrackerPatchSchema = z.object({
     .min(1)
     .max(aiEngineSchema.options.length)
     .optional(),
+  trackAds: z
+    .boolean()
+    .optional()
+    .describe(
+      "Record sponsored placements next to tracked answers (Google AI Overview and AI Mode only). Free. History starts when enabled; earlier runs cannot be reconstructed.",
+    ),
   locationCode: z
     .number()
     .int()
@@ -218,6 +224,11 @@ export const aiAnswerSchema = aiProjectSchema.extend({
 export const aiExportSchema = aiResultsSchema.extend({
   format: z.enum(["json", "csv"]).default("json"),
 });
+export const aiAdsInputSchema = aiProjectSchema.extend({
+  engine: aiEngineSchema,
+  from: isoDateSchema,
+  to: isoDateSchema,
+});
 
 export type AiTrackerPatch = z.infer<typeof aiTrackerPatchSchema>;
 export type SaveAiTrackerInput = z.infer<typeof saveAiTrackerSchema>;
@@ -228,6 +239,7 @@ export type AiResultsInput = z.infer<typeof aiResultsSchema>;
 export type AiPageResultsInput = z.infer<typeof aiPageResultsSchema>;
 export type AiSourcesInput = z.infer<typeof aiSourcesSchema>;
 export type AiExportInput = z.infer<typeof aiExportSchema>;
+export type AiAdsInput = z.infer<typeof aiAdsInputSchema>;
 export type AiTrendInput = z.infer<typeof aiTrendSchema>;
 export type AiPageSourcesInput = z.infer<typeof aiPageSourcesSchema>;
 export type AiMetricsInput = z.infer<typeof aiMetricsInputSchema>;

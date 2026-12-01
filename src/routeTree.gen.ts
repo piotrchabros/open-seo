@@ -54,6 +54,7 @@ import { Route as STokenIndexRouteImport } from './routes/s/$token/index'
 import { Route as STokenOgDotpngRouteImport } from './routes/s/$token/og[.]png'
 import { Route as STokenRawRouteImport } from './routes/s/$token/raw'
 import { Route as AppPProjectIdIndexRouteImport } from './routes/_app/p/$projectId/index'
+import { Route as AppPProjectIdAiAdsRouteImport } from './routes/_app/p/$projectId/ai-ads'
 import { Route as AppPProjectIdAiVisibilityRouteImport } from './routes/_app/p/$projectId/ai-visibility'
 import { Route as AppPProjectIdBacklinksRouteImport } from './routes/_app/p/$projectId/backlinks'
 import { Route as AppPProjectIdBrandLookupRouteImport } from './routes/_app/p/$projectId/brand-lookup'
@@ -320,6 +321,11 @@ const STokenRawRoute = STokenRawRouteImport.update({
 const AppPProjectIdIndexRoute = AppPProjectIdIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
+const AppPProjectIdAiAdsRoute = AppPProjectIdAiAdsRouteImport.update({
+  id: '/ai-ads',
+  path: '/ai-ads',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
 const AppPProjectIdAiVisibilityRoute =
@@ -594,6 +600,7 @@ export interface FileRoutesByFullPath {
   '/onboarding/': typeof AuthenticatedOnboardingIndexRoute
   '/e/$token/': typeof ETokenIndexRoute
   '/s/$token/': typeof STokenIndexRoute
+  '/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
@@ -677,6 +684,7 @@ export interface FileRoutesByTo {
   '/onboarding': typeof AuthenticatedOnboardingIndexRoute
   '/e/$token': typeof ETokenIndexRoute
   '/s/$token': typeof STokenIndexRoute
+  '/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
@@ -761,6 +769,7 @@ export interface FileRoutesById {
   '/_authenticated/onboarding/': typeof AuthenticatedOnboardingIndexRoute
   '/e/$token/': typeof ETokenIndexRoute
   '/s/$token/': typeof STokenIndexRoute
+  '/_app/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/_app/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/_app/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/_app/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
@@ -848,6 +857,7 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/e/$token/'
     | '/s/$token/'
+    | '/p/$projectId/ai-ads'
     | '/p/$projectId/ai-visibility'
     | '/p/$projectId/backlinks'
     | '/p/$projectId/brand-lookup'
@@ -931,6 +941,7 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/e/$token'
     | '/s/$token'
+    | '/p/$projectId/ai-ads'
     | '/p/$projectId/backlinks'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/context'
@@ -1014,6 +1025,7 @@ export interface FileRouteTypes {
     | '/_authenticated/onboarding/'
     | '/e/$token/'
     | '/s/$token/'
+    | '/_app/p/$projectId/ai-ads'
     | '/_app/p/$projectId/ai-visibility'
     | '/_app/p/$projectId/backlinks'
     | '/_app/p/$projectId/brand-lookup'
@@ -1407,6 +1419,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/p/$projectId/'
       preLoaderRoute: typeof AppPProjectIdIndexRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
+    '/_app/p/$projectId/ai-ads': {
+      id: '/_app/p/$projectId/ai-ads'
+      path: '/ai-ads'
+      fullPath: '/p/$projectId/ai-ads'
+      preLoaderRoute: typeof AppPProjectIdAiAdsRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
     '/_app/p/$projectId/ai-visibility': {
@@ -1803,6 +1822,7 @@ const AppPProjectIdTrafficRouteWithChildren =
   AppPProjectIdTrafficRoute._addFileChildren(AppPProjectIdTrafficRouteChildren)
 
 interface AppPProjectIdRouteRouteChildren {
+  AppPProjectIdAiAdsRoute: typeof AppPProjectIdAiAdsRoute
   AppPProjectIdAiVisibilityRoute: typeof AppPProjectIdAiVisibilityRouteWithChildren
   AppPProjectIdBacklinksRoute: typeof AppPProjectIdBacklinksRoute
   AppPProjectIdBrandLookupRoute: typeof AppPProjectIdBrandLookupRoute
@@ -1829,6 +1849,7 @@ interface AppPProjectIdRouteRouteChildren {
 }
 
 const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
+  AppPProjectIdAiAdsRoute: AppPProjectIdAiAdsRoute,
   AppPProjectIdAiVisibilityRoute: AppPProjectIdAiVisibilityRouteWithChildren,
   AppPProjectIdBacklinksRoute: AppPProjectIdBacklinksRoute,
   AppPProjectIdBrandLookupRoute: AppPProjectIdBrandLookupRoute,

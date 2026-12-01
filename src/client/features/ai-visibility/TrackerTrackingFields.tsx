@@ -2,6 +2,7 @@ import { cn } from "cn";
 import { Info, TriangleAlert } from "lucide-react";
 import { EngineLabel } from "./EngineLabel";
 import { Checkbox } from "@/client/components/ui/checkbox";
+import { Switch } from "@/client/components/ui/switch";
 import {
   Tooltip,
   TooltipContent,
@@ -20,6 +21,7 @@ export type TrackerDraft = {
   locationCode: number;
   languageCode: string;
   engines: AiEngine[];
+  trackAds: boolean;
   topic: { name: string; prompts: string[] };
 };
 
@@ -139,6 +141,22 @@ export function TrackerTrackingFields({
           })
         }
       />
+      <label className="flex items-start gap-3">
+        <Switch
+          checked={value.trackAds}
+          disabled={disabled}
+          onCheckedChange={(checked) =>
+            onChange({ ...value, trackAds: checked })
+          }
+        />
+        <span className="space-y-0.5">
+          <span className="block text-sm font-medium">Track ads</span>
+          <span className="block text-sm text-muted-foreground">
+            Record sponsored results next to Google AI Overview and AI Mode
+            answers. Free. Earlier runs can't be reconstructed.
+          </span>
+        </span>
+      </label>
     </section>
   );
 }
