@@ -16,6 +16,10 @@ import {
 } from "@/server/mcp/tools/ai-visibility-tools";
 import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import {
+  getPromptIntelligenceTool,
+  updatePromptClassificationTool,
+} from "@/server/mcp/tools/prompt-intelligence-tools";
+import {
   type CallToolResult,
   McpServer,
   type StandardSchemaWithJSON,
@@ -299,6 +303,8 @@ export function registerOpenSeoTools(
   register(getAiVisibilitySourcesTool);
   register(getAiVisibilityTrendTool);
   register(getAiVisibilityMetricsTool);
+  register(getPromptIntelligenceTool);
+  register(updatePromptClassificationTool);
   register(exportAiVisibilityDataTool);
   register(createRankTrackerTool);
   register(getRankTrackerTool);

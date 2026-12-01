@@ -196,3 +196,34 @@ export const aiMatchAssessments = sqliteTable("ai_match_assessments", {
   model: text("model").notNull(),
   assessedAt: text("assessed_at").notNull(),
 });
+
+// Priority, health, fit and funnel stage of one prompt. A missing or stale row
+// (classifiedAt before the prompt's createdAt) means the prompt awaits rating.
+// A "user" source marks a value the person set and the rater must not replace.
+export const aiPromptClassifications = sqliteTable(
+  "ai_prompt_classifications",
+  {
+    promptId: text("prompt_id")
+      .primaryKey()
+      .references(() => aiPrompts.id, { onDelete: "cascade" }),
+    priority: integer("priority").notNull(),
+    prioritySource: text("priority_source", { enum: ["ai", "user"] }).notNull(),
+    health: text("health", { enum: ["healthy", "average", "weak"] }).notNull(),
+    healthFactor: text("health_factor", {
+      enum: [
+        "too_generic",
+        "branded",
+        "low_intent",
+        "ambiguous",
+        "off_profile",
+      ],
+    }),
+    fit: text("fit", { enum: ["fits", "partial", "off_profile"] }).notNull(),
+    funnelStage: text("funnel_stage", {
+      enum: ["awareness", "consideration", "comparison", "decision"],
+    }).notNull(),
+    funnelSource: text("funnel_source", { enum: ["ai", "user"] }).notNull(),
+    model: text("model"),
+    classifiedAt: text("classified_at").notNull(),
+  },
+);

@@ -182,7 +182,7 @@ These rules come from plan.md and the review guidelines:
 
 ### Implementation for User Story 4
 
-- [ ] T048 [P] [US4] Add the `ai_prompt_classifications` table to `src/db/ai-visibility.schema.ts` and `src/db/pg/ai-visibility.schema.ts`. Columns:
+- [x] T048 [P] [US4] Add the `ai_prompt_classifications` table to `src/db/ai-visibility.schema.ts` and `src/db/pg/ai-visibility.schema.ts`. Columns:
   - `prompt_id` text PK FK → ai_prompts (cascade)
   - `priority` integer "1–5"
   - `priority_source` enum `ai | user`
@@ -195,26 +195,26 @@ These rules come from plan.md and the review guidelines:
   - `classified_at`
 
   Generate both migrations.
-- [ ] T049 [P] [US4] Add Zod schemas in `src/types/schemas/promptIntelligence.ts`: the filters (`from, to, engines?, priority?, health?, archived?`), `overridePromptClassificationSchema` (`promptId, priority?: 1..5, funnelStage?`) and `bulkPromptActionSchema` (`promptIds[], action: 'archive'|'restore'|'delete'`).
-- [ ] T050 [US4] Implement `src/server/features/prompt-intelligence/repositories/PromptClassificationRepository.ts`. Its upsert never overwrites `priority` when `priority_source='user'`, or `funnel_stage` when `funnel_source='user'`. Also add `listForProject` and `funnelMatrix`, which counts active prompts per `(topic, funnel_stage)`.
-- [ ] T051 [US4] Implement the `promptClassification` handler in `src/server/features/prompt-intelligence/services/promptClassificationJob.ts`. It loads unclassified or stale active prompts, the project context (`ProjectContextService.renderProjectContextMarkdown`) and the competitors, then makes one structured LLM call per batch of ≤25 prompts, billed as `ai_prompt_classification`, and upserts the results. Register it in `GrowthJobWorkflow.ts`.
-- [ ] T052 [US4] Start the classification after tracker saves. In `src/server/features/ai-visibility/services/aiVisibilityConfiguration.ts`, after a patch that adds or edits prompts, call `startGrowthJob({kind:'promptClassification', subjectId: <random uuid>})`. When a prompt's text is edited (old prompt archived, new one created), copy the user-set overrides to the new prompt id inside the same `runBatch`.
-- [ ] T053 [US4] Implement `src/server/features/prompt-intelligence/services/PromptIntelligenceService.ts`:
+- [x] T049 [P] [US4] Add Zod schemas in `src/types/schemas/promptIntelligence.ts`: the filters (`from, to, engines?, priority?, health?, archived?`), `overridePromptClassificationSchema` (`promptId, priority?: 1..5, funnelStage?`) and `bulkPromptActionSchema` (`promptIds[], action: 'archive'|'restore'|'delete'`).
+- [x] T050 [US4] Implement `src/server/features/prompt-intelligence/repositories/PromptClassificationRepository.ts`. Its upsert never overwrites `priority` when `priority_source='user'`, or `funnel_stage` when `funnel_source='user'`. Also add `listForProject` and `funnelMatrix`, which counts active prompts per `(topic, funnel_stage)`.
+- [x] T051 [US4] Implement the `promptClassification` handler in `src/server/features/prompt-intelligence/services/promptClassificationJob.ts`. It loads unclassified or stale active prompts, the project context (`ProjectContextService.renderProjectContextMarkdown`) and the competitors, then makes one structured LLM call per batch of ≤25 prompts, billed as `ai_prompt_classification`, and upserts the results. Register it in `GrowthJobWorkflow.ts`.
+- [x] T052 [US4] Start the classification after tracker saves. In `src/server/features/ai-visibility/services/aiVisibilityConfiguration.ts`, after a patch that adds or edits prompts, call `startGrowthJob({kind:'promptClassification', subjectId: <random uuid>})`. When a prompt's text is edited (old prompt archived, new one created), copy the user-set overrides to the new prompt id inside the same `runBatch`.
+- [x] T053 [US4] Implement `src/server/features/prompt-intelligence/services/PromptIntelligenceService.ts`:
   - `getPromptIntelligence` returns `{ summary{priority, health, fit, count, awaiting}, funnel, leastCoveredStage, prompts[] }`, with per-prompt visibility, citation and average position taken from `aiVisibilityMetrics`.
   - `overrideClassification`.
   - `bulkAction`: archive and restore reuse `archivePromptIds` and re-add semantics. Delete is allowed only for archived prompts and returns `VALIDATION_ERROR` otherwise.
-- [ ] T054 [US4] Add one invariant test in `src/server/features/prompt-intelligence/services/PromptIntelligenceService.test.ts`: a user override survives reclassification and a prompt text edit, and deleting a non-archived prompt is rejected.
-- [ ] T055 [US4] Add the server functions in `src/serverFunctions/promptIntelligence.ts`: `getPromptIntelligence`, `overridePromptClassification` and `bulkPromptAction`.
-- [ ] T056 [P] [US4] Add the route `src/routes/_app/p/$projectId/prompt-intelligence.tsx` and a nav entry under "AI Visibility". The page always renders the prompt table and visibility columns. When OpenRouter access is absent, the classification cards and columns show an inline `OpenRouterKeyGate` notice ("ratings need an AI model key") instead of the "awaiting rating" count, and T052 skips starting the job (FR-005).
-- [ ] T057 [P] [US4] Build `src/client/features/prompt-intelligence/PromptIntelligenceSummary.tsx`, with 4 cards: business priority, prompt health with its limiting factor, fit to business, and prompts in set (with the awaiting-rating count).
-- [ ] T058 [P] [US4] Build `src/client/features/prompt-intelligence/FunnelMatrix.tsx`, a group × stage table that marks the least covered stage in the header.
-- [ ] T059 [P] [US4] Build `src/client/features/prompt-intelligence/PromptIntelligenceTable.tsx`:
+- [x] T054 [US4] Add one invariant test in `src/server/features/prompt-intelligence/services/PromptIntelligenceService.test.ts`: a user override survives reclassification and a prompt text edit, and deleting a non-archived prompt is rejected.
+- [x] T055 [US4] Add the server functions in `src/serverFunctions/promptIntelligence.ts`: `getPromptIntelligence`, `overridePromptClassification` and `bulkPromptAction`.
+- [x] T056 [P] [US4] Add the route `src/routes/_app/p/$projectId/prompt-intelligence.tsx` and a nav entry under "AI Visibility". The page always renders the prompt table and visibility columns. When OpenRouter access is absent, the classification cards and columns show an inline `OpenRouterKeyGate` notice ("ratings need an AI model key") instead of the "awaiting rating" count, and T052 skips starting the job (FR-005).
+- [x] T057 [P] [US4] Build `src/client/features/prompt-intelligence/PromptIntelligenceSummary.tsx`, with 4 cards: business priority, prompt health with its limiting factor, fit to business, and prompts in set (with the awaiting-rating count).
+- [x] T058 [P] [US4] Build `src/client/features/prompt-intelligence/FunnelMatrix.tsx`, a group × stage table that marks the least covered stage in the header.
+- [x] T059 [P] [US4] Build `src/client/features/prompt-intelligence/PromptIntelligenceTable.tsx`:
   - Monitored/Archive tabs and filters for tag (topic), priority and health.
   - Group-by-topic rows with averages.
   - Columns: priority, health, visibility, citations and average position.
   - Inline override menus and `TableBulkActionBar` for archive, restore and delete. Delete asks for confirmation that history will be removed.
   - `DataTableToolbar` search over prompt text and group, sortable column headers (`SortableHeader`) for priority, health, visibility, citations and average position, and `ExportMenu` (FR-004).
-- [ ] T060 [US4] Add the MCP tools `get_prompt_intelligence` and `update_prompt_classification` in `src/server/mcp/tools/prompt-intelligence-tools.ts`, register them, and bump the plugin versions.
+- [x] T060 [US4] Add the MCP tools `get_prompt_intelligence` and `update_prompt_classification` in `src/server/mcp/tools/prompt-intelligence-tools.ts`, register them, and bump the plugin versions.
 
 **Checkpoint**: US4 works on its own and gives US7 its priorities.
 
@@ -646,3 +646,6 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [ ] T282 [US8] The daily sitemap sync in `TrafficService.syncDueSitemaps` (`src/server/features/traffic/services/TrafficService.ts`) handles 25 sites per day; move it to a queue or the growth job workflow if hosted installs lag.
 - [ ] T283 [US8] Also read the redirect target from Cloudflare custom-field `ResponseHeaders.location` (not only `EdgeResponseHeaders.location`) in `src/server/features/traffic/services/botHitIngest.ts`, and update `contracts/bot-hits-ingest.md`.
 - [ ] T284 [US8] Decide how bots with no published verification (`verification.kind: 'none'` in `src/shared/ai-bots.ts`: Claude-User, Claude-SearchBot, ClaudeBot, CCBot, Bytespider, Meta-ExternalAgent, DuckAssistBot, Google-Extended, Applebot-Extended) count in the traffic views. Today they are stored with `verified=0` per the contract and so never reach any total in `src/server/features/traffic/repositories/TrafficAggregatesRepository.ts`. Options: (a) keep as is; (b) count rows where `verified = 1 OR bot_id IN (unverifiable ids)` and label them "unverifiable" in the UI; (c) add a third `verification` state column.
+- [ ] T230 [US4] Let users set a priority or funnel stage on prompts that have no AI rating yet (self-hosted without an OpenRouter key can never rate, so US7 gets no priorities): make the rating columns nullable or store overrides apart, in `src/db/ai-visibility.schema.ts` and `src/server/features/prompt-intelligence/services/PromptIntelligenceService.ts`
+- [ ] T231 [US4] Start prompt classification for prompts seeded outside `saveTracker` (website tracking setup and the prompt research workflow), and add a "Rate now" action for prompts left awaiting (for example after credits ran out), in `src/server/features/ai-visibility/services/websiteTrackingSetup.ts` and `src/client/features/prompt-intelligence/PromptIntelligencePage.tsx`
+- [ ] T232 [US4] Cover `promptClassification` jobs in the account-deletion termination of `GROWTH_JOB_WORKFLOW` instances (T200 only collects readiness audit ids). Classification instance ids are random uuids with no status row; either record them or accept that a running job finds no prompts once the project cascades away, in `src/server/account-deletion/AccountDeletionRepository.ts`

@@ -21,7 +21,10 @@ vi.mock("cloudflare:workers", () => ({
   env: { DATABASE_PROVIDER: "d1", AI_VISIBILITY_WORKFLOW: workflow },
 }));
 vi.mock("@/db", () => ({ db: testDb.db }));
-vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
+vi.mock("@/db/runBatch", () => ({
+  runBatch: testDb.runBatch,
+  DB_BATCH_SIZE: 50,
+}));
 vi.mock("@/server/lib/runtime-env", () => ({
   getOptionalEnvValue: async () => "dataforseo-key",
   isHostedServerAuthMode: hosted,
@@ -66,7 +69,10 @@ describe("AI visibility checks", () => {
   });
 
   it("collects Google AI Mode once a saved tracker turns it on", async () => {
-    await saveTracker({ projectId, engines: ["chatgpt", "google_ai_mode"] });
+    await saveTracker(
+      { projectId, engines: ["chatgpt", "google_ai_mode"] },
+      customer,
+    );
 
     const run = await runCheck({ projectId, maxCostUsd: 1 }, customer);
 

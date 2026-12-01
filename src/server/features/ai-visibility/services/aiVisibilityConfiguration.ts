@@ -114,6 +114,7 @@ export function projectAiConfiguration(input: {
   created: number;
   updated: number;
   skipped: number;
+  edits: { fromId: string; toId: string }[];
 } {
   const { previous, patch, now } = input;
   const rows: ConfigurationRows = previous
@@ -166,6 +167,7 @@ function applyPrompts(
   let created = 0,
     updated = 0,
     skipped = 0;
+  const edits: { fromId: string; toId: string }[] = [];
   const touched = new Set<string>();
   for (const prompt of patch.prompts ?? []) {
     const existing = prompt.id
@@ -207,9 +209,11 @@ function applyPrompts(
     if (archived) {
       Object.assign(archived, { archived: false, topic, paused });
       touched.add(archived.id);
+      if (existing) edits.push({ fromId: existing.id, toId: archived.id });
     } else {
       const id = crypto.randomUUID();
       touched.add(id);
+      if (existing) edits.push({ fromId: existing.id, toId: id });
       rows.prompts.push({
         id,
         trackerId,
@@ -234,5 +238,5 @@ function applyPrompts(
       updated++;
     }
   }
-  return { created, updated, skipped };
+  return { created, updated, skipped, edits };
 }

@@ -62,6 +62,7 @@ import { Route as AppPProjectIdDomainRouteImport } from './routes/_app/p/$projec
 import { Route as AppPProjectIdKeywordsRouteImport } from './routes/_app/p/$projectId/keywords'
 import { Route as AppPProjectIdLocalSeoRouteImport } from './routes/_app/p/$projectId/local-seo'
 import { Route as AppPProjectIdPromptExplorerRouteImport } from './routes/_app/p/$projectId/prompt-explorer'
+import { Route as AppPProjectIdPromptIntelligenceRouteImport } from './routes/_app/p/$projectId/prompt-intelligence'
 import { Route as AppPProjectIdRankTrackingRouteImport } from './routes/_app/p/$projectId/rank-tracking'
 import { Route as AppPProjectIdReadinessRouteImport } from './routes/_app/p/$projectId/readiness'
 import { Route as AppPProjectIdSamRouteImport } from './routes/_app/p/$projectId/sam'
@@ -363,6 +364,12 @@ const AppPProjectIdPromptExplorerRoute =
     path: '/prompt-explorer',
     getParentRoute: () => AppPProjectIdRouteRoute,
   } as any)
+const AppPProjectIdPromptIntelligenceRoute =
+  AppPProjectIdPromptIntelligenceRouteImport.update({
+    id: '/prompt-intelligence',
+    path: '/prompt-intelligence',
+    getParentRoute: () => AppPProjectIdRouteRoute,
+  } as any)
 const AppPProjectIdRankTrackingRoute =
   AppPProjectIdRankTrackingRouteImport.update({
     id: '/rank-tracking',
@@ -589,6 +596,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
   '/p/$projectId/local-seo': typeof AppPProjectIdLocalSeoRouteWithChildren
   '/p/$projectId/prompt-explorer': typeof AppPProjectIdPromptExplorerRoute
+  '/p/$projectId/prompt-intelligence': typeof AppPProjectIdPromptIntelligenceRoute
   '/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingRouteWithChildren
   '/p/$projectId/readiness': typeof AppPProjectIdReadinessRoute
   '/p/$projectId/sam': typeof AppPProjectIdSamRoute
@@ -668,6 +676,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
   '/p/$projectId/prompt-explorer': typeof AppPProjectIdPromptExplorerRoute
+  '/p/$projectId/prompt-intelligence': typeof AppPProjectIdPromptIntelligenceRoute
   '/p/$projectId/readiness': typeof AppPProjectIdReadinessRoute
   '/p/$projectId/sam': typeof AppPProjectIdSamRoute
   '/p/$projectId/saved': typeof AppPProjectIdSavedRoute
@@ -752,6 +761,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
   '/_app/p/$projectId/local-seo': typeof AppPProjectIdLocalSeoRouteWithChildren
   '/_app/p/$projectId/prompt-explorer': typeof AppPProjectIdPromptExplorerRoute
+  '/_app/p/$projectId/prompt-intelligence': typeof AppPProjectIdPromptIntelligenceRoute
   '/_app/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingRouteWithChildren
   '/_app/p/$projectId/readiness': typeof AppPProjectIdReadinessRoute
   '/_app/p/$projectId/sam': typeof AppPProjectIdSamRoute
@@ -837,6 +847,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/keywords'
     | '/p/$projectId/local-seo'
     | '/p/$projectId/prompt-explorer'
+    | '/p/$projectId/prompt-intelligence'
     | '/p/$projectId/rank-tracking'
     | '/p/$projectId/readiness'
     | '/p/$projectId/sam'
@@ -916,6 +927,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/domain'
     | '/p/$projectId/keywords'
     | '/p/$projectId/prompt-explorer'
+    | '/p/$projectId/prompt-intelligence'
     | '/p/$projectId/readiness'
     | '/p/$projectId/sam'
     | '/p/$projectId/saved'
@@ -999,6 +1011,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/keywords'
     | '/_app/p/$projectId/local-seo'
     | '/_app/p/$projectId/prompt-explorer'
+    | '/_app/p/$projectId/prompt-intelligence'
     | '/_app/p/$projectId/rank-tracking'
     | '/_app/p/$projectId/readiness'
     | '/_app/p/$projectId/sam'
@@ -1440,6 +1453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdPromptExplorerRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/prompt-intelligence': {
+      id: '/_app/p/$projectId/prompt-intelligence'
+      path: '/prompt-intelligence'
+      fullPath: '/p/$projectId/prompt-intelligence'
+      preLoaderRoute: typeof AppPProjectIdPromptIntelligenceRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/rank-tracking': {
       id: '/_app/p/$projectId/rank-tracking'
       path: '/rank-tracking'
@@ -1772,6 +1792,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdKeywordsRoute: typeof AppPProjectIdKeywordsRoute
   AppPProjectIdLocalSeoRoute: typeof AppPProjectIdLocalSeoRouteWithChildren
   AppPProjectIdPromptExplorerRoute: typeof AppPProjectIdPromptExplorerRoute
+  AppPProjectIdPromptIntelligenceRoute: typeof AppPProjectIdPromptIntelligenceRoute
   AppPProjectIdRankTrackingRoute: typeof AppPProjectIdRankTrackingRouteWithChildren
   AppPProjectIdReadinessRoute: typeof AppPProjectIdReadinessRoute
   AppPProjectIdSamRoute: typeof AppPProjectIdSamRoute
@@ -1796,6 +1817,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdKeywordsRoute: AppPProjectIdKeywordsRoute,
   AppPProjectIdLocalSeoRoute: AppPProjectIdLocalSeoRouteWithChildren,
   AppPProjectIdPromptExplorerRoute: AppPProjectIdPromptExplorerRoute,
+  AppPProjectIdPromptIntelligenceRoute: AppPProjectIdPromptIntelligenceRoute,
   AppPProjectIdRankTrackingRoute: AppPProjectIdRankTrackingRouteWithChildren,
   AppPProjectIdReadinessRoute: AppPProjectIdReadinessRoute,
   AppPProjectIdSamRoute: AppPProjectIdSamRoute,
