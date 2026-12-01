@@ -179,7 +179,7 @@ function insightText(insight: Overview["insights"][number]) {
     if (insight.changePct === null) {
       return `${formatCount(insight.current)} AI visits this period, up from none in the previous period.`;
     }
-    const pct = Math.abs(Math.round(insight.changePct * 100));
+    const pct = Math.abs(Math.round(insight.changePct));
     const direction = insight.changePct >= 0 ? "up" : "down";
     return `AI visits are ${direction} ${pct}% (${formatCount(insight.current)} vs ${formatCount(insight.previous)} in the previous period).`;
   }
