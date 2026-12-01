@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { reverse } from "remeda";
+import { clamp, reverse } from "remeda";
 import {
   claimAllowance,
   getAllowanceUsage,
@@ -11,6 +11,7 @@ import {
   type BillingCustomerContext,
 } from "@/server/billing/subscription";
 import { BrandAnalysisRepository } from "@/server/features/brand-analysis/repositories/BrandAnalysisRepository";
+import { addGapRecommendation } from "@/server/features/content/services/contentRecommendations";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { AppError } from "@/server/lib/errors";
 import { getOpenRouterAccess } from "@/server/lib/openrouter";
@@ -336,4 +337,38 @@ async function getEvidence(
   return BrandAnalysisRepository.getEvidence(projectId, topicId);
 }
 
-export const BrandAnalysisService = { estimate, start, get, getEvidence };
+/** Turns a gap into a write recommendation for the prompt its evidence answers most. */
+async function createRecommendationFromGap(input: {
+  projectId: string;
+  topicId: string;
+  gapPct: number;
+}): Promise<{ recommendationId: string }> {
+  const evidence = await BrandAnalysisRepository.getEvidence(
+    input.projectId,
+    input.topicId,
+  );
+  // Map keeps insertion order, so a tie goes to the first prompt seen.
+  const counts = new Map<string, number>();
+  for (const row of evidence)
+    counts.set(row.promptId, (counts.get(row.promptId) ?? 0) + 1);
+  let promptId: string | null = null;
+  for (const [id, count] of counts)
+    if (promptId === null || count > (counts.get(promptId) ?? 0)) promptId = id;
+  if (promptId === null)
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "This gap has no supporting answers to write for.",
+    );
+  return addGapRecommendation(input.projectId, {
+    promptId,
+    gapPct: clamp(input.gapPct, { min: 0, max: 100 }),
+  });
+}
+
+export const BrandAnalysisService = {
+  estimate,
+  start,
+  get,
+  getEvidence,
+  createRecommendationFromGap,
+};

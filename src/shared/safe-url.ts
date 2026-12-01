@@ -25,6 +25,28 @@ export function safeHttpUrl(value: string | null | undefined): string | null {
 }
 
 /**
+ * The form ai_sources stores: http(s) only, no fragment, and no tracking
+ * parameters (utm_*, gclid, fbclid, msclkid). Returns null for anything
+ * `safeHttpUrl` rejects.
+ */
+export function normalizeCitationUrl(
+  value: string | null | undefined,
+): string | null {
+  const safe = safeHttpUrl(value);
+  if (!safe) return null;
+  const url = new URL(safe);
+  url.hash = "";
+  // Snapshot keys before deleting: the URLSearchParams iterator is live.
+  for (const key of Array.from(url.searchParams.keys()))
+    if (
+      /^utm_/i.test(key) ||
+      ["gclid", "fbclid", "msclkid"].includes(key.toLowerCase())
+    )
+      url.searchParams.delete(key);
+  return url.toString();
+}
+
+/**
  * Extract the bare hostname (without leading `www.`) from a URL string,
  * returning null if the URL is invalid or uses a non-http(s) scheme.
  */

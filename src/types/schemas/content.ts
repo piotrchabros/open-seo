@@ -1,0 +1,253 @@
+import { z } from "zod";
+import {
+  CONTENT_STYLE_KEYS,
+  type ContentStyleKey,
+} from "@/shared/content-styles";
+import type { KnowledgeMaterial } from "@/types/schemas/knowledge";
+import type { ReadinessCheck } from "@/types/schemas/readiness";
+
+export const CONTENT_RECOMMENDATION_TYPES = [
+  "write",
+  "publish",
+  "index",
+  "optimize",
+  "sponsor",
+] as const;
+export type ContentRecommendationType =
+  (typeof CONTENT_RECOMMENDATION_TYPES)[number];
+
+export const CONTENT_RECOMMENDATION_SOURCES = [
+  "visibility",
+  "brand_gap",
+  "schema",
+  "readiness",
+  "ads",
+] as const;
+export type ContentRecommendationSource =
+  (typeof CONTENT_RECOMMENDATION_SOURCES)[number];
+
+export const CONTENT_RECOMMENDATION_STATUSES = [
+  "open",
+  "done",
+  "dismissed",
+] as const;
+
+export const CONTENT_ITEM_ORIGINS = ["prompt", "title", "optimize"] as const;
+export type ContentItemOrigin = (typeof CONTENT_ITEM_ORIGINS)[number];
+
+export const CONTENT_ITEM_STATUSES = [
+  "brief",
+  "draft",
+  "ready",
+  "published",
+  "tracked",
+] as const;
+export type ContentItemStatus = (typeof CONTENT_ITEM_STATUSES)[number];
+
+export const CONTENT_GENERATION_STATUSES = [
+  "queued",
+  "running",
+  "failed",
+] as const;
+export type ContentGenerationStatus =
+  (typeof CONTENT_GENERATION_STATUSES)[number];
+
+export const CONTENT_INDEX_STATES = [
+  "submitted",
+  "indexed",
+  "not_indexed",
+  "unknown",
+] as const;
+export type ContentIndexState = (typeof CONTENT_INDEX_STATES)[number];
+
+export const CONTENT_VERSION_KINDS = [
+  "brief",
+  "generated",
+  "edited",
+  "source_import",
+] as const;
+export type ContentVersionKind = (typeof CONTENT_VERSION_KINDS)[number];
+
+export const CONTENT_SOURCE_EXCERPT_CHARS = 4000;
+export const CONTENT_MAX_SOURCE_CHARS = 50_000;
+
+export const UNVERIFIED_MARK_OPEN = "<mark data-unverified>";
+export const UNVERIFIED_MARK_CLOSE = "</mark>";
+
+const projectId = z.string().min(1);
+const isoDay = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .describe("YYYY-MM-DD (UTC day, inclusive)");
+const url = z.url({ protocol: /^https?$/ }).max(2048);
+
+export const contentOverviewSchema = z.object({
+  projectId,
+  from: isoDay,
+  to: isoDay,
+  recType: z.enum(CONTENT_RECOMMENDATION_TYPES).optional(),
+  libraryStatus: z.enum(CONTENT_ITEM_STATUSES).optional(),
+  indexState: z.enum(CONTENT_INDEX_STATES).optional(),
+  q: z.string().trim().max(200).optional(),
+});
+
+export const contentRecommendationsSchema = z.object({
+  projectId,
+  type: z.enum(CONTENT_RECOMMENDATION_TYPES).optional(),
+});
+
+// The service enforces which fields each origin requires, so the MCP tools
+// can still read `.shape` (a refine would remove it).
+export const createContentItemSchema = z.object({
+  projectId,
+  origin: z.enum(CONTENT_ITEM_ORIGINS),
+  promptId: z.string().min(1).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+  sourceText: z.string().trim().min(1).max(CONTENT_MAX_SOURCE_CHARS).optional(),
+  sourceUrl: url.optional(),
+});
+
+export const saveContentStepSchema = z.object({
+  projectId,
+  itemId: z.string().min(1),
+  step: z.enum(["knowledge", "style", "brief"]),
+  documentIds: z.array(z.string().min(1)).max(50).optional(),
+  style: z.enum(CONTENT_STYLE_KEYS).optional(),
+  briefMarkdown: z.string().max(20_000).optional(),
+});
+
+// Used by generateArticle and getItem.
+export const contentItemRefSchema = z.object({
+  projectId,
+  itemId: z.string().min(1),
+});
+
+export const saveContentVersionSchema = contentItemRefSchema.extend({
+  bodyMarkdown: z.string().min(1).max(200_000),
+});
+
+export const updateContentStatusSchema = contentItemRefSchema
+  .extend({
+    status: z.enum(["draft", "ready", "published"]),
+    publicationUrl: url.optional(),
+  })
+  .refine((v) => v.status !== "published" || !!v.publicationUrl, {
+    message: "Add the URL where the article is published.",
+    path: ["publicationUrl"],
+  });
+
+export const requestIndexingSchema = z.object({
+  projectId,
+  itemIds: z.array(z.string().min(1)).min(1).max(25),
+});
+
+export type ContentVersionView = {
+  id: string;
+  kind: ContentVersionKind;
+  bodyMarkdown: string;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type ContentChangeView = {
+  id: string;
+  position: number;
+  check: ReadinessCheck | null;
+  summary: string;
+  beforeText: string | null;
+  afterText: string | null;
+};
+
+type ReadinessCount = { passed: number; applicable: number };
+
+export type ContentItemView = {
+  id: string;
+  origin: ContentItemOrigin;
+  title: string;
+  style: ContentStyleKey;
+  status: ContentItemStatus;
+  generationStatus: ContentGenerationStatus | null;
+  promptId: string | null;
+  prompt: string | null;
+  authorId: string;
+  publicationUrl: string | null;
+  publishedAt: string | null;
+  indexState: ContentIndexState | null;
+  indexCheckedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  citations: number;
+  /** Latest kind=brief version. */
+  brief: ContentVersionView | null;
+  /** Latest of generated | edited | source_import. */
+  latest: ContentVersionView | null;
+  /** Newest first. */
+  versions: {
+    id: string;
+    kind: ContentVersionKind;
+    createdBy: string;
+    createdAt: string;
+  }[];
+  sources: {
+    id: string;
+    documentId: string | null;
+    title: string;
+    chars: number;
+  }[];
+  /** n/5 = covered.length */
+  coverage: { covered: KnowledgeMaterial[]; missing: KnowledgeMaterial[] };
+  /** Counted in wizard_chars. */
+  knowledgeBudget: { used: number; limit: number | null };
+  /** Optimize items: changes of the latest generated version, else []. */
+  changes: ContentChangeView[];
+  /** Optimize items only. */
+  readiness: { before: ReadinessCount; after: ReadinessCount | null } | null;
+};
+
+export type ContentRecommendationView = {
+  id: string;
+  type: ContentRecommendationType;
+  source: ContentRecommendationSource;
+  reasonKey: string;
+  priority: number;
+  promptId: string | null;
+  prompt: string | null;
+  contentItemId: string | null;
+  itemTitle: string | null;
+  url: string | null;
+  createdAt: string;
+};
+
+export type ContentRecommendationList = {
+  recommendations: ContentRecommendationView[];
+  counts: Record<ContentRecommendationType, number>;
+};
+
+export type ContentLibraryRow = {
+  id: string;
+  title: string;
+  origin: ContentItemOrigin;
+  status: ContentItemStatus;
+  generationStatus: ContentGenerationStatus | null;
+  promptId: string | null;
+  prompt: string | null;
+  authorId: string;
+  authorName: string | null;
+  publicationUrl: string | null;
+  publishedAt: string | null;
+  indexState: ContentIndexState | null;
+  indexCheckedAt: string | null;
+  citations: number;
+  updatedAt: string;
+};
+
+export type ContentOverview = ContentRecommendationList & {
+  chart: {
+    month: string;
+    written: number;
+    published: number;
+    indexed: number;
+  }[];
+  indexationRate: number | null;
+  library: ContentLibraryRow[];
+};

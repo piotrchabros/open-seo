@@ -1,6 +1,7 @@
 import type { WorkflowStep } from "cloudflare:workers";
 import { AuditRepository } from "@/server/features/audit/repositories/AuditRepository";
 import { JS_SHELL_ERROR } from "@/server/features/readiness/services/readinessAuditJob";
+import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
 import { claimAllowance, releaseAllowance } from "@/server/billing/allowances";
 import { AppError } from "@/server/lib/errors";
@@ -326,6 +327,9 @@ export async function runSchemaCheckJob(
       });
       return null;
     });
+    await pgStep(step, "content-recommendations", FREE_STEP, () =>
+      refreshRecommendationsQuietly(projectId),
+    );
   } catch (error) {
     await pgStep(step, "fail", FREE_STEP, async () => {
       // Read saved pages from the database: a replayed Workflow skips the

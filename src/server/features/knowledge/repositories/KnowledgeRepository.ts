@@ -564,12 +564,50 @@ async function releaseProjectChars(
     );
 }
 
+/** Live documents in visible catalogs, with the first `chars` characters of their text. */
+async function getDocumentExcerpts(
+  s: Scope,
+  documentIds: string[],
+  chars: number,
+): Promise<{ id: string; name: string; excerpt: string }[]> {
+  const pages = await Promise.all(
+    chunk(documentIds, IDS_PER_STATEMENT).map((ids) =>
+      db
+        .select({
+          id: knowledgeDocuments.id,
+          name: knowledgeDocuments.name,
+          excerpt: sql<string>`substr(${knowledgeDocumentTexts.content}, 1, ${chars})`,
+        })
+        .from(knowledgeDocuments)
+        .innerJoin(
+          knowledgeCatalogs,
+          eq(knowledgeCatalogs.id, knowledgeDocuments.catalogId),
+        )
+        .innerJoin(
+          knowledgeDocumentTexts,
+          eq(knowledgeDocumentTexts.documentId, knowledgeDocuments.id),
+        )
+        .where(
+          and(
+            visible(s),
+            eq(knowledgeDocuments.organizationId, s.organizationId),
+            isNull(knowledgeCatalogs.deletedAt),
+            isNull(knowledgeDocuments.deletedAt),
+            inArray(knowledgeDocuments.id, ids),
+          ),
+        ),
+    ),
+  );
+  return pages.flat();
+}
+
 export const KnowledgeRepository = {
   listCatalogs,
   listDocuments,
   listDocumentsOfTrashedCatalogs,
   listMaterials,
   getCatalog,
+  getDocumentExcerpts,
   getUsedChars,
   listActiveTopics,
   createCatalog,

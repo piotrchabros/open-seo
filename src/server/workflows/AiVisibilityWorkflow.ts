@@ -26,6 +26,7 @@ import {
   assessMentionBatch,
   planMentionAssessment,
 } from "@/server/features/ai-visibility/services/aiMentionAssessment";
+import { refreshRecommendationsAfterAiRun } from "@/server/features/content/services/contentRecommendations";
 import { runAiResearchSetup } from "@/server/features/ai-visibility/services/aiResearchKeywords";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo";
@@ -290,6 +291,9 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
       }
     };
     await assess("");
+    await pgStep(step, "content-recommendations", FREE_STEP, () =>
+      refreshRecommendationsAfterAiRun(runId),
+    );
     const lateStart = pending.length;
     const lateUntil = event.timestamp.getTime() + LATE_READS_FOR_MS;
     for (let round = 1; pending.length > 0; round++) {

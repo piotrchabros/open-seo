@@ -11,6 +11,7 @@ import {
 } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import { rowsFor } from "@/server/features/ai-visibility/services/aiVisibilityRows";
 import { KnowledgeService } from "@/server/features/knowledge/services/KnowledgeService";
+import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
 import { releaseAllowance } from "@/server/billing/allowances";
@@ -172,6 +173,9 @@ export async function runBrandAnalysisJob(
       });
       return null;
     });
+    await pgStep(step, "content-recommendations", FREE_STEP, () =>
+      refreshRecommendationsQuietly(projectId),
+    );
   } catch (error) {
     await pgStep(step, "fail", FREE_STEP, async () => {
       await repo.completeRun(projectId, runId, {

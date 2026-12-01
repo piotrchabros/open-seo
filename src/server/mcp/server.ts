@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one registry of every MCP tool; each feature appends its import and register call here */
 import {
   getAiVisibilityTrackerTool,
   generateAiVisibilityPromptsTool,
@@ -42,6 +43,11 @@ import {
   getAiReadinessAuditTool,
   runAiReadinessAuditTool,
 } from "@/server/mcp/tools/ai-readiness-tools";
+import {
+  generateArticleTool,
+  getContentItemTool,
+  getContentRecommendationsTool,
+} from "@/server/mcp/tools/content-tools";
 import {
   addKnowledgeDocumentTool,
   listKnowledgeTool,
@@ -382,6 +388,9 @@ export function registerOpenSeoTools(
   register(getBrandAnalysisTool);
   register(listKnowledgeTool);
   register(addKnowledgeDocumentTool);
+  register(getContentRecommendationsTool);
+  register(generateArticleTool);
+  register(getContentItemTool);
 }
 
 export function createOpenSeoMcpServer(
