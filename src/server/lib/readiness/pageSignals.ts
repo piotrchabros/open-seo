@@ -13,6 +13,8 @@ export interface PageSignals {
   /** An <ol> opened right after a "how to" style heading. */
   howToList: boolean;
   firstParagraphAfterH1: string | null;
+  /** First paragraph after each heading, before the next heading. */
+  headingAnswers: Array<{ heading: string; answer: string }>;
   /** <p> and <li> text outside page chrome, joined with newlines. */
   paragraphText: string;
   hasAuthor: boolean;
@@ -61,6 +63,8 @@ export function extractPageSignals(html: string): PageSignals {
   let tableCount = 0;
   let howToList = false;
   let firstParagraphAfterH1: string | null = null;
+  const headingAnswers: PageSignals["headingAnswers"] = [];
+  let pendingHeading: string | null = null;
   let hasAuthor = false;
   let hasDate = false;
 
@@ -85,6 +89,12 @@ export function extractPageSignals(html: string): PageSignals {
     }
     if (isParagraph && sawH1 && firstParagraphAfterH1 === null) {
       firstParagraphAfterH1 = text;
+    }
+    if (isParagraph && pendingHeading !== null) {
+      if (headingAnswers.length < MAX_HEADINGS) {
+        headingAnswers.push({ heading: pendingHeading, answer: text });
+      }
+      pendingHeading = null;
     }
   };
 
@@ -160,6 +170,7 @@ export function extractPageSignals(html: string): PageSignals {
           headings.push({ level: openHeading.level, text });
         }
         latestHeadingIsHowTo = HOW_TO_HEADING.test(text);
+        pendingHeading = text && chromeDepth === 0 ? text : null;
         if (openHeading.level === 1) sawH1 = true;
         openHeading = null;
       }
@@ -175,6 +186,7 @@ export function extractPageSignals(html: string): PageSignals {
     tableCount,
     howToList,
     firstParagraphAfterH1,
+    headingAnswers,
     paragraphText: paragraphs.join("\n").slice(0, MAX_PARAGRAPH_CHARS),
     hasAuthor,
     hasDate,

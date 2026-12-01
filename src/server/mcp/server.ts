@@ -42,6 +42,11 @@ import {
   getAiReadinessAuditTool,
   runAiReadinessAuditTool,
 } from "@/server/mcp/tools/ai-readiness-tools";
+import {
+  checkSchemaMarkupTool,
+  generateSchemaMarkupTool,
+  getSchemaRecommendationsTool,
+} from "@/server/mcp/tools/schema-markup-tools";
 import { submitIndexNowUrlsTool } from "@/server/mcp/tools/submit-indexnow-urls";
 import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
 import { getBacklinksOverviewTool } from "@/server/mcp/tools/get-backlinks-overview";
@@ -360,6 +365,9 @@ export function registerOpenSeoTools(
   register(runAiReadinessAuditTool);
   register(getAiReadinessAuditTool);
   register(getAiTrafficTool);
+  register(checkSchemaMarkupTool);
+  register(getSchemaRecommendationsTool);
+  register(generateSchemaMarkupTool);
 }
 
 export function createOpenSeoMcpServer(

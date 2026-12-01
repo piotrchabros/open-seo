@@ -16,7 +16,7 @@ const FREE_STEP = {
   timeout: "2 minutes" as const,
 };
 
-const JS_SHELL_ERROR =
+export const JS_SHELL_ERROR =
   "The page builds its content with JavaScript, so it could not be checked.";
 const STOPPED_ERROR = "The audit stopped before this URL was checked.";
 
