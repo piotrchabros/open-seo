@@ -1,7 +1,12 @@
-import type { ReactNode } from "react";
-import { createColumnHelper } from "@tanstack/react-table";
+import { useMemo, useState, type ReactNode } from "react";
+import { createColumnHelper, type SortingState } from "@tanstack/react-table";
+import { ExportMenu } from "@/client/components/ExportMenu";
 import { GoogleConnectionCard } from "@/client/features/integrations/GoogleConnectionCard";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
+import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
+import { SortableHeader } from "@/client/components/table/SortableHeader";
+import { Input } from "@/client/components/ui/input";
+import { exportRows } from "@/client/lib/exportRows";
 import {
   formatCount,
   formatPercent,
@@ -118,38 +123,96 @@ function AiReferrals({ ga4 }: { ga4: Ga4Overview }) {
   );
 }
 
-const sourceHelper = createColumnHelper<Ga4Overview["sources"][number]>();
+type Source = Ga4Overview["sources"][number];
+
+const sourceHelper = createColumnHelper<Source>();
 const sourceColumns = [
-  sourceHelper.accessor("sourceMedium", { header: "Source / medium" }),
+  sourceHelper.accessor("sourceMedium", {
+    header: ({ column }) => (
+      <SortableHeader column={column} label="Source / medium" />
+    ),
+  }),
   sourceHelper.accessor("sessions", {
-    header: "Sessions",
+    header: ({ column }) => <SortableHeader column={column} label="Sessions" />,
     cell: ({ getValue }) => formatCount(getValue()),
   }),
   sourceHelper.accessor("keyEvents", {
-    header: "Key events",
+    header: ({ column }) => (
+      <SortableHeader column={column} label="Key events" />
+    ),
     cell: ({ getValue }) => formatCount(getValue()),
   }),
 ];
 
+function exportSources(sources: Source[]) {
+  return exportRows({
+    format: "csv",
+    feature: "ai-traffic",
+    headers: ["Source / medium", "Sessions", "Engaged sessions", "Key events"],
+    rows: sources.map((s) => [
+      s.sourceMedium,
+      s.sessions,
+      s.engagedSessions,
+      s.keyEvents,
+    ]),
+    filename: "ai-referral-sources",
+  });
+}
+
 function SourcesTable({ sources }: { sources: Ga4Overview["sources"] }) {
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [query, setQuery] = useState("");
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle
+      ? sources.filter((s) => s.sourceMedium.toLowerCase().includes(needle))
+      : sources;
+  }, [sources, query]);
   const table = useDataTable({
-    data: sources,
+    data: rows,
     columns: sourceColumns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    withSorting: true,
   });
   return (
     <Panel title="Referral sources">
       <DataTable
         table={table}
         empty={{ title: "No AI referral sessions in range" }}
+        isFiltered={query.trim() !== ""}
+        onClearFilters={() => setQuery("")}
+        toolbar={
+          <DataTableToolbar
+            actions={
+              <ExportMenu
+                actions={["csv"]}
+                onExport={() => void exportSources(rows)}
+              />
+            }
+          >
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filter by source"
+              aria-label="Filter referral sources"
+              className="h-8 w-40"
+            />
+          </DataTableToolbar>
+        }
       />
     </Panel>
   );
 }
 
-const pageHelper = createColumnHelper<Ga4Overview["landingPages"][number]>();
+type LandingPage = Ga4Overview["landingPages"][number];
+
+const pageHelper = createColumnHelper<LandingPage>();
 const pageColumns = [
   pageHelper.accessor("landingPage", {
-    header: "Landing page",
+    header: ({ column }) => (
+      <SortableHeader column={column} label="Landing page" />
+    ),
     cell: ({ getValue }) => (
       <span className="block max-w-xs truncate font-mono text-xs">
         {getValue()}
@@ -157,22 +220,84 @@ const pageColumns = [
     ),
   }),
   pageHelper.accessor("sessions", {
-    header: "Sessions",
+    header: ({ column }) => <SortableHeader column={column} label="Sessions" />,
     cell: ({ getValue }) => formatCount(getValue()),
   }),
   pageHelper.accessor("engagementRate", {
-    header: "Engagement",
+    header: ({ column }) => (
+      <SortableHeader column={column} label="Engagement" />
+    ),
     cell: ({ getValue }) => formatPercent(getValue()),
   }),
 ];
 
+function exportPages(pages: LandingPage[]) {
+  return exportRows({
+    format: "csv",
+    feature: "ai-traffic",
+    headers: [
+      "Host",
+      "Landing page",
+      "Sessions",
+      "Engagement rate",
+      "Key events",
+    ],
+    rows: pages.map((p) => [
+      p.hostName,
+      p.landingPage,
+      p.sessions,
+      p.engagementRate,
+      p.keyEvents,
+    ]),
+    filename: "ai-landing-pages",
+  });
+}
+
 function LandingPagesTable({ pages }: { pages: Ga4Overview["landingPages"] }) {
-  const table = useDataTable({ data: pages, columns: pageColumns });
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [query, setQuery] = useState("");
+  const rows = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return needle
+      ? pages.filter(
+          (p) =>
+            p.landingPage.toLowerCase().includes(needle) ||
+            p.hostName.toLowerCase().includes(needle),
+        )
+      : pages;
+  }, [pages, query]);
+  const table = useDataTable({
+    data: rows,
+    columns: pageColumns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    withSorting: true,
+  });
   return (
     <Panel title="Top landing pages">
       <DataTable
         table={table}
         empty={{ title: "No AI landing pages in range" }}
+        isFiltered={query.trim() !== ""}
+        onClearFilters={() => setQuery("")}
+        toolbar={
+          <DataTableToolbar
+            actions={
+              <ExportMenu
+                actions={["csv"]}
+                onExport={() => void exportPages(rows)}
+              />
+            }
+          >
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filter by page"
+              aria-label="Filter landing pages"
+              className="h-8 w-40"
+            />
+          </DataTableToolbar>
+        }
       />
     </Panel>
   );

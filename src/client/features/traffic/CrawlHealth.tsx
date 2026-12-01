@@ -2,9 +2,13 @@ import { useMemo, useState } from "react";
 import { createColumnHelper } from "@tanstack/react-table";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
-import { DataTableTabs } from "@/client/components/table/DataTableToolbar";
+import {
+  DataTableTabs,
+  DataTableToolbar,
+} from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { Badge } from "@/client/components/ui/badge";
+import { Input } from "@/client/components/ui/input";
 import { TabsTrigger } from "@/client/components/ui/tabs";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
 import { StatCard } from "./TrafficShell";
@@ -119,9 +123,19 @@ export function CrawlHealth({
   exportName: string;
 }) {
   const [tab, setTab] = useState<StatusClass>(4);
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
   const rows = useMemo(
-    () => health.problems.filter((p) => Math.floor(p.status / 100) === tab),
-    [health.problems, tab],
+    () =>
+      health.problems.filter(
+        (p) =>
+          Math.floor(p.status / 100) === tab &&
+          (needle === "" ||
+            [p.path, p.name, p.operator, p.botId].some((field) =>
+              field.toLowerCase().includes(needle),
+            )),
+      ),
+    [health.problems, tab, needle],
   );
   const table = useDataTable({
     data: rows,
@@ -162,28 +176,44 @@ export function CrawlHealth({
           title: `No ${tab}xx responses`,
           description: "Bots didn't hit any URLs with this status.",
         }}
+        isFiltered={needle !== ""}
+        onClearFilters={() => setQuery("")}
         toolbar={
-          <DataTableTabs
-            value={String(tab)}
-            onValueChange={(value) => {
-              const next = PROBLEM_TABS.find((c) => String(c.value) === value);
-              if (next) setTab(next.value);
-            }}
-            actions={
-              <ExportMenu
-                actions={EXPORT_ACTIONS}
-                onExport={(format) =>
-                  void exportProblems(rows, format, exportName)
-                }
+          <>
+            <DataTableTabs
+              description="Problem URLs come from raw hits, which are kept for 30 days. Longer ranges list only the last 30 days."
+              value={String(tab)}
+              onValueChange={(value) => {
+                const next = PROBLEM_TABS.find(
+                  (c) => String(c.value) === value,
+                );
+                if (next) setTab(next.value);
+              }}
+              actions={
+                <ExportMenu
+                  actions={EXPORT_ACTIONS}
+                  onExport={(format) =>
+                    void exportProblems(rows, format, exportName)
+                  }
+                />
+              }
+            >
+              {PROBLEM_TABS.map((c) => (
+                <TabsTrigger key={c.value} value={String(c.value)}>
+                  {c.label}
+                </TabsTrigger>
+              ))}
+            </DataTableTabs>
+            <DataTableToolbar>
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Filter by path or bot"
+                aria-label="Filter problem URLs by path or bot"
+                className="h-8 w-56"
               />
-            }
-          >
-            {PROBLEM_TABS.map((c) => (
-              <TabsTrigger key={c.value} value={String(c.value)}>
-                {c.label}
-              </TabsTrigger>
-            ))}
-          </DataTableTabs>
+            </DataTableToolbar>
+          </>
         }
       />
     </section>

@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { createColumnHelper } from "@tanstack/react-table";
+import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { Map as MapIcon, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
@@ -13,6 +13,8 @@ import { EmptyState } from "@/client/components/EmptyState";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { QueryState } from "@/client/components/QueryState";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
+import { SortableHeader } from "@/client/components/table/SortableHeader";
+import { stringNullsLast } from "@/client/components/table/nullSafeSort";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
@@ -37,6 +39,7 @@ import {
   formatDay,
   sitemapCoverageQueryOptions,
   trafficKey,
+  trafficSetupQueryOptions,
   type SitemapCoverageData,
 } from "./queries";
 import { StatCard } from "./TrafficShell";
@@ -70,24 +73,32 @@ const STATUS_BADGE = {
   never: { label: "Never visited", variant: "outline" },
 } as const;
 
+const STATUS_RANK = { recent: 0, stale: 1, never: 2 } as const;
+
 const botName = (id: string | null) =>
   id ? (AI_BOTS.find((bot) => bot.id === id)?.name ?? id) : "—";
 
 const columnHelper = createColumnHelper<Row>();
 const columns = [
   columnHelper.accessor("path", {
-    header: "Path",
+    header: ({ column }) => <SortableHeader column={column} label="Path" />,
     cell: ({ getValue }) => (
       <span className="block max-w-sm truncate text-xs">{getValue()}</span>
     ),
   }),
   columnHelper.accessor("source", { header: "Source" }),
   columnHelper.accessor("lastmod", {
-    header: "Last modified",
+    header: ({ column }) => (
+      <SortableHeader column={column} label="Last modified" />
+    ),
+    sortingFn: stringNullsLast,
     cell: ({ getValue }) => formatOptionalDay(getValue()),
   }),
   columnHelper.accessor("lastVisit", {
-    header: "Last visit",
+    header: ({ column }) => (
+      <SortableHeader column={column} label="Last visit" />
+    ),
+    sortingFn: stringNullsLast,
     cell: ({ getValue }) => formatOptionalDay(getValue()),
   }),
   columnHelper.accessor("lastBot", {
@@ -95,7 +106,9 @@ const columns = [
     cell: ({ getValue }) => botName(getValue()),
   }),
   columnHelper.accessor("status", {
-    header: "Status",
+    header: ({ column }) => <SortableHeader column={column} label="Status" />,
+    sortingFn: (a, b) =>
+      STATUS_RANK[a.original.status] - STATUS_RANK[b.original.status],
     cell: ({ getValue }) => {
       const badge = STATUS_BADGE[getValue()];
       return <Badge variant={badge.variant}>{badge.label}</Badge>;
@@ -116,6 +129,8 @@ export function SitemapCoverage({ projectId }: { projectId: string }) {
   const [sitemapUrl, setSitemapUrl] = useState("");
   const [confirmingRemove, setConfirmingRemove] = useState(false);
   const queryClient = useQueryClient();
+  const setup = useQuery(trafficSetupQueryOptions(projectId));
+  const lastHitAt = setup.data?.connected ? setup.data.lastHitAt : null;
 
   const input: SitemapCoverageInput = {
     projectId,
@@ -188,6 +203,9 @@ export function SitemapCoverage({ projectId }: { projectId: string }) {
                 <p className="text-sm text-muted-foreground">
                   {data.sitemapUrl ?? "Auto-discovered sitemap"} · synced{" "}
                   {formatDay(data.syncedAt.slice(0, 10))}
+                  {lastHitAt
+                    ? ` · data until ${formatDay(lastHitAt.slice(0, 10))}`
+                    : null}
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
                   {syncControls}
@@ -316,10 +334,14 @@ function CoverageTable({
   rows: Row[];
   filters: React.ReactNode;
 }) {
+  const [sorting, setSorting] = useState<SortingState>([]);
   const table = useDataTable({
     data: rows,
     columns,
     getRowId: (row) => row.path,
+    state: { sorting },
+    onSortingChange: setSorting,
+    withSorting: true,
   });
   return (
     <DataTable
