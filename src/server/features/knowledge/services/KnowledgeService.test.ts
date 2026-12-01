@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import type * as RuntimeEnv from "@/server/lib/runtime-env";
 import { KnowledgeService } from "./KnowledgeService";
 
 const { testDb, createWorkflow } = await vi.hoisted(async () => {
@@ -18,7 +19,7 @@ vi.mock("@/db", () => ({
 vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
 // Hosted billing so the character limit applies (600,000 on no plan).
 vi.mock("@/server/lib/runtime-env", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/server/lib/runtime-env")>()),
+  ...(await importOriginal<typeof RuntimeEnv>()),
   isHostedServerAuthMode: async () => true,
   getOptionalEnvValue: async () => undefined,
 }));

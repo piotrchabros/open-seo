@@ -17,7 +17,7 @@ export function capKnowledgeText(text: string): string {
 }
 
 function startsWith(bytes: Uint8Array, signature: string): boolean {
-  return [...signature].every((ch, i) => bytes[i] === ch.charCodeAt(0));
+  return signature.split("").every((ch, i) => bytes[i] === ch.charCodeAt(0));
 }
 
 function decodeText(bytes: Uint8Array): string {
