@@ -34,5 +34,13 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Read and update a project's shared context: business, goal, positioning, writing preferences, competitors, key pages, and a research log (free, no credits).
 - Save and read HTML reports on a project (free, no credits). New reports are private. On hosted OpenSEO, explicitly ask the agent to publish with `set_report_sharing` (`public: true`) or revoke the link (`public: false`). `get_report` returns `report.shareUrl` for an existing public link, or `null` when unavailable.
 - List a project's report templates, and save a reusable report brief to the project (free, no credits).
+- Run an [AI readiness audit](/docs/ai-readiness) on a site and read its results. Runs count against your monthly audit allowance; reading results uses no credits.
+- Check a page or whole site for [schema markup](/docs/schema-markup), read recommendations, and generate JSON-LD. Whole-site checks count against your monthly allowance; reads use no credits.
+- Read [prompt intelligence](/docs/prompt-intelligence) ratings for tracked prompts and override a prompt's classification (free, no credits).
+- Run a [brand analysis](/docs/brand-analysis) (uses credits and counts against your monthly allowance) and read a saved one (free, no credits).
+- List [knowledge base](/docs/knowledge-base) documents and add text or URL documents. Listing is free; automatic tagging of added documents uses credits.
+- Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
+- Read [AI ads](/docs/ai-ads) data (free, no credits).
+- Read period metrics for [AI visibility](/docs/ai-visibility) (free, no credits).
 
 To connect an agent, see [Set up OpenSEO MCP](/docs/mcp).

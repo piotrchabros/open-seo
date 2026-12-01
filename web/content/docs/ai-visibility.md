@@ -18,18 +18,47 @@ Add your website, then complete the setup shown on the AI visibility pages. Rese
 
 The trend chart includes manual and scheduled checks, using the latest finished run per day. Review and export saved results without using credits.
 
+### Overview and Answers
+
+The **Overview** tab summarizes finished runs for a date range and an engine filter. Branded prompts and failed collections are left out, and a footnote shows how many failed collections were excluded.
+
+- **Visibility:** the share of answers that mention your brand.
+- **Reach Index:** visibility blended across engines. Every engine has the same weight, because public usage figures are not comparable across them.
+- **Average position:** where your brand is first mentioned among tracked brands. 1 is best.
+- **Citation rate:** the share of answers that cite your site as a source.
+- **Sentiment:** a bar showing how many answers describe your brand as **Positive**, **Neutral**, or **Negative**, plus **Not assessed**.
+- **Visibility by engine:** a chart comparing engines over the range.
+- **Topics and prompts:** a table of visibility, reach, and average position for each topic and prompt.
+- **Biggest movers:** the ten prompts whose visibility changed most compared with the previous period of the same length. Both periods need at least 7 days, so pick a longer range if it asks you to.
+
+The **Answers** tab lists each collected answer under its date and prompt, marked **Mentioned** or **Not mentioned** with a sentiment badge. Filter by brand (yours or a competitor) and by sentiment. With **All brands** selected, the list shows answers that mention at least one tracked brand. It shows the first 300 answers that match.
+
+### Tracking settings
+
+Two switches in the Tracking settings control extra analysis:
+
+- **Analyse sentiment:** rates how each answer presents your brand and competitors. It is on by default. Answers collected while it is off are not analysed later.
+- **Track ads:** collects the ads shown in answers. See [AI ads](/docs/ai-ads).
+
 ## Credits and cost
 
 Prompt research costs about $0.25 in credits per keyword. Explorer charges actual usage for uncached answers. Tracking shows a cost estimate before a check or schedule is started and bills each check as it collects answers. Run now collects live answers, which usually arrive within a minute and cost more per answer than scheduled checks. Checks stop when your credits run out.
+
+Sentiment analysis is billed as used under **AI Mention Assessment**, and a check's estimate shows it as a separate line. Reading the Overview and Answers tabs uses no credits.
 
 Tracking collects ChatGPT and Gemini answers from their consumer sites. Claude and Perplexity have no consumer-site collection, so every check, scheduled or Run now, asks their model API at live API pricing, which costs more per answer.
 
 On hosted OpenSEO, Prompt Research and Prompt Explorer require the paid plan; prompt tracking only needs credits. Setup research uses available credits and is billed after completion.
 
-Self-hosted users pay providers directly: set `DATAFORSEO_API_KEY` for research and answer collection, and `OPENROUTER_API_KEY` for setup research, Prompt Research, and generated prompt suggestions. See the [self-hosting guides](/docs/self-hosting).
+Self-hosted users pay providers directly: set `DATAFORSEO_API_KEY` for research and answer collection, and `OPENROUTER_API_KEY` for setup research, Prompt Research, and generated prompt suggestions. Sentiment analysis also needs `OPENROUTER_API_KEY`; without it the sentiment bar asks for an AI model key. See the [self-hosting guides](/docs/self-hosting).
 
 ## Use your assistant
 
-Connect [OpenSEO MCP](/docs/mcp) to research prompts, configure tracking and read saved results from your assistant. For a one-off answer, ask the assistant to use `explore_prompt`; it defaults to ChatGPT.
+Connect [OpenSEO MCP](/docs/mcp) to research prompts, configure tracking and read saved results from your assistant. Ask for `get_ai_visibility_metrics` to get visibility, reach, position, and citation rate by engine, topic, or prompt for a date range. For a one-off answer, ask the assistant to use `explore_prompt`; it defaults to ChatGPT.
 
 Use [AI Prompt Research](/docs/skills/ai-prompt-research) to find questions before tracking, or [AI Visibility Audit](/docs/skills/ai-visibility-audit) to investigate improvements using answers and cited pages.
+
+## Related pages
+
+- [Prompt intelligence](/docs/prompt-intelligence)
+- [Brand analysis](/docs/brand-analysis)
