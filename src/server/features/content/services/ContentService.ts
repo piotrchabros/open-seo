@@ -4,8 +4,12 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import { checkMarkdownReadiness } from "./contentReadiness";
-import { refreshRecommendations } from "./contentRecommendations";
 import {
+  refreshRecommendations,
+  refreshRecommendationsQuietly,
+} from "./contentRecommendations";
+import {
+  assertAllowanceLeft,
   claimAllowance,
   getAllowanceUsage,
   releaseAllowance,
@@ -94,6 +98,10 @@ const scopeOf = (customer: Customer): Scope => ({
 async function wizardLimit(organizationId: string): Promise<number | null> {
   if (!(await isHostedServerAuthMode())) return null;
   return limitFor("wizard_chars", await getPaidPlanId(organizationId), true);
+}
+
+async function estimatedCredits(): Promise<number | null> {
+  return (await isHostedServerAuthMode()) ? ARTICLE_ESTIMATED_CREDITS : null;
 }
 
 async function languageOf(projectId: string): Promise<string> {
@@ -509,27 +517,13 @@ async function saveStep(
   return loadItem(scope, itemId);
 }
 
-async function generateArticle(
-  input: WithCustomer<typeof contentItemRefSchema>,
-): Promise<{ queued: true }> {
-  const { customer, itemId } = input;
-  const { projectId, organizationId } = customer;
+/** Refuses a generation that has no key, credits or allowance left; claimAllowance still guards the race. */
+async function assertCanGenerate(customer: Customer): Promise<void> {
   if (!getOpenRouterAccess(env))
     throw new AppError(
       "VALIDATION_ERROR",
       "Article generation needs an OpenRouter API key (OPENROUTER_API_KEY).",
     );
-  const item = await repo.getItem(projectId, itemId);
-  if (!item) throw itemNotFound();
-  const generating = () =>
-    new AppError("CONFLICT", "This article is already being generated.");
-  if (
-    (item.generationStatus === "queued" ||
-      item.generationStatus === "running") &&
-    !(await takeOverStaleGeneration(item, organizationId))
-  )
-    throw generating();
-
   if (await isHostedServerAuthMode()) {
     // getOrCreate: an org's first article can come before its Autumn customer.
     const { id } = await getOrCreateOrganizationCustomer(customer);
@@ -545,6 +539,26 @@ async function generateArticle(
         "Not enough credits to generate this article.",
       );
   }
+  await assertAllowanceLeft(customer.organizationId, ALLOWANCE);
+}
+
+async function generateArticle(
+  input: WithCustomer<typeof contentItemRefSchema>,
+): Promise<{ queued: true }> {
+  const { customer, itemId } = input;
+  const { projectId, organizationId } = customer;
+  const item = await repo.getItem(projectId, itemId);
+  if (!item) throw itemNotFound();
+  const generating = () =>
+    new AppError("CONFLICT", "This article is already being generated.");
+  if (
+    (item.generationStatus === "queued" ||
+      item.generationStatus === "running") &&
+    !(await takeOverStaleGeneration(item, organizationId))
+  )
+    throw generating();
+
+  await assertCanGenerate(customer);
 
   if (item.origin === "optimize") {
     if (!(await repo.latestVersion(projectId, itemId, ["source_import"])))
@@ -613,6 +627,48 @@ async function generateArticle(
     throw error;
   }
   return { queued: true };
+}
+
+/**
+ * Creates an item and queues its generation in one request. A refusal deletes
+ * the item, so nothing is left behind; generateArticle already releases its
+ * allowance when it throws after claiming, and the job exits if the item is
+ * gone.
+ */
+async function createAndGenerate(input: {
+  customer: Customer;
+  promptId?: string;
+  title?: string;
+  documentIds?: string[];
+  style?: z.infer<typeof saveContentStepSchema>["style"];
+}): Promise<{
+  itemId: string;
+  proposedPrompt?: string;
+  estimatedCredits: number | null;
+}> {
+  const { customer, promptId, title, documentIds, style } = input;
+  const { projectId } = customer;
+  // Before createItem, so a refused title request never pays for proposePrompt.
+  await assertCanGenerate(customer);
+  const created = await createItem({
+    customer,
+    origin: promptId ? "prompt" : "title",
+    promptId,
+    title,
+  });
+  const { itemId } = created;
+  try {
+    if (documentIds?.length)
+      await saveStep({ customer, itemId, step: "knowledge", documentIds });
+    if (style) await saveStep({ customer, itemId, step: "style", style });
+    await generateArticle({ customer, itemId });
+  } catch (error) {
+    await repo.deleteItem(projectId, itemId);
+    // Reopens the prompt's write recommendation that createItem closed.
+    await refreshRecommendationsQuietly(projectId);
+    throw error;
+  }
+  return { ...created, estimatedCredits: await estimatedCredits() };
 }
 
 async function saveVersion(
@@ -746,22 +802,31 @@ async function loadItem(
         generationError: "INTERNAL_ERROR" as const,
       }
     : found;
-  const [brief, latest, versions, sources, citations, limit, articleUsage] =
-    await Promise.all([
-      repo.latestVersion(projectId, itemId, ["brief"]),
-      repo.latestVersion(projectId, itemId, [
-        "generated",
-        "edited",
-        "source_import",
-      ]),
-      repo.listVersions(projectId, itemId),
-      repo.listSources(projectId, itemId),
-      item.publicationUrl
-        ? repo.citationCounts(projectId, [item.publicationUrl])
-        : new Map<string, number>(),
-      wizardLimit(scope.organizationId),
-      getAllowanceUsage(scope.organizationId, ALLOWANCE),
-    ]);
+  const [
+    brief,
+    latest,
+    versions,
+    sources,
+    citations,
+    limit,
+    articleUsage,
+    estimated,
+  ] = await Promise.all([
+    repo.latestVersion(projectId, itemId, ["brief"]),
+    repo.latestVersion(projectId, itemId, [
+      "generated",
+      "edited",
+      "source_import",
+    ]),
+    repo.listVersions(projectId, itemId),
+    repo.listSources(projectId, itemId),
+    item.publicationUrl
+      ? repo.citationCounts(projectId, [item.publicationUrl])
+      : new Map<string, number>(),
+    wizardLimit(scope.organizationId),
+    getAllowanceUsage(scope.organizationId, ALLOWANCE),
+    estimatedCredits(),
+  ]);
 
   const documentIds = new Set(
     sources.flatMap((s) => (s.documentId ? [s.documentId] : [])),
@@ -836,6 +901,7 @@ async function loadItem(
       limit,
     },
     articleUsage,
+    estimatedCredits: estimated,
     changes,
     readiness,
   };
@@ -866,6 +932,7 @@ export const ContentService = {
   createItemFromFile,
   saveStep,
   generateArticle,
+  createAndGenerate,
   saveVersion,
   updateStatus,
   requestIndexing,

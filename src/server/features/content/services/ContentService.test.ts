@@ -130,20 +130,36 @@ beforeEach(async () => {
   });
 });
 
-it("a write recommendation for a high-priority prompt closes once an item exists for it", async () => {
-  const writeRows = async () =>
-    (
-      await ContentService.listRecommendations({
-        projectId: "project",
-        type: "write",
-      })
-    ).recommendations.map((r) => r.promptId);
+const writeRows = async () =>
+  (
+    await ContentService.listRecommendations({
+      projectId: "project",
+      type: "write",
+    })
+  ).recommendations.map((r) => r.promptId);
 
+it("a write recommendation for a high-priority prompt closes once an item exists for it", async () => {
   await refreshRecommendations("project");
   expect(await writeRows()).toEqual([promptId]);
 
   await ContentService.createItem({ customer, origin: "prompt", promptId });
   expect(await writeRows()).toEqual([]);
+});
+
+it("a generate request refused after its item is created leaves no item and reopens the prompt's write recommendation", async () => {
+  await refreshRecommendations("project");
+  expect(await writeRows()).toEqual([promptId]);
+
+  await expect(
+    ContentService.createAndGenerate({
+      customer,
+      promptId,
+      documentIds: ["missing"],
+    }),
+  ).rejects.toThrow("Document not found.");
+  expect(await ContentRepository.listItems("project", {})).toEqual([]);
+  expect(await writeRows()).toEqual([promptId]);
+  expect(createWorkflow).not.toHaveBeenCalled();
 });
 
 it("generation keeps the user's brief and marks unsourced paragraphs", async () => {

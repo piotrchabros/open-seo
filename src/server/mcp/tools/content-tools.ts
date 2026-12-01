@@ -124,13 +124,14 @@ export const generateArticleTool = {
   config: {
     title: "Generate article",
     description:
-      "Write an article for a tracked prompt or a title, grounded in the project's knowledge documents. Pass exactly one of promptId or title. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Paragraphs the sources do not support are wrapped in <mark data-unverified> so you can review or rewrite them.",
+      "Write an article for a tracked prompt or a title, grounded in the project's knowledge documents. Pass exactly one of promptId or title. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Paragraphs the sources do not support are wrapped in <mark data-unverified> so you can review or rewrite them. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, or an unknown document) creates nothing.",
     inputSchema: generateInputSchema,
     outputSchema: z.looseObject({
       itemId: z.string(),
       status: z.enum(CONTENT_ITEM_STATUSES),
       generationStatus: z.literal("queued"),
       proposedPrompt: z.string().nullable(),
+      estimatedCredits: z.number().nullable(),
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -149,37 +150,23 @@ export const generateArticleTool = {
       );
     }
     const customer = { ...context.billing, projectId };
-    const { itemId, proposedPrompt } = await ContentService.createItem({
-      customer,
-      origin: promptId ? "prompt" : "title",
-      promptId,
-      title,
-    });
-    if (documentIds?.length) {
-      await ContentService.saveStep({
+    const { itemId, proposedPrompt, estimatedCredits } =
+      await ContentService.createAndGenerate({
         customer,
-        itemId,
-        step: "knowledge",
+        promptId,
+        title,
         documentIds,
-      });
-    }
-    if (style) {
-      await ContentService.saveStep({
-        customer,
-        itemId,
-        step: "style",
         style,
       });
-    }
-    await ContentService.generateArticle({ customer, itemId });
     return mcpResponse({
-      text: `Queued article ${itemId}. Poll get_content_item until generationStatus is null or failed.`,
+      text: `Queued article ${itemId}${estimatedCredits !== null ? ` (needs about ${estimatedCredits} credits)` : ""}. Poll get_content_item until generationStatus is null or failed.`,
       meta: buildProjectMeta(context, projectId, contentPath(projectId)),
       structuredContent: {
         itemId,
         status: "brief" as const,
         generationStatus: "queued" as const,
         proposedPrompt: proposedPrompt ?? null,
+        estimatedCredits,
       },
     });
   }),

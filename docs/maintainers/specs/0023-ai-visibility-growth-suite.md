@@ -1,6 +1,6 @@
 # AI visibility growth suite
 
-AI visibility started as a way to measure what AI assistants say about a brand. The growth suite extends it from measuring answers to acting on them: judging how answers describe the brand, checking whether pages are easy for AI to read and cite, fixing the structured data that is missing, deciding which prompts matter, explaining where competitors win, feeding the company's own material into that work, and watching which bots visit the site and who advertises in AI answers.
+AI visibility started as a way to measure what AI assistants say about a brand. The growth suite extends it from measuring answers to acting on them: judging how answers describe the brand, checking whether pages are easy for AI to read and cite, fixing the structured data that is missing, deciding which prompts matter, explaining where competitors win, feeding the company's own material into that work, turning gaps into articles and following them until AI answers cite them, and watching which bots visit the site and who advertises in AI answers.
 
 Each capability is a page in the app with a matching set of agent tools. The sections below cover the foundations they share, then each capability in turn.
 
@@ -8,7 +8,7 @@ Each capability is a page in the app with a matching set of agent tools. The sec
 
 ### Background jobs
 
-Readiness audits, whole-site schema checks, prompt rating, brand analysis and knowledge ingestion all run longer than a request should. They share one background job runner whose payload says which kind of job to run. Each feature keeps its own status record, so there is no generic job table to keep consistent. Steps that spend money run once and are never retried, so a transient failure cannot bill twice. Steps that only fetch and parse retry normally. Mention assessment is the exception: it belongs to the same run as the answers it judges, so it is a final step of the existing AI visibility run rather than a separate job.
+Readiness audits, whole-site schema checks, prompt rating, brand analysis, knowledge ingestion and article generation all run longer than a request should. They share one background job runner whose payload says which kind of job to run. Each feature keeps its own status record, so there is no generic job table to keep consistent. Steps that spend money run once and are never retried, so a transient failure cannot bill twice. Steps that only fetch and parse retry normally. Mention assessment is the exception: it belongs to the same run as the answers it judges, so it is a final step of the existing AI visibility run rather than a separate job.
 
 Running the work inside the request was considered, and a whole-site check or a brand analysis would exceed request time. Adding these jobs to the AI visibility runner would blur that runner's purpose and its retry rules. A generic queue would add infrastructure the product does not otherwise use.
 
@@ -20,9 +20,9 @@ Workers AI was considered and rejected because it is not part of the shipped bun
 
 ### Monthly allowances
 
-Readiness URLs, whole-site schema pages and brand analyses are limited per plan per month on hosted installs. Self-hosted and Every App installs are unlimited and record nothing. The period is the UTC calendar month.
+Readiness URLs, whole-site schema pages, brand analyses and articles are limited per plan per month on hosted installs. Self-hosted and Every App installs are unlimited and record nothing. The period is the UTC calendar month.
 
-An allowance is claimed before the work starts. Each unit is a row with a number from one up to the plan limit, and a uniqueness guard on the organization, allowance, period and number means two concurrent requests can never take the same unit. If an insert hits the guard, either the allowance is used up or another request won the slot, and the request is refused. Units that end in "could not be checked", and brand analyses that fail, give their unit back by deleting the claim. A completed analysis keeps it.
+An allowance is claimed before the work starts. Each unit is a row with a number from one up to the plan limit, and a uniqueness guard on the organization, allowance, period and number means two concurrent requests can never take the same unit. If an insert hits the guard, either the allowance is used up or another request won the slot, and the request is refused. Units that end in "could not be checked", and brand analyses that fail, give their unit back by deleting the claim. A completed analysis keeps it. Article generations that fail, or whose job dies, give their unit back the same way, and each generation, a regeneration included, is its own unit.
 
 Knowledge storage is a stock limit rather than a monthly flow. The organization has a running character total, and a document is admitted by a conditional update to that total in the same write that stores the document, so concurrent uploads cannot pass the limit. Moving a document to the trash lowers the total and restoring it must fit again.
 
@@ -113,7 +113,53 @@ Documents arrive as PDF, Word, text, Markdown or HTML files, as pasted text or a
 
 The organization has a total character limit, enforced as described under allowances. Deleting moves catalogs and documents to a trash that is purged after 30 days. A catalog restores with its contents, and a document inside a trashed catalog needs its catalog restored first.
 
-Today brand analysis reads the knowledge base when explaining gaps. Keeping originals in object storage was rejected because not every deployment target has it, and extracted text moves with the organization and removes cleanly on deletion. A large Word conversion library was too heavy for the runtime, so a small unzip and XML read handles Word files. A separate table for shared material would have duplicated the schema, so the shared base is a catalog with no project.
+Brand analysis reads it when explaining gaps, and the content studio when writing articles. Keeping originals in object storage was rejected because not every deployment target has it, and extracted text moves with the organization and removes cleanly on deletion. A large Word conversion library was too heavy for the runtime, so a small unzip and XML read handles Word files. A separate table for shared material would have duplicated the schema, so the shared base is a catalog with no project.
+
+## Content studio
+
+The content studio turns visibility gaps into articles and follows each one until AI answers cite it. The page has a list of recommendations, a library of articles and a monthly chart of how many were written, published and indexed. An article moves through the statuses brief, draft, ready, published and tracked.
+
+There are three ways to start. The first picks a tracked prompt, which becomes the article's title and target. The second takes a title the person types. A model then proposes a buyer prompt for it on a best-effort basis: if the call fails, no proposal is shown, and an accepted proposal is added to prompt tracking and linked to the article. The third optimizes an existing piece, taken from pasted text, a URL or an uploaded file.
+
+### Recommendations
+
+Recommendations come from deterministic rules, not a model. They are recomputed after each visibility run, brand analysis, schema check, article generation and any change to an item. Each is stored per project under a stable key, so a dismissed recommendation stays dismissed and a row whose condition no longer holds closes by itself. Five rules exist:
+
+- Write: a tracked prompt rated priority three or higher that has no article yet. A gap found by brand analysis can also add one, under the same key as the prompt's write row, so a prompt never has two.
+- Publish: an article marked ready that has no live URL.
+- Index: a published article whose URL has not been submitted, or that Search Console reports as not indexed. A pending submission is left alone.
+- Optimize: an article published more than four weeks ago that no tracked answer cites, unless a revision of it already exists.
+- Sponsor: a prompt for which ads were collected and none were shown. This one is informational.
+
+Recommendations are sorted by a score: publish first, then index, brand analysis gaps, write rows by prompt priority and visibility gap, optimize, and sponsor last.
+
+### Wizard and versions
+
+Creating an item opens a five-step wizard: prompt, knowledge, style, brief and article. Steps can be visited in any order. The brief and every article body are stored as versions, and restoring an old version saves it as a new one, so nothing is lost. A brief the person saved is never replaced. If there is none when generation starts, a default brief is written from the title, style and chosen sources.
+
+On the knowledge step the person picks documents. An excerpt of each is copied onto the item, capped per document, so later edits to the knowledge base do not change a draft. On hosted installs the excerpts together count against a per-plan character budget, and the step refuses a selection over it. Style presets set the article type: expert guide, how-to, comparison, FAQ answer or case study.
+
+### Generation
+
+Generation is one background model call, run once and never retried. The brief, the selected sources, the project context and the company profile are sent as untrusted data, and the article is written in the tracker's language. The model returns structured sections whose paragraphs cite the ids of the sources behind them. A paragraph or list item that cites no source that was actually sent is wrapped in an unverified marker, so a source id the model made up does not count. Any marker text the model writes itself is stripped before rendering, so only the renderer decides what is marked.
+
+Optimize mode starts from the original text and the list of readiness checks it fails. The model revises the text against those fixes, keeps its facts, language and voice, and lists each change with the check it addresses. Readiness is measured on the Markdown before and after.
+
+### Billing and failure
+
+Generation needs a model key. On hosted installs the app checks that the organization has enough credits for an estimated article, shows that estimate next to the Generate button, and returns it to agents, then claims one article allowance unit. The model call is billed at its actual cost. Only one generation can be active per item. If a job fails, or its workflow dies without reaching its failure step, the item is marked failed with a reason, the allowance unit is returned and earlier versions are kept. A dead job is found and failed the next time someone starts a generation, opens the item or loads the content page.
+
+The agent tool runs the key, credit and allowance checks before it creates anything. If a later step refuses, it deletes the item it made. A refused request therefore leaves no brief behind, and the write recommendation reopens.
+
+### Publishing, indexing and citations
+
+The studio does not publish to a CMS. The editor copies or downloads the Markdown with the unverified markers removed, and the person posts it, then enters the live URL. The URL is normalized the same way answer sources are, so a citation of the page matches it. Requesting indexing sends published URLs to IndexNow, which Bing and other engines read. If Search Console is connected, the app then inspects each URL and records whether Google has indexed it, and without it the state stays submitted.
+
+Citations are computed on read by matching the URL against sources in tracked answers, with no stored counter. A published article becomes tracked once an answer cites it, or once it targets a prompt and Google has indexed it. A revision started from a recommendation keeps the original's prompt and URL, so its citations carry over.
+
+Agents get three tools: one to list recommendations, one to generate an article and one to read an item. Optimizing, publishing and requesting indexing exist only in the app.
+
+Ranking recommendations with a model was rejected because it costs credits on every refresh and gives different results on identical data. A stored citation counter was rejected because it would drift from the answers it summarizes. Publishing directly to a CMS was left out for now, since it needs a connector for each platform.
 
 ## AI traffic
 
@@ -138,7 +184,3 @@ Each answer records whether ads were collected, so "not collected", "collected, 
 Coverage is Google engines only. Other engines show as not collected until the provider exposes their ad blocks. History starts when the switch is turned on.
 
 A separate ads data provider was rejected for unclear terms and added cost. Storing raw payloads so history could be rebuilt was rejected for size and retention. Buying ads from the app is out of scope.
-
-## Not in this record
-
-The content studio is described separately once it ships.

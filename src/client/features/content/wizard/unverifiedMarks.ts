@@ -47,3 +47,16 @@ export function rehypeUnverifiedMarks() {
 export function countUnverified(markdown: string): number {
   return markdown.split(UNVERIFIED_MARK_OPEN).length - 1;
 }
+
+/** The article as it is published: unverified markers removed, their text kept. A stray open marker (hand edit) is dropped too. */
+export function stripUnverifiedMarks(markdown: string): string {
+  return markdown
+    .replace(
+      new RegExp(
+        `${UNVERIFIED_MARK_OPEN}([\\s\\S]*?)${UNVERIFIED_MARK_CLOSE}`,
+        "g",
+      ),
+      "$1",
+    )
+    .replaceAll(UNVERIFIED_MARK_OPEN, "");
+}
