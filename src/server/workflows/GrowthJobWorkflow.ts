@@ -6,7 +6,8 @@ import {
 import { NonRetryableError } from "cloudflare:workflows";
 import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
-import type { GrowthJobParams } from "./growthJobs";
+import { finishGrowthJob, type GrowthJobParams } from "./growthJobs";
+import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
 import { runPromptClassification } from "@/server/features/prompt-intelligence/services/promptClassificationJob";
 
@@ -20,6 +21,23 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
   GrowthJobParams
 > {
   async run(event: WorkflowEvent<GrowthJobParams>, engineStep: WorkflowStep) {
+    try {
+      return await this.runJob(event, engineStep);
+    } finally {
+      // The registry row lets account deletion find live instances.
+      await pgStep(
+        engineStep,
+        "growth-job-finished",
+        { retries: { limit: 2, delay: "10 seconds" }, timeout: "1 minute" },
+        () => finishGrowthJob(event.payload.projectId, event.payload.subjectId),
+      );
+    }
+  }
+
+  private async runJob(
+    event: WorkflowEvent<GrowthJobParams>,
+    engineStep: WorkflowStep,
+  ) {
     const payload = event.payload;
     switch (payload.kind) {
       case "readinessAudit":

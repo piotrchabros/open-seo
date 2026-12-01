@@ -7,7 +7,7 @@ const {
   research,
   workflow,
   prepareWebsiteTracking,
-  startWebsiteTrackingRun,
+  startSeededTracking,
 } = vi.hoisted(() => ({
   getTracker: vi.fn(),
   listCompetitors: vi.fn(),
@@ -15,7 +15,7 @@ const {
   research: vi.fn(),
   workflow: { get: vi.fn(), create: vi.fn() },
   prepareWebsiteTracking: vi.fn(),
-  startWebsiteTrackingRun: vi.fn(),
+  startSeededTracking: vi.fn(),
 }));
 
 vi.mock("cloudflare:workers", () => ({
@@ -35,7 +35,7 @@ vi.mock("../repositories/aiVisibilityConfigurationRepository", () => ({
 }));
 vi.mock("./websiteTrackingSetup", () => ({
   prepareWebsiteTracking,
-  startWebsiteTrackingRun,
+  startSeededTracking,
 }));
 vi.mock("@/server/features/projects/repositories/ProjectRepository", () => ({
   ProjectRepository: {
@@ -132,12 +132,16 @@ describe("runAiResearchSetup", () => {
     prepareWebsiteTracking.mockResolvedValue({ prompts: [] });
 
     await runAiResearchSetup({ projectId: "project" }, customer);
-    expect(startWebsiteTrackingRun).not.toHaveBeenCalled();
+    expect(startSeededTracking).toHaveBeenLastCalledWith("project", customer, {
+      runSeededTracking: false,
+    });
 
     await runAiResearchSetup({ projectId: "project" }, customer, {
       runSeededTracking: true,
     });
-    expect(startWebsiteTrackingRun).toHaveBeenCalledWith("project", customer);
+    expect(startSeededTracking).toHaveBeenLastCalledWith("project", customer, {
+      runSeededTracking: true,
+    });
   });
 
   it("returns website research for competitor review when competitors are missing", async () => {

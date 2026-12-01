@@ -13,7 +13,7 @@ import { isDefaultProjectName } from "@/shared/ai-visibility";
 import { normalizeAiSuggestion } from "@/shared/ai-prompt-suggestions";
 import {
   prepareWebsiteTracking,
-  startWebsiteTrackingRun,
+  startSeededTracking,
 } from "@/server/features/ai-visibility/services/websiteTrackingSetup";
 import {
   saveProjectWebsiteSetupSchema,
@@ -94,8 +94,10 @@ async function save(
     author,
     tracking,
   );
-  if (tracking && runSeededTracking)
-    await startWebsiteTrackingRun(accepted.projectId, customer);
+  if (tracking)
+    await startSeededTracking(accepted.projectId, customer, {
+      runSeededTracking,
+    });
   return {
     project: await requireProject(customer, accepted.projectId),
     seededTracking: tracking !== null,

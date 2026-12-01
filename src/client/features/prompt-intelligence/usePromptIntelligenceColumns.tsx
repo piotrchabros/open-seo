@@ -72,8 +72,17 @@ function OverrideMenu({
   );
 }
 
+/** Priority and funnel cells for a prompt with no value yet. */
+function Unset({ ratingsAvailable }: { ratingsAvailable: boolean }) {
+  return (
+    <span className="text-muted-foreground">
+      {ratingsAvailable ? "Awaiting rating" : "Not set"}
+    </span>
+  );
+}
+
 /**
- * Rated cells: unrated rows wait for the classification job, which never runs
+ * AI-rated cells: unrated rows wait for the classification job, which never runs
  * without an AI key. Topic parent rows have no classification.
  */
 function rated(
@@ -167,30 +176,27 @@ export function usePromptIntelligenceColumns({
               </span>
             );
           }
-          return rated(
-            row.original,
-            ratingsAvailable,
-            ({ classification: c }) => (
-              <span className="inline-flex items-center gap-1.5">
-                {c && PRIORITY_LABELS[c.priority]}
-                {c?.prioritySource === "user" && (
-                  <Badge variant="outline">Set by you</Badge>
-                )}
-                <OverrideMenu
-                  label="Override priority"
-                  disabled={pending}
-                  items={PRIORITIES.map((value) => ({
-                    value: String(value),
-                    label: PRIORITY_LABELS[value] ?? String(value),
-                    apply: () =>
-                      onOverride({
-                        promptId: prompt.promptId,
-                        priority: value,
-                      }),
-                  }))}
-                />
-              </span>
-            ),
+          return (
+            <span className="inline-flex items-center gap-1.5">
+              {prompt.priority == null ? (
+                <Unset ratingsAvailable={ratingsAvailable} />
+              ) : (
+                PRIORITY_LABELS[prompt.priority]
+              )}
+              {prompt.prioritySource === "user" && (
+                <Badge variant="outline">Set by you</Badge>
+              )}
+              <OverrideMenu
+                label="Override priority"
+                disabled={pending}
+                items={PRIORITIES.map((value) => ({
+                  value: String(value),
+                  label: PRIORITY_LABELS[value] ?? String(value),
+                  apply: () =>
+                    onOverride({ promptId: prompt.promptId, priority: value }),
+                }))}
+              />
+            </span>
           );
         },
       },
@@ -198,12 +204,17 @@ export function usePromptIntelligenceColumns({
         id: "funnel",
         header: "Funnel stage",
         enableSorting: false,
-        cell: ({ row }) =>
-          rated(row.original, ratingsAvailable, (prompt) => (
+        cell: ({ row }) => {
+          const { prompt } = row.original;
+          if (!prompt) return null;
+          return (
             <span className="inline-flex items-center gap-1.5">
-              {prompt.classification &&
-                FUNNEL_STAGE_LABELS[prompt.classification.funnelStage]}
-              {prompt.classification?.funnelSource === "user" && (
+              {prompt.funnelStage == null ? (
+                <Unset ratingsAvailable={ratingsAvailable} />
+              ) : (
+                FUNNEL_STAGE_LABELS[prompt.funnelStage]
+              )}
+              {prompt.funnelSource === "user" && (
                 <Badge variant="outline">Set by you</Badge>
               )}
               <OverrideMenu
@@ -220,7 +231,8 @@ export function usePromptIntelligenceColumns({
                 }))}
               />
             </span>
-          )),
+          );
+        },
       },
       {
         ...sortable("health", "Health", false),

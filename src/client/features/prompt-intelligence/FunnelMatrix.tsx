@@ -23,7 +23,7 @@ export function FunnelMatrix({
   if (topics.length === 0) {
     return (
       <div className="rounded-lg border bg-card px-4 py-3 text-sm text-muted-foreground border-border">
-        No rated prompts yet
+        No prompts with a funnel stage yet
       </div>
     );
   }

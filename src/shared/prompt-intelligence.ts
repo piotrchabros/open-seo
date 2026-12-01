@@ -51,19 +51,26 @@ export const FUNNEL_STAGE_LABELS: Record<FunnelStage, string> = {
   decision: "Decision",
 };
 
+export type RatingSource = "ai" | "user";
+
+/** The AI rating only. */
 export interface PromptClassification {
-  priority: number;
-  prioritySource: "ai" | "user";
   health: PromptHealth;
   healthFactor: HealthFactor | null;
   fit: PromptFit;
-  funnelStage: FunnelStage;
-  funnelSource: "ai" | "user";
   classifiedAt: string;
   stale: boolean;
 }
 
-export interface PromptIntelligenceRow {
+/** The person's value over the AI's; null when neither exists. */
+export interface PromptPriority {
+  priority: number | null;
+  prioritySource: RatingSource | null;
+  funnelStage: FunnelStage | null;
+  funnelSource: RatingSource | null;
+}
+
+export interface PromptIntelligenceRow extends PromptPriority {
   promptId: string;
   text: string;
   topic: string;
@@ -93,7 +100,7 @@ export interface PromptIntelligence {
     count: number;
     awaiting: number;
   };
-  /** topic -> stage -> prompt count, unarchived rated prompts. */
+  /** topic -> stage -> prompt count, unarchived prompts with any funnel stage (AI or user). */
   funnel: Record<string, Record<FunnelStage, number>>;
   leastCoveredStage: FunnelStage | null;
   /** After filters. */

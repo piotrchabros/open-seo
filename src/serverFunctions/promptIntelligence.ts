@@ -5,6 +5,7 @@ import {
   bulkPromptActionSchema,
   overridePromptClassificationSchema,
   promptIntelligenceInputSchema,
+  ratePromptsSchema,
 } from "@/types/schemas/promptIntelligence";
 
 export const getPromptIntelligence = createServerFn({ method: "GET" })
@@ -33,6 +34,16 @@ export const bulkPromptAction = createServerFn({ method: "POST" })
   .handler(({ data, context }) =>
     PromptIntelligenceService.bulkAction(
       { ...data, projectId: context.projectId },
+      context,
+    ),
+  );
+
+export const ratePromptsNow = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(ratePromptsSchema)
+  .handler(({ context }) =>
+    PromptIntelligenceService.rateAwaitingPrompts(
+      { projectId: context.projectId },
       context,
     ),
   );

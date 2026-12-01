@@ -9,6 +9,7 @@ import { DEFAULT_LOCATION_CODE } from "@/shared/keyword-locations";
 import type { SaveProjectWebsiteSetup } from "@/types/schemas/projectWebsite";
 import { AppError } from "@/server/lib/errors";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
+import { startPromptClassification } from "@/server/features/prompt-intelligence/services/promptClassificationJob";
 import { startRun } from "./aiVisibilityRuns";
 
 /** Seeds weekly tracking from website setup's first three suggested topics. */
@@ -59,13 +60,23 @@ export async function prepareWebsiteTracking(
   }).rows;
 }
 
+/** After seeded tracking is saved: rate its prompts, and collect them once when asked. */
+export async function startSeededTracking(
+  projectId: string,
+  customer: BillingCustomerContext,
+  { runSeededTracking }: { runSeededTracking: boolean },
+) {
+  await startPromptClassification(projectId, customer);
+  if (runSeededTracking) await startWebsiteTrackingRun(projectId, customer);
+}
+
 /**
  * In-app onboarding collects the seeded prompts once, so Prompt Tracking
  * opens on a run in progress rather than an empty tracker. The run is the
  * tracker's baseline; collection checks credits before paid work. Setup is
  * already saved, so a run that cannot start leaves the prompts ready to run.
  */
-export async function startWebsiteTrackingRun(
+async function startWebsiteTrackingRun(
   projectId: string,
   billing: BillingCustomerContext,
 ) {

@@ -53,6 +53,20 @@ Typed company facts for schema generation. Prose stays in `project_context_secti
 | project_id | text FK | |
 | url | text | unique per project |
 
+### growth_jobs
+Registry of running `GrowthJobWorkflow` instances, so account deletion can find and terminate them.
+
+| column | type | notes |
+|---|---|---|
+| id | text PK | the workflow instance id |
+| project_id | text FK → projects (cascade) | |
+| kind | text | job kind (for example readiness audit, schema check, prompt classification) |
+| created_at | text | |
+
+- `startGrowthJob` inserts the row before starting the instance. If the start fails, the row is removed.
+- The run deletes its row when it ends, whatever the outcome.
+- Account deletion terminates every listed instance of the erased projects.
+
 ---
 
 ## US1: Visibility metrics
@@ -194,25 +208,35 @@ any open stage → dismissed
 ## US4: Prompt Intelligence
 
 ### ai_prompt_classifications
-1:1 with `ai_prompts`. Not stored as columns, because editing a prompt's text creates a new prompt row (R5/R6). When a prompt is edited, `projectAiConfiguration` copies the user overrides to the new prompt id.
+1:1 with `ai_prompts`. Not stored as columns, because editing a prompt's text creates a new prompt row (R5/R6). When a prompt is edited, `projectAiConfiguration` copies the user overrides (`ai_prompt_overrides`) to the new prompt id.
 
 | column | type | notes |
 |---|---|---|
 | prompt_id | text PK FK → ai_prompts (cascade) | |
 | priority | integer | 1–5 |
-| priority_source | text enum | `ai`, `user` |
+| priority_source | text enum | legacy, always `ai`; overrides live in `ai_prompt_overrides` |
 | health | text enum | `healthy`, `average`, `weak` |
 | health_factor | text null | key: `too_generic`, `branded`, `low_intent`, `ambiguous`, `off_profile` |
 | fit | text enum | `fits`, `partial`, `off_profile` |
 | funnel_stage | text enum | `awareness`, `consideration`, `comparison`, `decision` |
-| funnel_source | text enum | `ai`, `user` |
+| funnel_source | text enum | legacy, always `ai`; overrides live in `ai_prompt_overrides` |
 | model | text null | |
 | classified_at | text | |
 
 **Lifecycle**:
 - A prompt without a row counts as "awaiting rating".
-- Reclassification never overwrites a field whose `*_source = 'user'`.
+- Reclassification only writes the AI rating. User choices live in `ai_prompt_overrides`, so they are never overwritten.
 - Hard delete is allowed only for archived prompts. Their observations are deleted by cascade, after an explicit confirmation.
+
+### ai_prompt_overrides
+The person's own priority and/or funnel stage for a prompt, rated or not. Read over the AI rating; a null field falls back to the AI value. Works for prompts that have no rating yet.
+
+| column | type | notes |
+|---|---|---|
+| prompt_id | text PK FK → ai_prompts (cascade) | |
+| priority | integer null | 1–5 |
+| funnel_stage | text enum null | `awareness`, `consideration`, `comparison`, `decision` |
+| updated_at | text | |
 
 ---
 

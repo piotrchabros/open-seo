@@ -73,7 +73,8 @@ describe("prompt intelligence", () => {
     expect(
       (await activePrompts()).find((p) => p.promptId === first.promptId),
     ).toMatchObject({
-      classification: { priority: 5, prioritySource: "user" },
+      priority: 5,
+      prioritySource: "user",
     });
 
     await saveTracker(
@@ -83,7 +84,31 @@ describe("prompt intelligence", () => {
     expect(
       (await activePrompts()).find((p) => p.text === "Best SEO tools?"),
     ).toMatchObject({
-      classification: { priority: 5, prioritySource: "user" },
+      priority: 5,
+      prioritySource: "user",
+    });
+  });
+
+  it("lets a person set the priority of a prompt that is not rated yet", async () => {
+    const [prompt] = await activePrompts();
+    await PromptIntelligenceService.overrideClassification({
+      projectId,
+      promptId: prompt.promptId,
+      priority: 4,
+    });
+
+    const result = await PromptIntelligenceService.getPromptIntelligence(query);
+    expect(
+      result.prompts.find((p) => p.promptId === prompt.promptId),
+    ).toMatchObject({
+      priority: 4,
+      prioritySource: "user",
+      classification: null,
+    });
+    expect(result.summary).toMatchObject({
+      priority: 4,
+      health: { healthy: 0, average: 0, weak: 0 },
+      awaiting: 2,
     });
   });
 

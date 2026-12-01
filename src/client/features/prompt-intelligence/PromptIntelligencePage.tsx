@@ -1,6 +1,12 @@
 import { useState } from "react";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
+import { toast } from "sonner";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { EmptyState } from "@/client/components/EmptyState";
 import { PageHeader } from "@/client/components/PageHeader";
@@ -18,7 +24,11 @@ import {
   aiVisibilityKey,
 } from "@/client/features/ai-visibility/shared";
 import type { AiEngine, AiTrackerState } from "@/shared/ai-visibility";
-import { getPromptIntelligence } from "@/serverFunctions/promptIntelligence";
+import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import {
+  getPromptIntelligence,
+  ratePromptsNow,
+} from "@/serverFunctions/promptIntelligence";
 import { FunnelMatrix } from "./FunnelMatrix";
 import {
   PromptIntelligenceTable,
@@ -86,7 +96,7 @@ function PromptIntelligenceContent({
   const [filters, setFilters] = useState<PromptIntelligenceFilters>({
     archived: false,
   });
-  const [mountedAt] = useState(() => Date.now());
+  const [mountedAt, setMountedAt] = useState(() => Date.now());
   const engines = selectedEngines ?? state.engines;
   // Metrics need a window, so "All" runs from the tracker's creation to today.
   const all = period.preset === PromptRange.All;
@@ -109,6 +119,19 @@ function PromptIntelligenceContent({
     },
   });
   const data = query.data;
+  const queryClient = useQueryClient();
+  const rateNow = useMutation({
+    mutationFn: () => ratePromptsNow({ data: { projectId } }),
+    onSuccess: ({ started }) => {
+      if (!started) toast("Rating is already running");
+      // Poll again for the new ratings.
+      setMountedAt(Date.now());
+      return queryClient.invalidateQueries({
+        queryKey: aiVisibilityKey(projectId),
+      });
+    },
+    onError: (error) => toast.error(getStandardErrorMessage(error)),
+  });
 
   return (
     <>
@@ -121,6 +144,15 @@ function PromptIntelligenceContent({
             value={engines}
             onChange={setSelectedEngines}
           />
+        )}
+        {data?.ratingsAvailable && data.summary.awaiting > 0 && (
+          <Button
+            variant="outline"
+            disabled={rateNow.isPending}
+            onClick={() => rateNow.mutate()}
+          >
+            Rate now
+          </Button>
         )}
       </DataTableToolbar>
       {query.error && !data ? (

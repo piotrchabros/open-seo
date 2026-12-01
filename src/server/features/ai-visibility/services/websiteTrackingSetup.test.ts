@@ -1,17 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getConfiguration, startRun } = vi.hoisted(() => ({
-  getConfiguration: vi.fn(),
-  startRun: vi.fn(),
-}));
+const { getConfiguration, startRun, startPromptClassification } = vi.hoisted(
+  () => ({
+    getConfiguration: vi.fn(),
+    startRun: vi.fn(),
+    startPromptClassification: vi.fn(),
+  }),
+);
 vi.mock("../repositories/AiVisibilityRepository", () => ({
   AiVisibilityRepository: { getConfiguration },
 }));
 vi.mock("./aiVisibilityRuns", () => ({ startRun }));
+vi.mock(
+  "@/server/features/prompt-intelligence/services/promptClassificationJob",
+  () => ({ startPromptClassification }),
+);
 
 import {
   prepareWebsiteTracking,
-  startWebsiteTrackingRun,
+  startSeededTracking,
 } from "./websiteTrackingSetup";
 import { configuration, customer } from "./aiVisibilityTestFixtures";
 
@@ -49,15 +56,16 @@ describe("prepareWebsiteTracking", () => {
   });
 });
 
-describe("startWebsiteTrackingRun", () => {
-  it("starts the baseline, and a run that cannot start leaves setup saved", async () => {
+describe("startSeededTracking", () => {
+  it("rates the prompts and starts the baseline; a run that cannot start leaves setup saved", async () => {
     const config = configuration();
     getConfiguration.mockResolvedValue(config);
     startRun.mockRejectedValue(new Error("DATAFORSEO_API_KEY is missing"));
 
     await expect(
-      startWebsiteTrackingRun("project", customer),
+      startSeededTracking("project", customer, { runSeededTracking: true }),
     ).resolves.toBeUndefined();
+    expect(startPromptClassification).toHaveBeenCalledWith("project", customer);
     expect(startRun).toHaveBeenCalledWith(config, "baseline", customer);
   });
 });

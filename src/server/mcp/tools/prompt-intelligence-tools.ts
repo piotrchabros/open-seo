@@ -60,16 +60,19 @@ const updateInputSchema = {
 type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
 
 const classificationSchema = z.looseObject({
-  priority: z.number(),
-  prioritySource: z.enum(["ai", "user"]),
   health: z.enum(PROMPT_HEALTH),
   healthFactor: z.enum(HEALTH_FACTORS).nullable(),
   fit: z.enum(PROMPT_FIT),
-  funnelStage: z.enum(FUNNEL_STAGES),
-  funnelSource: z.enum(["ai", "user"]),
   classifiedAt: z.string(),
   stale: z.boolean(),
 });
+
+const priorityShape = {
+  priority: z.number().nullable(),
+  prioritySource: z.enum(["ai", "user"]).nullable(),
+  funnelStage: z.enum(FUNNEL_STAGES).nullable(),
+  funnelSource: z.enum(["ai", "user"]).nullable(),
+};
 
 const stageCountsSchema = z.looseObject({
   awareness: z.number(),
@@ -113,6 +116,7 @@ export const getPromptIntelligenceTool = {
           paused: z.boolean(),
           archived: z.boolean(),
           classification: classificationSchema.nullable(),
+          ...priorityShape,
           answers: z.number(),
           visibility: z.number().nullable(),
           citations: z.number(),
@@ -133,8 +137,7 @@ export const getPromptIntelligenceTool = {
     const result = await PromptIntelligenceService.getPromptIntelligence(args);
     const sorted = sort(
       result.prompts,
-      (a, b) =>
-        (b.classification?.priority ?? 0) - (a.classification?.priority ?? 0),
+      (a, b) => (b.priority ?? 0) - (a.priority ?? 0),
     );
     const truncated = sorted.length > MAX_PROMPT_ROWS;
     const prompts = sorted.slice(0, MAX_PROMPT_ROWS);
@@ -169,11 +172,11 @@ export const updatePromptClassificationTool = {
   config: {
     title: "Update prompt classification",
     description:
-      "Override the AI-assigned business priority (1-5) and/or funnel stage of one tracked AI visibility prompt. Set at least one. An override marks that field as set by the user, and it survives later re-rating: the AI will not overwrite it. The prompt must already be rated (see get_prompt_intelligence). Returns the prompt's updated classification. Does not delete or re-run anything and uses no credits.",
+      "Override the AI-assigned business priority (1-5) and/or funnel stage of one tracked AI visibility prompt. Set at least one. An override marks that field as set by the user, and it survives later re-rating: the AI will not overwrite it. Works on prompts that are not rated yet. Returns the prompt's resulting priority and funnel stage, each with its source. Does not delete or re-run anything and uses no credits.",
     inputSchema: updateInputSchema,
     outputSchema: z.looseObject({
       promptId: z.string(),
-      classification: classificationSchema,
+      ...priorityShape,
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -184,16 +187,23 @@ export const updatePromptClassificationTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: UpdateArgs, context) => {
-    const classification =
-      await PromptIntelligenceService.overrideClassification(args);
+    const result = await PromptIntelligenceService.overrideClassification(args);
+    const priorityText =
+      result.priority === null
+        ? "not set"
+        : `${result.priority} (${result.prioritySource})`;
+    const stageText =
+      result.funnelStage === null
+        ? "not set"
+        : `${FUNNEL_STAGE_LABELS[result.funnelStage]} (${result.funnelSource})`;
     return mcpResponse({
-      text: `Updated prompt ${args.promptId}: priority ${classification.priority} (${classification.prioritySource}), funnel stage ${FUNNEL_STAGE_LABELS[classification.funnelStage]} (${classification.funnelSource}).`,
+      text: `Updated prompt ${args.promptId}: priority ${priorityText}, funnel stage ${stageText}.`,
       meta: buildProjectMeta(
         context,
         args.projectId,
         `/p/${args.projectId}/prompt-intelligence`,
       ),
-      structuredContent: { promptId: args.promptId, classification },
+      structuredContent: { promptId: args.promptId, ...result },
     });
   }),
 };
