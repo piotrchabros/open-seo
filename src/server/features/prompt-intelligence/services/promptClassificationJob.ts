@@ -18,7 +18,10 @@ import {
   requireOpenRouterAccess,
 } from "@/server/lib/openrouter";
 import { getOptionalEnvValue } from "@/server/lib/runtime-env";
-import { startGrowthJob } from "@/server/workflows/growthJobs";
+import {
+  hasRecentGrowthJob,
+  startGrowthJob,
+} from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
 import {
   FUNNEL_STAGES,
@@ -38,6 +41,8 @@ const FREE_STEP = {
   timeout: "2 minutes" as const,
 };
 const BATCH_SIZE = 25;
+// Rounds of re-planning, so prompts added while a job runs still get rated.
+const MAX_ROUNDS = 3;
 
 const classificationSchema = z.object({
   classifications: z
@@ -76,6 +81,10 @@ export async function startPromptClassification(
 ): Promise<boolean> {
   if (!hasClassificationModel()) return false;
   try {
+    // A running job would rate the same prompts twice; it re-plans before it
+    // ends, so prompts added meanwhile are still rated.
+    if (await hasRecentGrowthJob(projectId, "promptClassification"))
+      return false;
     if (!(await repo.listClassificationTargets(projectId)).length) return false;
     await startGrowthJob(env, {
       kind: "promptClassification",
@@ -96,17 +105,31 @@ export async function runPromptClassification(
   step: WorkflowStep,
   job: { projectId: string; customer: BillingCustomerContext },
 ): Promise<void> {
-  const ids = await pgStep(step, "plan", FREE_STEP, async () =>
-    (await repo.listClassificationTargets(job.projectId)).map(({ id }) => id),
-  );
-  for (const [index, batch] of chunk(ids, BATCH_SIZE).entries()) {
-    const { stopped } = await pgStep(
+  // Prompts sent once are not sent again, so one the model skipped is not billed every round.
+  const sent = new Set<string>();
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    // Round 0 keeps its original step names so in-flight instances replay.
+    const planned = await pgStep(
       step,
-      `classify-${index}`,
-      SINGLE_ATTEMPT,
-      () => classifyPromptBatch(job, batch),
+      round ? `plan-${round}` : "plan",
+      FREE_STEP,
+      async () =>
+        (await repo.listClassificationTargets(job.projectId)).map(
+          ({ id }) => id,
+        ),
     );
-    if (stopped) break;
+    const ids = planned.filter((id) => !sent.has(id));
+    if (!ids.length) return;
+    for (const [index, batch] of chunk(ids, BATCH_SIZE).entries()) {
+      const { stopped } = await pgStep(
+        step,
+        round ? `classify-${round}-${index}` : `classify-${index}`,
+        SINGLE_ATTEMPT,
+        () => classifyPromptBatch(job, batch),
+      );
+      for (const id of batch) sent.add(id);
+      if (stopped) return;
+    }
   }
 }
 

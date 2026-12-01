@@ -507,6 +507,30 @@ async function failIngest(
     .where(eq(knowledgeDocuments.id, documentId));
 }
 
+// The ingest step times out after 2 minutes: a document still processing
+// after 15 lost its Workflow.
+const STALE_INGEST_MS = 15 * 60_000;
+
+/** Fails an org's documents whose ingest Workflow died before finishing. */
+async function failStaleIngests(organizationId: string): Promise<void> {
+  const now = Date.now();
+  const cutoffIso = new Date(now - STALE_INGEST_MS).toISOString();
+  await db
+    .update(knowledgeDocuments)
+    .set({
+      status: "failed",
+      error: "Tagging did not finish.",
+      updatedAt: new Date(now).toISOString(),
+    })
+    .where(
+      and(
+        eq(knowledgeDocuments.organizationId, organizationId),
+        eq(knowledgeDocuments.status, "processing"),
+        lt(knowledgeDocuments.createdAt, cutoffIso),
+      ),
+    );
+}
+
 /** Maintenance, across every org: their characters were released at trash time. */
 async function purgeTrashedBefore(cutoffIso: string): Promise<void> {
   await db
@@ -621,6 +645,7 @@ export const KnowledgeRepository = {
   getTextPrefixes,
   completeIngest,
   failIngest,
+  failStaleIngests,
   purgeTrashedBefore,
   releaseProjectChars,
 };

@@ -484,6 +484,13 @@
       "when": 1796113329892,
       "tag": "0068_good_katie_power",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796114162234,
+      "tag": "0069_stale_invaders",
+      "breakpoints": true
     }
   ]
 }

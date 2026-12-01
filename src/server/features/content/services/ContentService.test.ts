@@ -10,21 +10,24 @@ import { ContentService } from "./ContentService";
 import { runArticleGenerationJob } from "./articleGenerationJob";
 import { refreshRecommendations } from "./contentRecommendations";
 
-const { testDb, createWorkflow, generateText } = await vi.hoisted(async () => {
-  const { createTestDb } = await import("@/db/testDb");
-  return {
-    testDb: await createTestDb(),
-    createWorkflow:
-      vi.fn<
-        (options: { id: string; params: GrowthJobPayload }) => Promise<void>
-      >(),
-    generateText: vi.fn(),
-  };
-});
+const { testDb, createWorkflow, getWorkflow, generateText } = await vi.hoisted(
+  async () => {
+    const { createTestDb } = await import("@/db/testDb");
+    return {
+      testDb: await createTestDb(),
+      createWorkflow:
+        vi.fn<
+          (options: { id: string; params: GrowthJobPayload }) => Promise<void>
+        >(),
+      getWorkflow: vi.fn(),
+      generateText: vi.fn(),
+    };
+  },
+);
 vi.mock("cloudflare:workers", () => ({
   env: {
     DATABASE_PROVIDER: "d1",
-    GROWTH_JOB_WORKFLOW: { create: createWorkflow },
+    GROWTH_JOB_WORKFLOW: { create: createWorkflow, get: getWorkflow },
   },
 }));
 vi.mock("@/db", () => ({
@@ -68,6 +71,7 @@ const customer = {
 let promptId: string;
 
 beforeEach(async () => {
+  getWorkflow.mockRejectedValue(new Error("instance.not_found"));
   await testDb.seedProject();
   const config = configuration();
   promptId = config.prompts[0].id;
@@ -290,4 +294,27 @@ it("accepting a title item's proposed prompt tracks it and links the item", asyn
   });
   expect(view.prompt).toBe(proposedPrompt);
   expect(view.proposedPrompt).toBeNull();
+});
+
+it("a generation whose workflow died is failed on read, so it can be retried", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  await ContentService.generateArticle({ customer, itemId });
+  // Past the startup grace, with no workflow instance behind it.
+  await testDb.client.execute({
+    sql: "UPDATE content_items SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = ?",
+    args: [itemId],
+  });
+
+  const item = await ContentService.getItem({
+    organizationId: "organization",
+    projectId: "project",
+    itemId,
+  });
+  expect(item.generationStatus).toBe("failed");
+  await ContentService.generateArticle({ customer, itemId });
+  expect(createWorkflow).toHaveBeenCalledTimes(2);
 });
