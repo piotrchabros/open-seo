@@ -8,6 +8,7 @@ import type {
 } from "@/shared/ai-visibility";
 import type {
   AiPageResultsInput,
+  AiPageSourcesInput,
   AiSourcesInput,
 } from "@/types/schemas/ai-visibility";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
@@ -113,9 +114,45 @@ function sourceOwnership(
   return "other";
 }
 
+type SourceListOptions = Partial<
+  Pick<AiPageSourcesInput, "search" | "sort" | "order">
+>;
+
+/** Search, then sort, source rows before they are paged. */
+export function searchAndSortSources(
+  rows: AiSourceRow[],
+  { search, sort: by = "answers", order = "desc" }: SourceListOptions,
+): AiSourceRow[] {
+  const needle = search?.trim().toLowerCase();
+  const matched = needle
+    ? rows.filter((r) =>
+        [r.url ?? r.key, r.domain, r.title ?? ""].some((v) =>
+          v.toLowerCase().includes(needle),
+        ),
+      )
+    : rows;
+  const dir = order === "asc" ? 1 : -1;
+  const number = (r: AiSourceRow) =>
+    by === "visits" ? r.monthlyVisits : r.domainRating;
+  return sort(matched, (a, b) => {
+    if (by === "source") return dir * a.key.localeCompare(b.key);
+    if (by === "visits" || by === "rating") {
+      const x = number(a);
+      const y = number(b);
+      // Rows without a loaded metric always sort last.
+      if (x == null || y == null)
+        return (x == null ? 1 : 0) - (y == null ? 1 : 0);
+      if (x !== y) return dir * (x - y);
+    } else if (a.answerCount !== b.answerCount) {
+      return dir * (a.answerCount - b.answerCount);
+    }
+    return a.key.localeCompare(b.key);
+  });
+}
+
 /** The period view: every run in the period is aggregated in SQL. */
 export async function loadWindowSources(
-  input: AiSourcesInput,
+  input: AiSourcesInput & SourceListOptions,
   { start, end }: { start: string; end: string },
 ): Promise<AiSources> {
   const window = {
@@ -178,25 +215,10 @@ export async function loadWindowSources(
     .filter(
       (g) => input.ownership === "all" || input.ownership === g.ownership,
     );
-  const sorted = sort(
-    owned,
-    (a, b) =>
-      b.answerCount - a.answerCount || a.row.key.localeCompare(b.row.key),
-  );
-  const offset = Number(input.cursor ?? 0);
-  const page = sorted.slice(offset, offset + input.limit);
-  const prompts = groupByProp(
-    await listWindowSourcePrompts(
-      { ...window, groupBy: input.groupBy },
-      page.map((g) => g.row.key),
-    ),
-    "key",
-  );
   const metrics = new Map(
     (await listSourceDomainMetrics(input.projectId)).map((m) => [m.domain, m]),
   );
-  const rows: AiSourceRow[] = page.map((g) => {
-    const promptIds = (prompts[g.row.key] ?? []).map((p) => p.promptId);
+  const all: AiSourceRow[] = owned.map((g) => {
     const cached = metrics.get(g.row.domain);
     return {
       key: g.row.key,
@@ -205,8 +227,8 @@ export async function loadWindowSources(
       title: input.groupBy === "url" ? g.row.title : null,
       ownership: g.ownership,
       answerCount: g.answerCount,
-      promptCount: promptIds.length,
-      promptIds,
+      promptCount: 0,
+      promptIds: [],
       engines: g.engines,
       // The period view does not list answer ids; the run view (MCP) does.
       observationIds: [],
@@ -214,6 +236,20 @@ export async function loadWindowSources(
       monthlyVisits: cached?.monthlyVisits,
       domainRating: cached?.domainRating,
     };
+  });
+  const sorted = searchAndSortSources(all, input);
+  const offset = Number(input.cursor ?? 0);
+  const page = sorted.slice(offset, offset + input.limit);
+  const prompts = groupByProp(
+    await listWindowSourcePrompts(
+      { ...window, groupBy: input.groupBy },
+      page.map((r) => r.key),
+    ),
+    "key",
+  );
+  const rows = page.map((r) => {
+    const promptIds = (prompts[r.key] ?? []).map((p) => p.promptId);
+    return { ...r, promptCount: promptIds.length, promptIds };
   });
   return {
     runId: newest[0]?.id ?? null,

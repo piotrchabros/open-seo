@@ -1,23 +1,29 @@
-import { useState } from "react";
+import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { SafeExternalLink } from "@/client/components/SafeExternalLink";
-import { Button } from "@/client/components/ui/button";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/client/components/ui/table";
+  createColumnHelper,
+  type OnChangeFn,
+  type SortingState,
+} from "@tanstack/react-table";
+import { SafeExternalLink } from "@/client/components/SafeExternalLink";
+import { DataTable, useDataTable } from "@/client/components/table/DataTable";
+import { SortableHeader } from "@/client/components/table/SortableHeader";
+import { Button } from "@/client/components/ui/button";
 import {
   AI_ENGINE_LABELS,
   type AiEngine,
   type AiPrompt,
   type AiSourceRow,
 } from "@/shared/ai-visibility";
+import type { AiPageSourcesInput } from "@/types/schemas/ai-visibility";
 import { EngineLabel } from "./EngineLabel";
+
+const columnHelper = createColumnHelper<AiSourceRow>();
+
+// Sortable column ids are the server's sort fields; sorting re-queries all
+// sources, not just the loaded page.
+type SourceSortField = NonNullable<AiPageSourcesInput["sort"]>;
 
 export function SourcesTable({
   projectId,
@@ -25,107 +31,74 @@ export function SourcesTable({
   rows,
   groupBy,
   engines,
+  sorting,
+  onSortingChange,
 }: {
   projectId: string;
   prompts: AiPrompt[];
   rows: AiSourceRow[];
   groupBy: "url" | "domain";
   engines: AiEngine[];
+  sorting: SortingState;
+  onSortingChange: OnChangeFn<SortingState>;
 }) {
-  const [expanded, setExpanded] = useState<string | null>(null);
   const showMetrics = rows.some(
     (row) => row.domainRating !== undefined || row.monthlyVisits !== undefined,
   );
-  return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>
-            {groupBy === "domain" ? "Domain" : "Cited page"}
-          </TableHead>
-          <TableHead>Ownership</TableHead>
-          <TableHead>Answers</TableHead>
-          <TableHead>Prompts</TableHead>
-          <TableHead>Engines</TableHead>
-          {showMetrics && (
-            <>
-              <TableHead title="Estimated monthly organic visits (DataForSEO)">
-                Visits
-              </TableHead>
-              <TableHead title="DataForSEO domain rank, 0–100">DR</TableHead>
-            </>
-          )}
-          <TableHead />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <SourceRow
-            key={row.key}
-            projectId={projectId}
-            prompts={prompts.filter((prompt) =>
-              row.promptIds.includes(prompt.id),
-            )}
-            row={row}
-            engines={engines}
-            showMetrics={showMetrics}
-            expanded={expanded === row.key}
-            onExpand={() => setExpanded(expanded === row.key ? null : row.key)}
+  const columns = useMemo(
+    () => [
+      columnHelper.accessor((row) => row.title || row.url || row.domain, {
+        id: "source" satisfies SourceSortField,
+        sortDescFirst: false,
+        header: ({ column }) => (
+          <SortableHeader
+            column={column}
+            label={groupBy === "domain" ? "Domain" : "Cited page"}
           />
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
-function SourceRow({
-  projectId,
-  prompts,
-  row,
-  engines,
-  showMetrics,
-  expanded,
-  onExpand,
-}: {
-  projectId: string;
-  prompts: AiPrompt[];
-  row: AiSourceRow;
-  engines: AiEngine[];
-  showMetrics: boolean;
-  expanded: boolean;
-  onExpand: () => void;
-}) {
-  return (
-    <>
-      <TableRow
-        className="cursor-pointer"
-        onClick={(event) => {
-          // Opening the cited page should not also toggle the row.
-          if (!(event.target instanceof Element && event.target.closest("a")))
-            onExpand();
-        }}
-      >
-        <TableCell className="min-w-60 max-w-lg whitespace-normal">
-          <SafeExternalLink
-            url={row.url || `https://${row.domain}`}
-            label={row.title || row.url || row.domain}
-            className="flex items-start gap-1.5 break-all text-sm text-primary hover:underline"
-          />
-          <p className="mt-1 text-xs text-muted-foreground">{row.domain}</p>
-        </TableCell>
-        <TableCell className="whitespace-nowrap text-xs">
-          {row.ownership === "own"
+        ),
+        meta: { cellClassName: "min-w-60 max-w-lg whitespace-normal" },
+        cell: ({ row }) => (
+          <>
+            <SafeExternalLink
+              url={row.original.url || `https://${row.original.domain}`}
+              label={row.getValue<string>("source")}
+              className="flex items-start gap-1.5 break-all text-sm text-primary hover:underline"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">
+              {row.original.domain}
+            </p>
+          </>
+        ),
+      }),
+      columnHelper.accessor("ownership", {
+        header: "Ownership",
+        enableSorting: false,
+        meta: { cellClassName: "whitespace-nowrap text-xs" },
+        cell: ({ getValue }) =>
+          getValue() === "own"
             ? "Your domain"
-            : row.ownership === "competitor"
+            : getValue() === "competitor"
               ? "Competitor"
-              : "Third party"}
-        </TableCell>
-        <TableCell>{row.answerCount}</TableCell>
-        <TableCell>{row.promptCount}</TableCell>
-        <TableCell>
+              : "Third party",
+      }),
+      columnHelper.accessor("answerCount", {
+        id: "answers" satisfies SourceSortField,
+        sortDescFirst: true,
+        header: ({ column }) => (
+          <SortableHeader column={column} label="Answers" />
+        ),
+      }),
+      columnHelper.accessor("promptCount", {
+        header: "Prompts",
+        enableSorting: false,
+      }),
+      columnHelper.display({
+        id: "engines",
+        header: "Engines",
+        cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-3">
             {engines.map((tracked) => {
-              const count = row.engines.find(
+              const count = row.original.engines.find(
                 (item) => item.engine === tracked,
               )?.answerCount;
               return (
@@ -140,48 +113,92 @@ function SourceRow({
               );
             })}
           </div>
-        </TableCell>
-        {showMetrics && (
-          <>
-            <TableCell className="tabular-nums">
-              {row.monthlyVisits?.toLocaleString() ?? "–"}
-            </TableCell>
-            <TableCell className="tabular-nums">
-              {row.domainRating ?? "–"}
-            </TableCell>
-          </>
-        )}
-        <TableCell className="w-10">
-          {/* The click bubbles to the row, which does the toggling. */}
+        ),
+      }),
+      ...(showMetrics
+        ? [
+            columnHelper.accessor("monthlyVisits", {
+              id: "visits" satisfies SourceSortField,
+              sortDescFirst: true,
+              header: ({ column }) => (
+                <SortableHeader
+                  column={column}
+                  label="Visits"
+                  title="Estimated monthly organic visits (DataForSEO)"
+                />
+              ),
+              meta: { cellClassName: "tabular-nums" },
+              cell: ({ getValue }) => getValue()?.toLocaleString() ?? "–",
+            }),
+            columnHelper.accessor("domainRating", {
+              id: "rating" satisfies SourceSortField,
+              sortDescFirst: true,
+              header: ({ column }) => (
+                <SortableHeader
+                  column={column}
+                  label="DR"
+                  title="DataForSEO domain rank, 0–100"
+                />
+              ),
+              meta: { cellClassName: "tabular-nums" },
+              cell: ({ getValue }) => getValue() ?? "–",
+            }),
+          ]
+        : []),
+      columnHelper.display({
+        id: "expand",
+        header: "",
+        meta: { cellClassName: "w-10" },
+        cell: ({ row }) => (
+          // The click bubbles to the row, which does the toggling.
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-expanded={expanded}
-            aria-label={`Show prompts that cited ${row.title || row.url || row.domain}`}
+            aria-expanded={row.getIsExpanded()}
+            aria-label={`Show prompts that cited ${row.getValue<string>("source")}`}
           >
-            {expanded ? <ChevronDown /> : <ChevronRight />}
+            {row.getIsExpanded() ? <ChevronDown /> : <ChevronRight />}
           </Button>
-        </TableCell>
-      </TableRow>
-      {expanded &&
-        prompts.map((prompt) => (
-          <TableRow key={prompt.id} className="bg-muted/30">
-            {/* The link fills the cell so the whole row opens the prompt. */}
-            <TableCell
-              colSpan={showMetrics ? 8 : 6}
-              className="p-0 whitespace-normal"
+        ),
+      }),
+    ],
+    [groupBy, engines, showMetrics],
+  );
+  const table = useDataTable({
+    data: rows,
+    columns,
+    getRowId: (row) => row.key,
+    state: { sorting },
+    onSortingChange,
+    manualSorting: true,
+    enableSortingRemoval: false,
+    withExpanded: true,
+  });
+
+  return (
+    <DataTable
+      table={table}
+      empty={{ title: "No citations match these filters." }}
+      onRowClick={(row, event) => {
+        // Opening the cited page should not also toggle the row.
+        if (!(event.target instanceof Element && event.target.closest("a")))
+          row.toggleExpanded();
+      }}
+      renderExpandedRow={(row) =>
+        prompts
+          .filter((prompt) => row.original.promptIds.includes(prompt.id))
+          .map((prompt) => (
+            <Link
+              key={prompt.id}
+              to="/p/$projectId/ai-visibility/prompts/$promptId"
+              params={{ projectId, promptId: prompt.id }}
+              className="block py-1.5 pl-4 text-sm whitespace-pre-wrap"
+              data-ph-mask
             >
-              <Link
-                to="/p/$projectId/ai-visibility/prompts/$promptId"
-                params={{ projectId, promptId: prompt.id }}
-                className="block py-1.5 pr-4 pl-8 text-sm whitespace-pre-wrap"
-                data-ph-mask
-              >
-                {prompt.text}
-              </Link>
-            </TableCell>
-          </TableRow>
-        ))}
-    </>
+              {prompt.text}
+            </Link>
+          ))
+      }
+    />
   );
 }

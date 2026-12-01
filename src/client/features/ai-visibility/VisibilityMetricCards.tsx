@@ -23,7 +23,7 @@ export function VisibilityMetricCards({
 }: {
   metrics: AiVisibilityMetrics;
 }) {
-  const { overall, excludedAnswers } = metrics;
+  const { overall, brandRank, excludedAnswers } = metrics;
   const cards = [
     {
       label: "Visibility",
@@ -46,11 +46,17 @@ export function VisibilityMetricCards({
       help: "Share of answers that cite your site as a source.",
       value: percent(overall.citationRate),
     },
+    {
+      label: "Brand rank",
+      help: "Your place among tracked brands by visibility this period. 1 = most visible.",
+      value: brandRank ? `#${brandRank.position}` : "—",
+      note: brandRank ? `of ${brandRank.brands} tracked brands` : undefined,
+    },
   ];
 
   return (
     <div className="space-y-2">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {cards.map((card) => (
           <div
             key={card.label}

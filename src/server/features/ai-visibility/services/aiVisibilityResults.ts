@@ -1,4 +1,4 @@
-import { groupByProp, sort } from "remeda";
+import { groupByProp } from "remeda";
 import { AppError } from "@/server/lib/errors";
 import {
   aiAnswerCoverage,
@@ -39,6 +39,7 @@ import {
   answerGroups,
   loadWindowAnswers,
   loadWindowSources,
+  searchAndSortSources,
 } from "./aiVisibilityWindowResults";
 
 export function aiRunView(
@@ -314,7 +315,9 @@ function periodWindow(period: AiSourcePeriod) {
 }
 
 export async function loadAiSources(
-  input: AiSourcesInput & Pick<AiPageSourcesInput, "period">,
+  input: AiSourcesInput &
+    Pick<AiPageSourcesInput, "period"> &
+    Partial<Pick<AiPageSourcesInput, "search" | "sort" | "order">>,
 ): Promise<AiSources> {
   if (input.period && !input.runId)
     return loadWindowSources(input, periodWindow(input.period));
@@ -369,21 +372,18 @@ export async function loadAiSources(
     group.engines.set(answer.engine, engineAnswers);
     groups.set(key, group);
   }
-  const rows = sort(
-    [...groups.values()].map((g) => ({
-      ...g.row,
-      answerCount: g.answers.size,
-      promptCount: g.prompts.size,
-      promptIds: [...g.prompts],
-      engines: [...g.engines].map(([engine, answers]) => ({
-        engine,
-        answerCount: answers.size,
-      })),
-      observationIds: [...g.answers].slice(0, 20),
-      truncated: g.answers.size > 20,
+  const rows = [...groups.values()].map((g) => ({
+    ...g.row,
+    answerCount: g.answers.size,
+    promptCount: g.prompts.size,
+    promptIds: [...g.prompts],
+    engines: [...g.engines].map(([engine, answers]) => ({
+      engine,
+      answerCount: answers.size,
     })),
-    (a, b) => b.answerCount - a.answerCount || a.key.localeCompare(b.key),
-  );
+    observationIds: [...g.answers].slice(0, 20),
+    truncated: g.answers.size > 20,
+  }));
   // Visits & DR are loaded by an explicit paid action; reads only join the cache.
   const metrics = new Map(
     (await listSourceDomainMetrics(input.projectId)).map((m) => [m.domain, m]),
@@ -394,13 +394,16 @@ export async function loadAiSources(
     row.monthlyVisits = cached.monthlyVisits;
     row.domainRating = cached.domainRating;
   }
+  const sorted = searchAndSortSources(rows, input);
   const offset = Number(input.cursor ?? 0);
   return {
     runId: first.runId,
-    rows: rows.slice(offset, offset + input.limit),
-    totalCount: rows.length,
+    rows: sorted.slice(offset, offset + input.limit),
+    totalCount: sorted.length,
     nextCursor:
-      offset + input.limit < rows.length ? String(offset + input.limit) : null,
+      offset + input.limit < sorted.length
+        ? String(offset + input.limit)
+        : null,
     coverage: first.coverage,
     appliedFilters: { ...first.appliedFilters, ownership: input.ownership },
     groupBy: input.groupBy,

@@ -4,6 +4,7 @@ import { SkeletonTableRows } from "@/client/components/SkeletonPresets";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import type { AiEngine, AiTrackerState } from "@/shared/ai-visibility";
 import { BiggestMovers } from "./BiggestMovers";
+import { CitationQualitySplit } from "./CitationQualitySplit";
 import { EngineFilter } from "./EngineFilter";
 import { PromptDateRange, PromptRange, promptPeriod } from "./PromptDateRange";
 import { SentimentSplit } from "./SentimentSplit";
@@ -94,6 +95,13 @@ export function VisibilityOverview({
               projectId={projectId}
               sentiment={metrics.overall.sentiment}
               mentions={metrics.overall.mentions}
+            />
+          </Section>
+          <Section title="Citation quality">
+            <CitationQualitySplit
+              projectId={projectId}
+              split={metrics.overall.citationQuality}
+              citations={metrics.overall.citations}
             />
           </Section>
           <Section title="Visibility by engine">
