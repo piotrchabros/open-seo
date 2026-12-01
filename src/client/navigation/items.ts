@@ -119,7 +119,8 @@ function getProjectNavItems(projectId: string) {
 }
 
 // Grouped by scope: "My Site" is the project's own domain (tracked data),
-// "Research" is point-at-anything lookup tools.
+// "Research" is point-at-anything lookup tools, "Build visibility" creates
+// content for AI answers. Groups without items are hidden.
 export function getProjectNavGroups(projectId: string) {
   const all = getProjectNavItems(projectId);
   const byPath = (path: (typeof projectNavItems)[number]["to"]) =>
@@ -140,6 +141,7 @@ export function getProjectNavGroups(projectId: string) {
     },
     {
       label: "AI Visibility",
+      // Prompt Intelligence, Brand analysis and Ads are added here as their routes land.
       items: [
         byPath("/p/$projectId/ai-visibility/research"),
         byPath("/p/$projectId/prompt-explorer"),
@@ -148,6 +150,7 @@ export function getProjectNavGroups(projectId: string) {
     },
     {
       label: "My Site",
+      // Readiness, Schema and Traffic are added here as their routes land.
       items: [
         byPath("/p/$projectId/search-performance"),
         byPath("/p/$projectId/rank-tracking"),
@@ -157,6 +160,11 @@ export function getProjectNavGroups(projectId: string) {
       ],
     },
     {
+      label: "Build visibility",
+      // Content and Knowledge are added here as their routes land.
+      items: [],
+    },
+    {
       label: "AI Tools",
       items: [
         byPath("/p/$projectId/reports"),
@@ -164,7 +172,7 @@ export function getProjectNavGroups(projectId: string) {
         aiNavItem,
       ],
     },
-  ];
+  ].filter((group) => group.items.length > 0);
 }
 
 export const dataforseoHelpLinkOptions = linkOptions({

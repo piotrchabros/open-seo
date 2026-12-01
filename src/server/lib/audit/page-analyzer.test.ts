@@ -83,6 +83,12 @@ function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
   });
 
   let hasStructuredData = false;
+  const jsonLdScripts = $('script[type="application/ld+json"]')
+    .toArray()
+    .map((el) => $(el).text().trim())
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((body) => body.slice(0, 64 * 1024));
   $('script[type="application/ld+json"]').each(() => {
     hasStructuredData = true;
   });
@@ -112,6 +118,7 @@ function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
     images,
     links: Array.from(linksByTarget.values()),
     hasStructuredData,
+    jsonLdScripts,
     hreflangTags,
   };
 }
@@ -139,6 +146,7 @@ describe("analyzeHtml parity with the DOM reference", () => {
         <link rel="alternate" hreflang="en" href="/en">
         <link rel="alternate" hreflang="de" href="/de">
         <script type="application/ld+json">{"@type":"Article"}</script>
+        <script type="application/ld+json">{"@type":"Organization","name":"A &amp; B"}</script>
       </head><body>
         <h1>Main <em>Heading</em></h1>
         <h2>Sub</h2><h3>Deep</h3><h2>Sub 2</h2>

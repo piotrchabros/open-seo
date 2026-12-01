@@ -95,6 +95,7 @@ export interface PageAnalysis {
 
   // Structured data
   hasStructuredData: boolean;
+  jsonLdScripts: string[];
 
   // Hreflang
   hreflangTags: string[];
