@@ -43,4 +43,36 @@ describe("discoverUrls crawler access", () => {
     );
     expect(signatureSentTo("https://cdn.other.test/robots.txt")).toBeNull();
   });
+
+  it("refuses a robots.txt redirect to a host that resolves to a private address", async () => {
+    vi.mocked(fetch).mockImplementation((input) => {
+      if (input === "https://store.example.com/robots.txt") {
+        return Promise.resolve(
+          new Response(null, {
+            status: 301,
+            headers: { location: "https://internal.example.test/robots.txt" },
+          }),
+        );
+      }
+      if (
+        input ===
+        "https://cloudflare-dns.com/dns-query?name=internal.example.test&type=A"
+      ) {
+        return Promise.resolve(
+          Response.json({ Status: 0, Answer: [{ type: 1, data: "10.0.0.1" }] }),
+        );
+      }
+      return Promise.resolve(new Response("", { status: 404 }));
+    });
+
+    await discoverUrls("https://store.example.com", 10, access);
+
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(
+          ([input]) => input === "https://internal.example.test/robots.txt",
+        ),
+    ).toBe(false);
+  });
 });

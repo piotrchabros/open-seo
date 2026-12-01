@@ -154,6 +154,9 @@ async function upsertDaily(siteId: string, deltas: BotHitDailyDelta[]) {
   }
 }
 
+// D1 binds at most 100 parameters per statement: 5 per row.
+const SITEMAP_ROWS_PER_INSERT = 19;
+
 async function replaceSitemap(
   siteId: string,
   input: {
@@ -163,30 +166,29 @@ async function replaceSitemap(
   },
 ) {
   const { sitemapUrl, syncedAt, entries } = input;
-  await db
-    .delete(trafficSitemapUrls)
-    .where(eq(trafficSitemapUrls.siteId, siteId));
-  for (const rows of chunk(entries, BATCH_SIZE)) {
-    await runBatch((tx) =>
-      rows.map((entry) =>
-        tx.insert(trafficSitemapUrls).values({ siteId, syncedAt, ...entry }),
-      ),
-    );
-  }
-  await db
-    .update(trafficSites)
-    .set({ sitemapUrl, sitemapSyncedAt: syncedAt })
-    .where(eq(trafficSites.id, siteId));
+  // One batch keeps the swap atomic: a failure never leaves a partial sitemap.
+  await runBatch((tx) => [
+    tx.delete(trafficSitemapUrls).where(eq(trafficSitemapUrls.siteId, siteId)),
+    ...chunk(entries, SITEMAP_ROWS_PER_INSERT).map((rows) =>
+      tx
+        .insert(trafficSitemapUrls)
+        .values(rows.map((entry) => ({ siteId, syncedAt, ...entry }))),
+    ),
+    tx
+      .update(trafficSites)
+      .set({ sitemapUrl, sitemapSyncedAt: syncedAt })
+      .where(eq(trafficSites.id, siteId)),
+  ]);
 }
 
 async function clearSitemap(siteId: string) {
-  await db
-    .delete(trafficSitemapUrls)
-    .where(eq(trafficSitemapUrls.siteId, siteId));
-  await db
-    .update(trafficSites)
-    .set({ sitemapUrl: null, sitemapSyncedAt: null })
-    .where(eq(trafficSites.id, siteId));
+  await runBatch((tx) => [
+    tx.delete(trafficSitemapUrls).where(eq(trafficSitemapUrls.siteId, siteId)),
+    tx
+      .update(trafficSites)
+      .set({ sitemapUrl: null, sitemapSyncedAt: null })
+      .where(eq(trafficSites.id, siteId)),
+  ]);
 }
 
 async function listSitemapUrls(siteId: string) {

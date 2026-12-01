@@ -5,7 +5,7 @@ import robotsParser from "robots-parser";
 import { XMLParser } from "fast-xml-parser";
 import { readBodyCapped } from "./html-response";
 import { isSameOrigin, normalizeUrl } from "./url-utils";
-import { isCrawlableUrl } from "./url-policy";
+import { isCrawlableUrl, normalizeAndValidateStartUrl } from "./url-policy";
 import { publicFetch } from "@/server/lib/public-fetch";
 import { createRateLimitWait, type RateLimitWait } from "./crawl-throttle";
 import type { CrawlerAccess } from "@/shared/crawler-access";
@@ -73,7 +73,8 @@ const MAX_DISCOVERY_REDIRECT_HOPS = 5;
 
 /**
  * Redirects are followed by hand so each hop is revalidated against the crawl
- * policy and crawler-access headers — bot-protection credentials — are
+ * policy and DNS (a public hostname resolving to a private address is
+ * refused) and crawler-access headers — bot-protection credentials — are
  * re-matched against the hop's host instead of riding along to another site.
  */
 async function fetchFollowingRedirects(
@@ -106,7 +107,12 @@ async function fetchFollowingRedirects(
       return null;
     }
     if (!isCrawlableUrl(next)) return null;
-    current = next;
+    // Caught here: the sitemap sync retries when this function throws.
+    try {
+      current = await normalizeAndValidateStartUrl(next);
+    } catch {
+      return null;
+    }
   }
   return null;
 }
