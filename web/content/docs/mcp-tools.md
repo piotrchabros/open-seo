@@ -39,6 +39,8 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Read [prompt intelligence](/docs/prompt-intelligence) ratings for tracked prompts and override a prompt's classification (free, no credits).
 - Run a [brand analysis](/docs/brand-analysis) (uses credits and counts against your monthly allowance) and read a saved one (free, no credits).
 - List [knowledge base](/docs/knowledge-base) documents and add text or URL documents. Listing is free; automatic tagging of added documents uses credits.
+- List [content studio](/docs/content-studio) recommendations and read an article's status, citation count and latest Markdown (free, no credits).
+- Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done. Optimizing, publishing and requesting indexing are only in the app.
 - Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
 - Read [AI ads](/docs/ai-ads) data (free, no credits).
 - Read period metrics for [AI visibility](/docs/ai-visibility) (free, no credits).

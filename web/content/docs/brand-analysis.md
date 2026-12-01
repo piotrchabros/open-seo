@@ -43,6 +43,8 @@ Each row is a topic where a tracked competitor is mentioned in more answers than
 
 Search by topic or leader, or export the table as CSV. Select a row to see the answers where the leader was recommended instead of your brand.
 
+To turn a gap into an article, select **Write for this gap** in that panel. OpenSEO adds a Write recommendation to the [content studio](/docs/content-studio) for the tracked prompt that appears in most of those answers, and the button changes to **Open content**. Adding it uses no credits and doesn't write anything yet: select **Write** on the recommendation to start the article. The button is unavailable while the answers load or when the topic has no stored answers. If you already have an article for that prompt, you see "You already have an article for this gap's prompt."
+
 ### Explanations
 
 OpenSEO explains up to 25 gap topics per run. Each explanation is grounded in sample answers for that topic, your project context, your company profile and excerpts from your [knowledge base](/docs/knowledge-base). Adding facts and pages to the knowledge base gives the explanations more to work with. A topic that could not be explained shows **Not explained**.
