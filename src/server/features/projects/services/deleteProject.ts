@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import type { SamChatAgent } from "@/server/features/sam/SamChatAgent";
 import { deleteProjectAiObjects } from "@/server/features/ai-visibility/services/aiVisibilityStorage";
 import { DashboardCacheService } from "@/server/features/dashboard/services/DashboardCacheService";
+import { KnowledgeRepository } from "@/server/features/knowledge/repositories/KnowledgeRepository";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { AppError } from "@/server/lib/errors";
 import { deleteR2Prefix } from "@/server/lib/r2";
@@ -19,6 +20,10 @@ export async function deleteArchivedProject(
   input: ArchivedProjectInput,
 ) {
   const projectId = input.archivedProjectId;
+  // The project's documents cascade with it, so release their characters from
+  // the workspace's knowledge usage first. A no-op unless the project is
+  // archived in this organization.
+  await KnowledgeRepository.releaseProjectChars(organizationId, projectId);
   const samSessionIds = await ProjectRepository.deleteArchivedProject(
     projectId,
     organizationId,

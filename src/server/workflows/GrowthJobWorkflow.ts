@@ -10,6 +10,7 @@ import { runSchemaCheckJob } from "@/server/features/schema-markup/services/sche
 import { finishGrowthJob, type GrowthJobParams } from "./growthJobs";
 import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
+import { runKnowledgeIngestJob } from "@/server/features/knowledge/services/knowledgeIngestJob";
 import { runPromptClassification } from "@/server/features/prompt-intelligence/services/promptClassificationJob";
 
 // One binding multiplexes the growth suite's jobs (readiness, schema, prompt
@@ -46,12 +47,13 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
       case "schemaCheck":
         return runSchemaCheckJob(payload, yieldingStep(engineStep));
       case "articleGeneration":
-      case "knowledgeIngest":
         throw new NonRetryableError(
           `Growth job ${payload.kind} has no handler yet`,
         );
       case "brandAnalysis":
         return runBrandAnalysisJob(payload, yieldingStep(engineStep));
+      case "knowledgeIngest":
+        return runKnowledgeIngestJob(payload, yieldingStep(engineStep));
       case "promptClassification":
         return runPromptClassification(yieldingStep(engineStep), event.payload);
     }

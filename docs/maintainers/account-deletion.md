@@ -46,7 +46,8 @@ passed, oldest first, for up to five minutes a day. For each one, in order:
    isn't configured).
 5. In one database batch: delete the user and their solo workspaces (project
    data cascades), delete their Google connections and API keys, and
-   re-attribute audits, reports, and report templates they created in shared
+   re-attribute audits, knowledge documents, reports, and report templates
+   they created in shared
    workspaces to `gdpr-deleted-user`, revoking share links on those reports.
 
 Every step is safe to repeat, and the database goes last, so a failed run is

@@ -168,13 +168,14 @@ function decodeEntities(value: string): string {
  * couldn't be read or yielded no text. */
 async function scrapePage(
   url: string,
+  charLimit: number,
   contextUsage?: RenderUsage,
 ): Promise<ScrapedPage | null> {
   const html = await fetchText(url, contextUsage);
   if (!html) {
     return null;
   }
-  const text = htmlToText(html).slice(0, PER_PAGE_CHAR_LIMIT);
+  const text = htmlToText(html).slice(0, charLimit);
   if (text.length === 0) {
     return null;
   }
@@ -189,11 +190,13 @@ async function scrapePage(
  * discover a site. Each URL is independently run through the SSRF guard, so a
  * blocked or unreachable URL is skipped rather than failing the batch.
  * With `contextUsage`, pages the plain fetch can't read are read through Context.
+ * `charLimit` caps each page's text; the knowledge base passes 200,000 to read full pages.
  */
 export async function readPages(
   urls: string[],
   maxPages: number = MAX_PAGES,
   contextUsage?: RenderUsage,
+  charLimit: number = PER_PAGE_CHAR_LIMIT,
 ): Promise<SiteReadResult> {
   const pages: ScrapedPage[] = [];
   for (const rawUrl of urls.slice(0, maxPages)) {
@@ -204,7 +207,7 @@ export async function readPages(
     } catch {
       continue; // blocked or unparseable URL
     }
-    const page = await scrapePage(url, contextUsage);
+    const page = await scrapePage(url, charLimit, contextUsage);
     if (page) {
       pages.push(page);
     }

@@ -1,4 +1,5 @@
 import { purgeExpiredAllowanceClaims } from "@/server/billing/allowances";
+import { KnowledgeService } from "@/server/features/knowledge/services/KnowledgeService";
 import { TrafficService } from "@/server/features/traffic/services/TrafficService";
 import { refreshBotIpRanges } from "@/server/lib/bot-verification";
 
@@ -10,6 +11,7 @@ const JOBS: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ["bot IP range refresh", refreshBotIpRanges],
   ["bot hit purge", TrafficService.purgeOldHits],
   ["sitemap sync", TrafficService.syncDueSitemaps],
+  ["knowledge trash purge", KnowledgeService.purgeTrash],
 ];
 
 export async function runDailyMaintenance(env: Pick<Env, "KV">): Promise<void> {
