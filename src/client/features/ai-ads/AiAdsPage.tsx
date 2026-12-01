@@ -9,11 +9,6 @@ import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
 import { Card, CardContent } from "@/client/components/ui/card";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/client/components/ui/popover";
-import {
   Select,
   SelectContent,
   SelectItem,
@@ -64,27 +59,19 @@ function InsightCard({
         )}
         <p className="min-w-0 flex-1 text-sm">{insight.text}</p>
         {insight.kind === "free_prompts" && insight.prompts.length > 0 ? (
-          <Popover>
-            <PopoverTrigger render={<Button variant="outline" size="sm" />}>
-              Show free prompts
-            </PopoverTrigger>
-            <PopoverContent className="w-80">
-              <ul className="space-y-1.5 text-sm">
-                {insight.prompts.map((prompt) => (
-                  <li key={prompt.id}>
-                    {/* Should point at Prompt Intelligence once it can filter by prompt (T291). */}
-                    <Link
-                      to="/p/$projectId/ai-visibility/prompts/$promptId"
-                      params={{ projectId, promptId: prompt.id }}
-                      className="hover:underline"
-                    >
-                      {prompt.text}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </PopoverContent>
-          </Popover>
+          <Button
+            variant="outline"
+            size="sm"
+            render={
+              <Link
+                to="/p/$projectId/prompt-intelligence"
+                params={{ projectId }}
+                search={{ promptIds: insight.prompts.map((p) => p.id) }}
+              />
+            }
+          >
+            Show free prompts
+          </Button>
         ) : null}
       </CardContent>
     </Card>

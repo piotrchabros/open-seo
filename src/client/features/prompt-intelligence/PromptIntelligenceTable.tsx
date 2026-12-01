@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { RowSelectionState, SortingState } from "@tanstack/react-table";
-import { Archive, ArchiveRestore, Layers, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Layers, Trash2, X } from "lucide-react";
 import { sort } from "remeda";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
@@ -62,6 +62,34 @@ export type PromptIntelligenceFilters = {
 
 const ALL = "all";
 
+function filterSelect(
+  label: string,
+  items: { value: string; label: string }[],
+  value: string | undefined,
+  onChange: (value: string | undefined) => void,
+) {
+  return (
+    <Select
+      items={items}
+      value={value ?? ALL}
+      onValueChange={(next) =>
+        next && onChange(next === ALL ? undefined : next)
+      }
+    >
+      <SelectTrigger size="sm" aria-label={label}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 export function PromptIntelligenceTable({
   projectId,
   data,
@@ -71,6 +99,8 @@ export function PromptIntelligenceTable({
   onFiltersChange,
   from,
   to,
+  promptIds,
+  onClearPromptIds,
 }: {
   projectId: string;
   data: PromptIntelligence | undefined;
@@ -80,6 +110,8 @@ export function PromptIntelligenceTable({
   onFiltersChange: (filters: PromptIntelligenceFilters) => void;
   from: string;
   to: string;
+  promptIds?: string[];
+  onClearPromptIds: () => void;
 }) {
   const queryClient = useQueryClient();
   const anchorRef = useSelectionAnchor();
@@ -113,14 +145,14 @@ export function PromptIntelligenceTable({
       action: "archive" | "restore" | "delete";
       promptIds: string[];
     }) => bulkPromptAction({ data: { projectId, ...input } }),
-    onSuccess: (_result, { action, promptIds }) => {
+    onSuccess: (_result, { action, promptIds: ids }) => {
       const verb = {
         archive: "Archived",
         restore: "Restored",
         delete: "Deleted",
       };
       toast.success(
-        `${verb[action]} ${promptIds.length} ${promptIds.length === 1 ? "prompt" : "prompts"}`,
+        `${verb[action]} ${ids.length} ${ids.length === 1 ? "prompt" : "prompts"}`,
       );
       setConfirmDelete(false);
       return settle();
@@ -136,13 +168,15 @@ export function PromptIntelligenceTable({
 
   const prompts = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const only = promptIds ? new Set(promptIds) : null;
     return (data?.prompts ?? []).filter(
       (p) =>
-        !term ||
-        p.text.toLowerCase().includes(term) ||
-        p.topic.toLowerCase().includes(term),
+        (!only || only.has(p.promptId)) &&
+        (!term ||
+          p.text.toLowerCase().includes(term) ||
+          p.topic.toLowerCase().includes(term)),
     );
-  }, [data, search]);
+  }, [data, search, promptIds]);
   const tableData = useMemo(() => {
     const rows = prompts.map(toRowData);
     return grouped ? groupByTopic(rows) : rows;
@@ -173,7 +207,8 @@ export function PromptIntelligenceTable({
     search !== "" ||
     filters.tag != null ||
     filters.priority != null ||
-    filters.health != null;
+    filters.health != null ||
+    promptIds != null;
 
   const runBulk = (action: "archive" | "restore" | "delete") =>
     bulk.mutate({ action, promptIds: selectedIds });
@@ -229,32 +264,6 @@ export function PromptIntelligenceTable({
     { value: ALL, label: "Any health" },
     ...PROMPT_HEALTH.map((h) => ({ value: h, label: HEALTH_LABELS[h] })),
   ];
-  const filterSelect = (
-    label: string,
-    items: { value: string; label: string }[],
-    value: string | undefined,
-    onChange: (value: string | undefined) => void,
-  ) => (
-    <Select
-      items={items}
-      value={value ?? ALL}
-      onValueChange={(next) =>
-        next && onChange(next === ALL ? undefined : next)
-      }
-    >
-      <SelectTrigger size="sm" aria-label={label}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {items.map((item) => (
-          <SelectItem key={item.value} value={item.value}>
-            {item.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-
   return (
     <>
       <DataTable
@@ -264,6 +273,7 @@ export function PromptIntelligenceTable({
         isFiltered={isFiltered}
         onClearFilters={() => {
           setSearch("");
+          onClearPromptIds();
           onFiltersChange({ archived: filters.archived });
         }}
         empty={{
@@ -332,6 +342,17 @@ export function PromptIntelligenceTable({
                     ...filters,
                     health: PROMPT_HEALTH.find((h) => h === health),
                   }),
+              )}
+              {promptIds && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onClearPromptIds}
+                >
+                  {promptIds.length} selected{" "}
+                  {promptIds.length === 1 ? "prompt" : "prompts"}
+                  <X data-icon="inline-end" />
+                </Button>
               )}
             </DataTableToolbar>
           </>
