@@ -324,6 +324,7 @@ async function listStatements(projectId: string, runId: string) {
     .select({
       id: brandAnalysisStatements.id,
       observationId: brandAnalysisStatements.observationId,
+      promptId: aiObservations.promptId,
       engine: aiObservations.engine,
       prompt: aiPrompts.text,
       statement: brandAnalysisStatements.statement,
@@ -410,6 +411,26 @@ async function getSentimentTrend(
     .orderBy(day);
 }
 
+/** Whether any answer in [start, end) names the project's own brand. */
+async function hasOwnMention(projectId: string, start: string, end: string) {
+  const [row] = await db
+    .select({ id: aiMatches.id })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(
+      aiMatches,
+      and(
+        eq(aiMatches.observationId, aiObservations.id),
+        eq(aiMatches.own, true),
+      ),
+    )
+    .where(
+      and(...windowFilters(projectId, start, end), sql`${aiMatches.mentioned}`),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
 export const BrandAnalysisRepository = {
   createRun,
   markRunning,
@@ -424,4 +445,5 @@ export const BrandAnalysisRepository = {
   listStatements,
   getEvidence,
   getSentimentTrend,
+  hasOwnMention,
 };

@@ -63,6 +63,7 @@ export function BrandAnalysisPage({
                   <BrandAnalysisSummaryCards
                     counts={data.counts}
                     sentimentTrend={data.sentimentTrend}
+                    brandMentioned={data.brandMentioned}
                   />
                   <div className="grid gap-4 lg:grid-cols-2">
                     <SentimentTrendChart trend={data.sentimentTrend} />
@@ -70,8 +71,9 @@ export function BrandAnalysisPage({
                   </div>
                   <ContextGapTable projectId={projectId} topics={data.topics} />
                   <ConsistencyAuditList
+                    projectId={projectId}
                     statements={data.statements}
-                    hasMentions={data.sentimentTrend.length > 0}
+                    brandMentioned={data.brandMentioned}
                   />
                 </>
               )}

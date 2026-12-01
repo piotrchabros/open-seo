@@ -130,14 +130,14 @@ beforeEach(async () => {
     output: {
       whyLeaderWins: "w",
       whyWeMiss: "m",
-      evidenceObservationIds: ["observation-0", "invented"],
+      evidenceObservationIds: ["invented"],
       contradictions: [],
     },
     response: { modelId: "m" },
   });
 });
 
-it("refuses a second run while one is active and keeps only evidence ids it sent the model", async () => {
+it("refuses a second run while one is active and backs every explained gap with answers it sent the model", async () => {
   await BrandAnalysisService.start(input);
   await expect(BrandAnalysisService.start(input)).rejects.toMatchObject({
     code: "CONFLICT",

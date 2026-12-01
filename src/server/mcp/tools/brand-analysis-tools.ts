@@ -136,6 +136,7 @@ export const getBrandAnalysisTool = {
         gaps: z.number(),
         statements: z.number(),
       }),
+      brandMentioned: z.boolean(),
       topics: z.array(z.looseObject({ topic: z.string() })),
       statements: z.array(z.looseObject({ statement: z.string() })),
       ...optionalMetaOutputSchema,
@@ -162,6 +163,11 @@ export const getBrandAnalysisTool = {
           : [
               `Brand analysis ${run.id} (${run.windowStart} to ${run.windowEnd}): ${view.counts.gaps} gap topics of ${view.counts.topics}, ${view.counts.uniqueLeaders} leaders, ${view.counts.statements} conflicting statements.`,
               formatMcpTable(view.topics, TOPIC_COLUMNS),
+              ...(view.brandMentioned
+                ? []
+                : [
+                    "No analysed answer mentions the brand, so sentiment and the consistency audit have no data.",
+                  ]),
             ].join("\n\n");
     return mcpResponse({
       text,

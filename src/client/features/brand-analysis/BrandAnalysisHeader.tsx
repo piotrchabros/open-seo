@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { CalendarDays, Play } from "lucide-react";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
@@ -15,6 +16,7 @@ import {
   PromptRange,
   promptPeriod,
 } from "@/client/features/ai-visibility/PromptDateRange";
+import { useSamAccess } from "@/client/features/sam/useSamAccess";
 import {
   getErrorCode,
   getStandardErrorMessage,
@@ -51,6 +53,7 @@ export function BrandAnalysisHeader({
   onRunStarted: (runId: string) => void;
 }) {
   const queryClient = useQueryClient();
+  const access = useSamAccess(projectId);
   const [preset, setPreset] = useState(PromptRange.Last28);
   const period = promptPeriod(preset);
   const estimateQuery = useQuery(
@@ -99,7 +102,9 @@ export function BrandAnalysisHeader({
           </SelectContent>
         </Select>
         <Button
-          disabled={runActive || mutation.isPending}
+          disabled={
+            runActive || mutation.isPending || access.status !== "ready"
+          }
           onClick={() => mutation.mutate()}
         >
           <Play className="size-4" />
@@ -120,6 +125,20 @@ export function BrandAnalysisHeader({
         {usage.limit !== null &&
           ` · ${usage.used} / ${usage.limit} analyses this month, resets ${formatDate(usage.resetsAt)}`}
       </p>
+      {access.status === "setup" && (
+        <Alert variant="warning">
+          <AlertDescription>
+            Running a new analysis needs an OpenRouter API key. Saved analyses
+            stay readable below.{" "}
+            <Link
+              to="/help/openrouter-api-key"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              Set it up
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
       {mutation.isError &&
         (errorCode === "INSUFFICIENT_CREDITS" ? (
           <InsufficientCreditsError variant="inline" />
