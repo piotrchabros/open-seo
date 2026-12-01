@@ -63,6 +63,7 @@ export const logpushLineSchema = z.looseObject({
   EdgeResponseHeaders: z
     .looseObject({ location: z.string().optional() })
     .nullish(),
+  ResponseHeaders: z.looseObject({ location: z.string().optional() }).nullish(),
 });
 
 // The envelope is checked apart from its events so the event-count cap can

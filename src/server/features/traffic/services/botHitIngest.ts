@@ -152,7 +152,8 @@ function parseBody(text: string): ParsedBody {
       host: entry.ClientRequestHost,
       path: entry.ClientRequestPath,
       status: entry.EdgeResponseStatus,
-      redirect: entry.EdgeResponseHeaders?.location,
+      redirect:
+        entry.EdgeResponseHeaders?.location ?? entry.ResponseHeaders?.location,
       ms: entry.OriginResponseDurationMs,
     });
   }
