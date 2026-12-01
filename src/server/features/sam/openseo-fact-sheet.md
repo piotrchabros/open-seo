@@ -134,7 +134,7 @@ OpenSEO MCP tools cover workflows such as:
 - Backlink and referring-domain overview data for any domain, including competitors.
 - Google Search Console performance reads.
 - Google URL inspection reads.
-- AI prompt research, model comparisons, tracking estimates/configuration, and saved answers, citations, trends, and exports.
+- AI prompt research, model comparisons, tracking estimates/configuration, and saved answers, citations, metrics, trends, and exports.
 
 OpenSEO also provides agent skills for workflows such as SEO project setup, SEO coaching, keyword research, competitive landscape analysis, competitor analysis, keyword clustering, link prospecting, AI Prompt Research, and AI Visibility Audit.
 

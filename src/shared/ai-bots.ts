@@ -29,7 +29,6 @@ type AiBot = {
 // Order matters: matchBot returns the first hit, so specific tokens come
 // before the general ones they contain (Claude-User before ClaudeBot,
 // Applebot-Extended before Applebot).
-/** @public Used by US8 bot traffic. */
 export const AI_BOTS = [
   {
     id: "ChatGPT-User",
@@ -228,7 +227,6 @@ export function matchBot(userAgent: string): (typeof AI_BOTS)[number] | null {
   return AI_BOTS.find((bot) => bot.uaPattern.test(userAgent)) ?? null;
 }
 
-/** @public Used by US8 GA4 AI referrals. */
 export const AI_REFERRER_HOSTS = [
   "chatgpt.com",
   "chat.openai.com",
@@ -242,7 +240,6 @@ export const AI_REFERRER_HOSTS = [
   "meta.ai",
 ] as const;
 
-/** @public Used by US2 readiness crawl check. */
 export const AI_CRAWL_CHECK_BOTS = [
   "GPTBot",
   "OAI-SearchBot",
