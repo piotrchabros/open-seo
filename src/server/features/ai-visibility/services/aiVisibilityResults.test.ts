@@ -13,8 +13,8 @@ import { exportAiData } from "./aiVisibilityExport";
 import { getTrendObservations } from "../repositories/aiVisibilityTrendRepository";
 
 const { testDb } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
-  return { testDb: await createAiVisibilityTestDb() };
+  const { createTestDb } = await import("@/db/testDb");
+  return { testDb: await createTestDb() };
 });
 const r2Put = vi.hoisted(() => vi.fn<(key: string, body: string) => void>());
 vi.mock("cloudflare:workers", () => ({

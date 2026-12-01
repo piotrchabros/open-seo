@@ -79,6 +79,13 @@ const EAGER_DENYLIST: Array<{
       "lazy-loaded behind the page-analyzer dynamic import " +
       "(site-audit-workflow-helpers.ts)",
   },
+  {
+    requiresCodeSplitting: true,
+    pattern: /node_modules\/unpdf\//,
+    expected:
+      "lazy-loaded behind the dynamic import in " +
+      "src/server/lib/knowledge/extractPdf.ts",
+  },
 ];
 
 /**

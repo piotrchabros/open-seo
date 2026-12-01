@@ -358,8 +358,8 @@ Character stock guard, one row per organization (research R4).
 | chars | integer | sum of `char_count` over live (not trashed, not purged) documents |
 | updated_at | text | |
 
-- **Admission**: in the same `runBatch` that inserts the document, run `INSERT … ON CONFLICT (organization_id) DO UPDATE SET chars = knowledge_usage.chars + :n WHERE knowledge_usage.chars + :n <= :limit`, then check the affected-row count. Zero rows means the limit is reached: the batch fails and returns `ALLOWANCE_EXHAUSTED`. The first insert for an organization also checks `:n <= :limit`.
-- **Release**: trashing a document subtracts `char_count`, and restoring it adds it back through the same guarded update. Purging trashed rows doesn't change the total.
+- **Admission**: the first statement of the `runBatch` that inserts the document is `INSERT … ON CONFLICT (organization_id) DO UPDATE SET chars = CASE WHEN knowledge_usage.chars + :n <= :limit THEN knowledge_usage.chars + :n END`. Over the limit the `CASE` yields NULL, which violates the `NOT NULL` on `chars`, so the whole batch (including the document insert) fails and maps to `ALLOWANCE_EXHAUSTED`. A zero-row `WHERE` was not used because a D1 batch cannot roll back on an affected-row count. A single document larger than the whole limit is refused before the batch.
+- **Release**: trashing a document subtracts the `char_count` of the rows trashed with the same stamp, in the same batch, and restoring it adds it back through the same guarded update. Purging trashed rows doesn't change the total.
 - Off hosted, `:limit` is unbounded.
 - **Purge**: the daily tick hard-deletes catalogs and documents with `deleted_at` older than 30 days.
 

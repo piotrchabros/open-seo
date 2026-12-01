@@ -9,9 +9,9 @@ import { configuration, customer } from "./aiVisibilityTestFixtures";
 import { sendCreditsExhaustedEvent } from "@/server/email/onboarding-drip";
 
 const { testDb, workflow, hosted, credits } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
+  const { createTestDb } = await import("@/db/testDb");
   return {
-    testDb: await createAiVisibilityTestDb(),
+    testDb: await createTestDb(),
     workflow: { create: vi.fn(), get: vi.fn() },
     hosted: vi.fn(),
     credits: vi.fn(),

@@ -5,10 +5,9 @@ import { SchemaMarkupService } from "./SchemaMarkupService";
 import { runSchemaCheckJob } from "./schemaCheckJob";
 
 const { testDb, createWorkflow } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } =
-    await import("@/server/features/ai-visibility/aiVisibilityTestDb");
+  const { createTestDb } = await import("@/db/testDb");
   return {
-    testDb: await createAiVisibilityTestDb(),
+    testDb: await createTestDb(),
     createWorkflow:
       vi.fn<
         (options: { id: string; params: GrowthJobParams }) => Promise<void>

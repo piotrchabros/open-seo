@@ -5,9 +5,9 @@ import { runScheduledAiVisibility } from "./scheduledAiVisibility";
 import { configuration } from "./aiVisibilityTestFixtures";
 
 const { testDb, workflow, hosted } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } = await import("../aiVisibilityTestDb");
+  const { createTestDb } = await import("@/db/testDb");
   return {
-    testDb: await createAiVisibilityTestDb(),
+    testDb: await createTestDb(),
     workflow: { create: vi.fn(), get: vi.fn() },
     hosted: vi.fn(),
   };

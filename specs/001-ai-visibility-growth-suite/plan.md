@@ -54,7 +54,7 @@ Delivery is one PR per story (research R1).
 - KV for the bot IP-range cache
 - No new R2 usage
 
-**Testing**: Vitest (node), `createAiVisibilityTestDb` (in-memory libsql with all migrations), and MCP output-schema contract tests
+**Testing**: Vitest (node), `createTestDb` (in-memory libsql with all migrations), and MCP output-schema contract tests
 
 **Target Platform**: Cloudflare Workers (hosted, self-host Cloudflare, Every App) and the Docker standalone server (Postgres)
 

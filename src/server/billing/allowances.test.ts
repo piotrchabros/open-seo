@@ -2,9 +2,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { claimAllowance, releaseAllowance } from "./allowances";
 
 const { testDb } = await vi.hoisted(async () => {
-  const { createAiVisibilityTestDb } =
-    await import("@/server/features/ai-visibility/aiVisibilityTestDb");
-  return { testDb: await createAiVisibilityTestDb() };
+  const { createTestDb } = await import("@/db/testDb");
+  return { testDb: await createTestDb() };
 });
 vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
 vi.mock("@/db", () => ({ db: testDb.db }));
