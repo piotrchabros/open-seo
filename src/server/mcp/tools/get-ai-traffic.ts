@@ -75,7 +75,7 @@ export const getAiTrafficTool = {
   config: {
     title: "Get AI traffic",
     description:
-      "Read bot traffic to the project's website from its server-side bot logs: how often AI crawlers and assistants (GPTBot, ChatGPT-User, ClaudeBot, PerplexityBot and others) and search-engine crawlers visit, which pages they fetch, how their requests are answered (2xx/3xx/4xx/5xx), and which sitemap URLs they have or have not visited. Choose a view: overview, ai, seo, or sitemap. Needs the site connected under Traffic in the OpenSEO app; otherwise it returns a not-found error. Data runs through yesterday (UTC) and is kept 30 days. Uses no credits. For visitors referred from AI assistants, the overview view includes Google Analytics data when available; for AI answers about the brand, use get_ai_visibility_results.",
+      "Read bot traffic to the project's website from its server-side bot logs: how often AI crawlers and assistants (GPTBot, ChatGPT-User, ClaudeBot, PerplexityBot and others) and search-engine crawlers visit, which pages they fetch, how their requests are answered (2xx/3xx/4xx/5xx), and which sitemap URLs they have or have not visited. Choose a view: overview, ai, seo, or sitemap. Needs the site connected under Traffic in the OpenSEO app; otherwise it returns a not-found error. Data runs through yesterday (UTC) and is kept 30 days. Uses no credits. Visits from bots with no published verification method (such as Anthropic's) are counted and marked unverifiable; spoofed visits are excluded. For visitors referred from AI assistants, the overview view includes Google Analytics data when available; for AI answers about the brand, use get_ai_visibility_results.",
     inputSchema,
     outputSchema: z.looseObject({
       view: z.enum(["overview", "ai", "seo", "sitemap"]),
@@ -148,12 +148,17 @@ export const getAiTrafficTool = {
       const { totals, assistantFetches } = result;
       const lines = [
         `AI bot traffic ${from} to ${to} (data until ${result.dataUntil}): ${totals.visits} visits to ${totals.uniquePages} pages, ${totals.avgPerDay.toFixed(1)}/day${totals.peak ? `, peak ${totals.peak.hits} on ${totals.peak.day}` : ""}.`,
+        ...(totals.unverifiableVisits > 0
+          ? [
+              `Includes ${totals.unverifiableVisits} visits from bots that publish no way to verify them (unverifiable).`,
+            ]
+          : []),
         `Estimated citations (unique pages fetched by ChatGPT-User): ${totals.estimatedCitations}.`,
         ...result.platforms
           .slice(0, TEXT_LIST_LIMIT)
           .map(
             (p) =>
-              `- ${p.name} (${p.operator}): ${p.hits} (${percent(p.share)})`,
+              `- ${p.name} (${p.operator}): ${p.hits} (${percent(p.share)})${p.unverifiable ? " [unverifiable]" : ""}`,
           ),
         ...topPageLines(result.topPages),
         `Assistant page fetches: ${assistantFetches.potentialMentions} across ${assistantFetches.uniquePages} pages.`,

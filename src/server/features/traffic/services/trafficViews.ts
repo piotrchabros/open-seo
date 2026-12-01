@@ -2,7 +2,7 @@ import { sortBy } from "remeda";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { Ga4ReportError } from "@/server/lib/ga4Errors";
 import { AppError } from "@/server/lib/errors";
-import { AI_BOTS } from "@/shared/ai-bots";
+import { AI_BOTS, UNVERIFIABLE_BOT_IDS } from "@/shared/ai-bots";
 import { TrafficAggregatesRepository } from "../repositories/TrafficAggregatesRepository";
 import {
   TrafficRepository,
@@ -65,6 +65,7 @@ export function botInfo(botId: string) {
     name: bot?.name ?? botId,
     operator: bot?.operator ?? "Unknown",
     category: bot?.category ?? "ai_agent",
+    unverifiable: UNVERIFIABLE_BOT_IDS.includes(botId),
   };
 }
 
@@ -211,9 +212,14 @@ async function buildTraffic(
   for (const row of rows) {
     perBot.set(row.botId, (perBot.get(row.botId) ?? 0) + row.hits);
   }
+  let unverifiableVisits = 0;
+  for (const [botId, hits] of perBot) {
+    if (botInfo(botId).unverifiable) unverifiableVisits += hits;
+  }
   return {
     totals: {
       visits,
+      unverifiableVisits,
       uniquePages,
       avgPerDay: visits / length,
       peak: peakOf(dailyTotals(rows, range)),
@@ -368,7 +374,7 @@ export async function getAiTraffic(scope: ProjectScope, input: ViewInput) {
     ),
     topPages: core.topPages,
     recentVisits: recent
-      .filter((r) => r.verified)
+      .filter((r) => r.verified || botInfo(r.botId).unverifiable)
       .slice(0, 20)
       .map((r) => ({ ...r, ...botInfo(r.botId) })),
     crawlHealth: core.crawlHealth,

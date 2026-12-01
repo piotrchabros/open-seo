@@ -57,9 +57,11 @@ const columns = [
   }),
   columnHelper.accessor("verified", {
     header: "Verified",
-    cell: ({ getValue }) =>
+    cell: ({ getValue, row }) =>
       getValue() ? (
         <Badge variant="success">Verified</Badge>
+      ) : row.original.unverifiable ? (
+        <Badge variant="secondary">Unverifiable</Badge>
       ) : (
         <Badge variant="outline">Unverified</Badge>
       ),
@@ -113,7 +115,7 @@ function exportLogs(rows: TrafficLogRow[]) {
       r.ts,
       r.name,
       r.operator,
-      r.verified ? "yes" : "no",
+      r.verified ? "yes" : r.unverifiable ? "unverifiable" : "no",
       r.path,
       r.status,
       r.redirectTo,

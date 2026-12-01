@@ -223,6 +223,11 @@ export const AI_BOTS = [
   },
 ] as const satisfies readonly AiBot[];
 
+/** Bots with no published verification method. Stored with verified=0 but counted, labelled "unverifiable". */
+export const UNVERIFIABLE_BOT_IDS: readonly string[] = AI_BOTS.filter(
+  (bot) => bot.verification.kind === "none",
+).map((bot) => bot.id);
+
 export function matchBot(userAgent: string): (typeof AI_BOTS)[number] | null {
   return AI_BOTS.find((bot) => bot.uaPattern.test(userAgent)) ?? null;
 }

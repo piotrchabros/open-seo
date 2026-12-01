@@ -6,6 +6,7 @@ import {
   ChartXAxis,
   ChartYAxis,
 } from "@/client/components/ChartAxes";
+import { Badge } from "@/client/components/ui/badge";
 import { EmptyState } from "@/client/components/EmptyState";
 import { QueryState } from "@/client/components/QueryState";
 import { SegmentedToggle } from "@/client/components/SegmentedToggle";
@@ -69,8 +70,8 @@ export function TrafficOverview({
         <div className="space-y-6">
           {data.visitsOverTime.total === 0 ? (
             <EmptyState
-              title="No verified AI visits yet"
-              description="Verified AI visits are counted after each full UTC day ends, so today's visits show up tomorrow."
+              title="No AI visits yet"
+              description="AI visits are counted after each full UTC day ends, so today's visits show up tomorrow."
             />
           ) : null}
           <div className="grid gap-4 lg:grid-cols-2">
@@ -97,6 +98,11 @@ function LatestVisitCard({ visit }: { visit: Overview["latestAiVisit"] }) {
             <span className="font-normal text-muted-foreground">
               ({visit.operator})
             </span>
+            {visit.unverifiable ? (
+              <Badge variant="outline" className="ml-1">
+                Unverifiable
+              </Badge>
+            ) : null}
           </p>
           <p className="truncate font-mono text-xs">{visit.path}</p>
           <p className="text-xs text-muted-foreground">

@@ -25,10 +25,21 @@ function matches(query: string, ...fields: string[]) {
   return !needle || fields.some((f) => f.toLowerCase().includes(needle));
 }
 
-function BotCell({ name, operator }: { name: string; operator: string }) {
+function BotCell({
+  name,
+  operator,
+  unverifiable,
+}: {
+  name: string;
+  operator: string;
+  unverifiable: boolean;
+}) {
   return (
     <div>
-      <p className="text-sm">{name}</p>
+      <div className="flex items-center gap-1">
+        <p className="text-sm">{name}</p>
+        {unverifiable ? <Badge variant="outline">Unverifiable</Badge> : null}
+      </div>
       <p className="text-xs text-muted-foreground">{operator}</p>
     </div>
   );
@@ -153,13 +164,21 @@ export function PlatformsTable({ platforms }: { platforms: Platform[] }) {
             void exportRows({
               format: "csv",
               feature: "ai-traffic",
-              headers: ["Bot", "Operator", "Type", "Visits", "Share"],
+              headers: [
+                "Bot",
+                "Operator",
+                "Type",
+                "Visits",
+                "Share",
+                "Verification",
+              ],
               rows: rows.map((p) => [
                 p.name,
                 p.operator,
                 CATEGORY_LABELS[p.category] ?? p.category,
                 p.hits,
                 p.share,
+                p.unverifiable ? "unverifiable" : "verified",
               ]),
               filename: "ai-platforms",
             })
@@ -235,7 +254,7 @@ export function RecentVisitsTable({ visits }: { visits: RecentVisit[] }) {
   return (
     <DataTable
       table={table}
-      empty={{ title: "No verified AI visits in this range" }}
+      empty={{ title: "No AI visits in this range" }}
       isFiltered={query.trim() !== ""}
       onClearFilters={() => setQuery("")}
       toolbar={
@@ -247,13 +266,21 @@ export function RecentVisitsTable({ visits }: { visits: RecentVisit[] }) {
             void exportRows({
               format: "csv",
               feature: "ai-traffic",
-              headers: ["Time", "Bot", "Operator", "Page", "Status"],
+              headers: [
+                "Time",
+                "Bot",
+                "Operator",
+                "Page",
+                "Status",
+                "Verification",
+              ],
               rows: rows.map((v) => [
                 v.ts,
                 v.name,
                 v.operator,
                 v.path,
                 v.status,
+                v.unverifiable ? "unverifiable" : "verified",
               ]),
               filename: "ai-recent-visits",
             })

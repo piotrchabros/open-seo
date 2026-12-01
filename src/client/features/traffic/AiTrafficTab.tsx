@@ -163,14 +163,23 @@ function AiTrafficContent({ data }: { data: AiTrafficData }) {
     return (
       <EmptyState
         title="No AI visits in this range"
-        description="Verified AI visits appear here after each full UTC day. Try a longer range, or check the connection under Settings."
+        description="AI visits appear here after each full UTC day. Try a longer range, or check the connection under Settings."
       />
     );
   }
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Total visits" value={formatCount(totals.visits)} />
+        <StatCard
+          label="Total visits"
+          value={formatCount(totals.visits)}
+          note={
+            totals.unverifiableVisits > 0
+              ? `${formatCount(totals.unverifiableVisits)} from unverifiable bots`
+              : undefined
+          }
+          help="Includes bots that publish no way to verify them, such as Anthropic's. Requests that fail verification are excluded."
+        />
         <StatCard
           label="Unique pages"
           value={formatCount(totals.uniquePages)}
@@ -204,7 +213,7 @@ function AiTrafficContent({ data }: { data: AiTrafficData }) {
       <section className="space-y-3">
         <SectionHeader
           title="Recent visits"
-          hint="The latest verified AI visits. Every hit is under Logs."
+          hint="The latest AI visits, verified or from bots that can't be verified. Every hit is under Logs."
         />
         <RecentVisitsTable visits={data.recentVisits} />
       </section>
