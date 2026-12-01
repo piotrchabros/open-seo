@@ -25,6 +25,7 @@ import {
   ga4Connections,
   gscConnections,
   invitation,
+  knowledgeDocuments,
   localRankChecks,
   member,
   organization,
@@ -370,6 +371,10 @@ async function eraseUser(input: {
       .update(readinessAudits)
       .set({ createdBy: DELETED_USER_ID })
       .where(eq(readinessAudits.createdBy, userId)),
+    tx
+      .update(knowledgeDocuments)
+      .set({ createdBy: DELETED_USER_ID })
+      .where(eq(knowledgeDocuments.createdBy, userId)),
     // A public link on a report they created is revoked with the
     // attribution: it was published from their work and must not outlive
     // them.

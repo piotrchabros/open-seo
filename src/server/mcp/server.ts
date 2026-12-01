@@ -43,6 +43,10 @@ import {
   runAiReadinessAuditTool,
 } from "@/server/mcp/tools/ai-readiness-tools";
 import {
+  addKnowledgeDocumentTool,
+  listKnowledgeTool,
+} from "@/server/mcp/tools/knowledge-tools";
+import {
   checkSchemaMarkupTool,
   generateSchemaMarkupTool,
   getSchemaRecommendationsTool,
@@ -370,6 +374,8 @@ export function registerOpenSeoTools(
   register(getSchemaRecommendationsTool);
   register(generateSchemaMarkupTool);
   register(getAiAdsTool);
+  register(listKnowledgeTool);
+  register(addKnowledgeDocumentTool);
 }
 
 export function createOpenSeoMcpServer(
