@@ -47,6 +47,9 @@ vi.mock(
 vi.mock("@/server/features/ai-visibility/services/aiVisibilityBilling", () => ({
   settleAiRun: mocks.settle,
 }));
+vi.mock("@/server/features/content/services/contentRecommendations", () => ({
+  refreshRecommendationsAfterAiRun: vi.fn(),
+}));
 vi.mock("./pgStep", () => ({
   pgStep: (
     _step: unknown,

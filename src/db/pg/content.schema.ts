@@ -1,0 +1,155 @@
+import {
+  index,
+  integer,
+  pgTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import { CONTENT_STYLE_KEYS } from "@/shared/content-styles";
+import {
+  CONTENT_GENERATION_STATUSES,
+  CONTENT_INDEX_STATES,
+  CONTENT_ITEM_ORIGINS,
+  CONTENT_ITEM_STATUSES,
+  CONTENT_RECOMMENDATION_SOURCES,
+  CONTENT_RECOMMENDATION_STATUSES,
+  CONTENT_RECOMMENDATION_TYPES,
+  CONTENT_VERSION_KINDS,
+} from "@/types/schemas/content";
+import { READINESS_CHECKS } from "@/types/schemas/readiness";
+import { aiPrompts } from "./ai-visibility.schema";
+import { projects } from "./app.schema";
+import { knowledgeDocuments } from "./knowledge.schema";
+
+// Content studio: an item is one article from brief to tracked publication.
+// Versions keep every body (brief, generated, edited, imported source);
+// sources are the knowledge excerpts a generation used; changes explain an
+// optimize rewrite. Recommendations are the project's next content actions.
+export const contentItems = pgTable(
+  "content_items",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    promptId: text("prompt_id").references(() => aiPrompts.id, {
+      onDelete: "set null",
+    }),
+    origin: text("origin", { enum: CONTENT_ITEM_ORIGINS }).notNull(),
+    title: text("title").notNull(),
+    style: text("style", { enum: CONTENT_STYLE_KEYS })
+      .notNull()
+      .default("expert_guide"),
+    status: text("status", { enum: CONTENT_ITEM_STATUSES })
+      .notNull()
+      .default("brief"),
+    generationStatus: text("generation_status", {
+      enum: CONTENT_GENERATION_STATUSES,
+    }),
+    // A user id without a FK: the item outlives the account and is
+    // anonymized on deletion.
+    authorId: text("author_id").notNull(),
+    publicationUrl: text("publication_url"),
+    publishedAt: text("published_at"),
+    indexState: text("index_state", { enum: CONTENT_INDEX_STATES }),
+    indexCheckedAt: text("index_checked_at"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    index("content_items_project_updated_idx").on(t.projectId, t.updatedAt),
+    index("content_items_prompt_idx").on(t.promptId),
+  ],
+);
+
+export const contentVersions = pgTable(
+  "content_versions",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: CONTENT_VERSION_KINDS }).notNull(),
+    bodyMarkdown: text("body_markdown").notNull(),
+    createdBy: text("created_by").notNull(),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [index("content_versions_item_created_idx").on(t.itemId, t.createdAt)],
+);
+
+export const contentItemSources = pgTable(
+  "content_item_sources",
+  {
+    id: text("id").primaryKey(),
+    itemId: text("item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    documentId: text("document_id").references(() => knowledgeDocuments.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    excerpt: text("excerpt").notNull(),
+  },
+  (t) => [
+    index("content_item_sources_item_idx").on(t.itemId),
+    index("content_item_sources_document_idx").on(t.documentId),
+  ],
+);
+
+export const contentVersionChanges = pgTable(
+  "content_version_changes",
+  {
+    id: text("id").primaryKey(),
+    versionId: text("version_id")
+      .notNull()
+      .references(() => contentVersions.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    check: text("check", { enum: READINESS_CHECKS }),
+    summary: text("summary").notNull(),
+    beforeText: text("before_text"),
+    afterText: text("after_text"),
+  },
+  (t) => [
+    index("content_version_changes_version_idx").on(t.versionId, t.position),
+  ],
+);
+
+export const contentRecommendations = pgTable(
+  "content_recommendations",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    type: text("type", { enum: CONTENT_RECOMMENDATION_TYPES }).notNull(),
+    promptId: text("prompt_id").references(() => aiPrompts.id, {
+      onDelete: "set null",
+    }),
+    contentItemId: text("content_item_id").references(() => contentItems.id, {
+      onDelete: "cascade",
+    }),
+    url: text("url"),
+    reasonKey: text("reason_key").notNull(),
+    priority: integer("priority").notNull(),
+    source: text("source", { enum: CONTENT_RECOMMENDATION_SOURCES }).notNull(),
+    dedupeKey: text("dedupe_key").notNull(),
+    status: text("status", { enum: CONTENT_RECOMMENDATION_STATUSES })
+      .notNull()
+      .default("open"),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("content_recommendations_project_dedupe_idx").on(
+      t.projectId,
+      t.dedupeKey,
+    ),
+    index("content_recommendations_project_status_idx").on(
+      t.projectId,
+      t.status,
+      t.priority,
+    ),
+    index("content_recommendations_item_idx").on(t.contentItemId),
+    index("content_recommendations_prompt_idx").on(t.promptId),
+  ],
+);

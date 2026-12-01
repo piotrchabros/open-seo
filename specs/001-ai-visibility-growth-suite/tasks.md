@@ -373,7 +373,7 @@ These rules come from plan.md and the review guidelines:
 
 ### Implementation for User Story 7
 
-- [ ] T104 [P] [US7] Create the tables in `src/db/content.schema.ts` and `src/db/pg/content.schema.ts`:
+- [x] T104 [P] [US7] Create the tables in `src/db/content.schema.ts` and `src/db/pg/content.schema.ts`:
   - `content_recommendations`:
     - `type` enum `write | publish | index | optimize | sponsor`
     - `prompt_id` null FK (set null)
@@ -401,10 +401,10 @@ These rules come from plan.md and the review guidelines:
   - `content_version_changes`: `id`, `version_id` FK → content_versions (cascade), `position` integer, `check` null (readiness check enum), `summary`, `before_text` null, `after_text` null.
 
   Generate both migrations.
-- [ ] T105 [P] [US7] Add Zod schemas in `src/types/schemas/content.ts`: overview filters, `createContentItemSchema` (`origin, promptId?, title?, sourceText?, sourceUrl?`), `saveContentStepSchema` (`itemId, step: 'knowledge'|'style'|'brief', documentIds?, style?, briefMarkdown?`), `saveContentVersionSchema`, `updateContentStatusSchema` (`status, publicationUrl?`; a URL is required when the status is `published`), and `requestIndexingSchema` (`itemIds[]`).
-- [ ] T106 [P] [US7] Add the style presets in `src/shared/content-styles.ts` (expert guide, how-to, comparison, FAQ answer, case study), each `{ key, label, description, promptHints }`.
-- [ ] T107 [US7] Implement `src/server/features/content/repositories/ContentRepository.ts`: CRUD for items, versions, sources and recommendations scoped by `project_id`. Add `upsertRecommendations(projectId, rows)` keyed by `dedupe_key` (marking stale open rows `done`), `citationCounts(projectId, urls[])` from `ai_sources` by normalized URL, and `monthlyCounts(projectId, from, to)` for written, published and indexed items.
-- [ ] T108 [US7] Implement `src/server/features/content/services/contentRecommendations.ts` with `refreshRecommendations(projectId)` applying the rules from research R16:
+- [x] T105 [P] [US7] Add Zod schemas in `src/types/schemas/content.ts`: overview filters, `createContentItemSchema` (`origin, promptId?, title?, sourceText?, sourceUrl?`), `saveContentStepSchema` (`itemId, step: 'knowledge'|'style'|'brief', documentIds?, style?, briefMarkdown?`), `saveContentVersionSchema`, `updateContentStatusSchema` (`status, publicationUrl?`; a URL is required when the status is `published`), and `requestIndexingSchema` (`itemIds[]`).
+- [x] T106 [P] [US7] Add the style presets in `src/shared/content-styles.ts` (expert guide, how-to, comparison, FAQ answer, case study), each `{ key, label, description, promptHints }`.
+- [x] T107 [US7] Implement `src/server/features/content/repositories/ContentRepository.ts`: CRUD for items, versions, sources and recommendations scoped by `project_id`. Add `upsertRecommendations(projectId, rows)` keyed by `dedupe_key` (marking stale open rows `done`), `citationCounts(projectId, urls[])` from `ai_sources` by normalized URL, and `monthlyCounts(projectId, from, to)` for written, published and indexed items.
+- [x] T108 [US7] Implement `src/server/features/content/services/contentRecommendations.ts` with `refreshRecommendations(projectId)` applying the rules from research R16:
   - `write`: a priority ≥ 3 prompt with no content item.
   - `publish`: a ready item that isn't published.
   - `index`: published but not indexed.
@@ -412,12 +412,12 @@ These rules come from plan.md and the review guidelines:
   - `sponsor`: a prompt with no ads in an ad-collected engine (US9; skipped until it exists).
 
   Order by priority, then visibility gap.
-- [ ] T109 [US7] Call `refreshRecommendations` after AI visibility runs complete (end of `src/server/workflows/AiVisibilityWorkflow.ts`), after brand analysis completes (`brandAnalysisJob.ts`) and after schema checks complete (`schemaCheckJob.ts`). Use `runAfterResponse`-safe, non-failing calls.
-- [ ] T110 [US7] Implement `createRecommendationFromGap` in `src/server/features/brand-analysis/services/BrandAnalysisService.ts` (from T096), writing a `write` recommendation with `source='brand_gap'`.
-- [ ] T111 [US7] Implement the `articleGeneration` handler in `src/server/features/content/services/articleGenerationJob.ts`. The input is the latest brief version, the selected source excerpts (`content_item_sources`), the profile and context markdown, the style preset and the tracker language. Use structured output `{ title, sections[{ heading, paragraphs[{ text, sourceIds[] }] }] }`, render it to markdown, and wrap paragraphs with an empty `sourceIds` in an unverified mark. Billing is `content_generation`, and the step is a single attempt. Save a `generated` version and set the status to `draft`.
+- [x] T109 [US7] Call `refreshRecommendations` after AI visibility runs complete (end of `src/server/workflows/AiVisibilityWorkflow.ts`), after brand analysis completes (`brandAnalysisJob.ts`) and after schema checks complete (`schemaCheckJob.ts`). Use `runAfterResponse`-safe, non-failing calls.
+- [x] T110 [US7] Implement `createRecommendationFromGap` in `src/server/features/brand-analysis/services/BrandAnalysisService.ts` (from T096), writing a `write` recommendation with `source='brand_gap'`.
+- [x] T111 [US7] Implement the `articleGeneration` handler in `src/server/features/content/services/articleGenerationJob.ts`. The input is the latest brief version, the selected source excerpts (`content_item_sources`), the profile and context markdown, the style preset and the tracker language. Use structured output `{ title, sections[{ heading, paragraphs[{ text, sourceIds[] }] }] }`, render it to markdown, and wrap paragraphs with an empty `sourceIds` in an unverified mark. Billing is `content_generation`, and the step is a single attempt. Save a `generated` version and set the status to `draft`.
   - **Optimize path** (`origin='optimize'`): the input is the latest `source_import` version plus the failed readiness checks and their fix texts (T037, `READINESS_FIX_TEXT`). The structured output adds `changes[{ check?: ReadinessCheck, summary, before?, after? }]`. Save the result as a `generated` version and store the change list in a new `content_version_changes` child table (`version_id` FK cascade, `position`, `check` null, `summary`, `before_text` null, `after_text` null). The table is declared in T104; don't put the change list in JSON. Re-run the readiness checks on the revised markdown and return the before/after pass counts.
   - Register the handler in `GrowthJobWorkflow.ts`.
-- [ ] T112 [US7] Implement `src/server/features/content/services/ContentService.ts`:
+- [x] T112 [US7] Implement `src/server/features/content/services/ContentService.ts`:
   - `getOverview` returns the chart, indexation rate, recommendations (filterable by type with counts) and library (filters for status and index state, with citations joined in).
   - `createItem`:
     - From a prompt: the title is derived from the prompt.
@@ -428,7 +428,7 @@ These rules come from plan.md and the review guidelines:
   - `saveVersion`.
   - `updateStatus` normalizes the URL and sets `tracked` automatically when citations > 0.
   - `requestIndexing` calls `IndexNowService.submitUrls`, then `GscService.inspectUrls` when GSC is connected, ignoring `GscNotConnectedError`, and sets `index_state`.
-- [ ] T113 [US7] Add one invariant test in `src/server/features/content/services/ContentService.test.ts`: a `write` recommendation is marked `done` once an item exists for its prompt, an item whose `publication_url` appears in `ai_sources` reports citations = 1 and status `tracked`, and a user-set brief survives generation.
+- [x] T113 [US7] Add one invariant test in `src/server/features/content/services/ContentService.test.ts`: a `write` recommendation is marked `done` once an item exists for its prompt, an item whose `publication_url` appears in `ai_sources` reports citations = 1 and status `tracked`, and a user-set brief survives generation.
 - [ ] T114 [US7] Add the server functions in `src/serverFunctions/content.ts`: `getContentOverview`, `createContentItem`, `saveContentStep`, `generateArticle`, `saveContentVersion`, `updateContentStatus` and `requestIndexing`.
 - [ ] T115 [P] [US7] Add the routes `src/routes/_app/p/$projectId/content.tsx` (tabs: My content | Topic maps placeholder hidden behind a flag | Templates = style presets) and `src/routes/_app/p/$projectId/content/new.tsx` (wizard; `validateSearch` `{ itemId?, step? }`). Add a nav entry under "Build visibility". Wrap the wizard route in `OpenRouterKeyGate`. The My content page (recommendations, library, chart, publish and indexing actions) stays usable without a key, and the "New article" options show the gate when there is no key (FR-005).
 - [ ] T116 [P] [US7] Build `src/client/features/content/ContentLoopBanner.tsx` (generate → publish → index → track citations stepper, dismissible) and `src/client/features/content/ContentChart.tsx` (monthly written, published and indexed lines with indexation rate over the selected range).
@@ -440,7 +440,7 @@ These rules come from plan.md and the review guidelines:
   - `StyleStep.tsx`.
   - `BriefStep.tsx`: editable markdown.
   - `ArticleStep.tsx`: polls generation, an editor with unverified-claim highlights, save version, mark ready, publish with URL, request indexing. For optimize items it also shows the change list (`content_version_changes`), each change linked to the readiness check it fixes, and the before/after readiness pass count (e.g. "3/7 → 6/7").
-- [ ] T120 [US7] Add the MCP tools `get_content_recommendations`, `generate_article` and `get_content_item` in `src/server/mcp/tools/content-tools.ts`, register them, and bump the plugin versions.
+- [x] T120 [US7] Add the MCP tools `get_content_recommendations`, `generate_article` and `get_content_item` in `src/server/mcp/tools/content-tools.ts`, register them, and bump the plugin versions.
 
 **Checkpoint**: The full loop works, from recommendation to tracked citation.
 
@@ -539,7 +539,7 @@ These rules come from plan.md and the review guidelines:
 - [x] T147 [US9] Add the server function `getAiAds` in `src/serverFunctions/aiAds.ts`, and allow `trackAds` through the tracker patch in `src/server/features/ai-visibility/services/aiVisibilityConfiguration.ts`.
 - [x] T148 [P] [US9] Add the route `src/routes/_app/p/$projectId/ai-ads.tsx` (engine select, defaulting to an ad-capable engine; date range) and a nav entry under "AI Visibility". Add a "Track ads" toggle to `src/client/features/ai-visibility/TrackerTrackingFields.tsx`.
 - [x] T149 [P] [US9] Build `src/client/features/ai-ads/AiAdsPage.tsx`: insight cards (opportunity chip, text, "Show free prompts" link to Prompt Intelligence filtered to those prompts); KPI strip (monetized prompts with % of set, advertisers, active creatives with ±delta, new advertisers); the empty state ("no ads in this period … tracking starts when enabled; earlier runs cannot be reconstructed"); the "not collected for this engine" state; and the placements table with `ExportMenu`.
-- [ ] T150 [US9] Enable the `sponsor` rule in `src/server/features/content/services/contentRecommendations.ts`: prompts with no ads in an engine that collects them. It is informational only, with no purchase flow (FR-095).
+- [x] T150 [US9] Enable the `sponsor` rule in `src/server/features/content/services/contentRecommendations.ts`: prompts with no ads in an engine that collects them. It is informational only, with no purchase flow (FR-095).
 - [x] T151 [US9] Add the MCP tool `get_ai_ads` in `src/server/mcp/tools/get-ai-ads.ts`, register it, and bump the plugin versions.
 
 **Checkpoint**: All nine stories work on their own.
@@ -666,3 +666,5 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [x] T340 [US6] Verify the `knowledge_usage` character guard on real Postgres: the over-limit batch (NULL into the NOT NULL `chars` column) must roll back atomically, map to `ALLOWANCE_EXHAUSTED`, and admit exactly one of two concurrent uploads. If the trick is fragile on either dialect, replace it with a clearer failing statement that stays dual-dialect, in `src/server/features/knowledge/`.
   - Verified on Postgres 16 through `KnowledgeService` and the real `runBatch` transaction path, each concurrent call on its own connection, 10 rounds each. Results: an over-limit upload leaves no document, text or usage change and maps to `ALLOWANCE_EXHAUSTED` (Postgres reports 23502 on `knowledge_usage`); three concurrent uploads at limit − 1 document admit exactly one; four concurrent first uploads with no usage row yet admit only the three that fit; an over-limit restore keeps the document trashed. The CASE-to-NULL guard holds on both dialects, so it stays unchanged.
 - [ ] T341 [US6] URL knowledge documents lose paragraph breaks too: `readPages`/`htmlToText` in `src/server/lib/scrape.ts` collapses all whitespace. Keep block breaks for `KnowledgeService.addUrl` (for example through `analyzeHtml(..., { keepBlockBreaks: true })`) without changing the text the onboarding and chat agents get.
+- [ ] T270 [US7] Optimize items imported from a URL keep only plain text (`readPages` strips headings and lists), so their readiness baseline always fails `structure`. Keep block structure when importing (for example convert the fetched HTML to Markdown) in `src/server/features/content/services/ContentService.ts`.
+- [ ] T271 [US7] The optimize before/after readiness count covers only the checks a Markdown body decides (`structure`, `style`); the JSON-LD, crawl and authority checks need the live page. Decide whether to score the published page with all eight checks after publishing, in `src/server/features/content/services/contentReadiness.ts`.

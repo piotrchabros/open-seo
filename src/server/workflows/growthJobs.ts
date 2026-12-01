@@ -18,7 +18,7 @@ export type GrowthJobParams = GrowthJobBase &
     | { kind: "schemaCheck"; rootPageId: string }
     | { kind: "promptClassification" }
     | { kind: "brandAnalysis" }
-    | { kind: "articleGeneration" }
+    | { kind: "articleGeneration"; itemId: string }
     | { kind: "knowledgeIngest" }
   );
 

@@ -1,0 +1,183 @@
+import { beforeEach, expect, it, vi } from "vitest";
+import type { WorkflowStep } from "cloudflare:workers";
+import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
+import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
+import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
+import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
+import { ContentService } from "./ContentService";
+import { runArticleGenerationJob } from "./articleGenerationJob";
+import { refreshRecommendations } from "./contentRecommendations";
+
+const { testDb, createWorkflow, generateText } = await vi.hoisted(async () => {
+  const { createTestDb } = await import("@/db/testDb");
+  return {
+    testDb: await createTestDb(),
+    createWorkflow:
+      vi.fn<
+        (options: { id: string; params: GrowthJobPayload }) => Promise<void>
+      >(),
+    generateText: vi.fn(),
+  };
+});
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    DATABASE_PROVIDER: "d1",
+    GROWTH_JOB_WORKFLOW: { create: createWorkflow },
+  },
+}));
+vi.mock("@/db", () => ({
+  db: testDb.db,
+  withPgClient: <T>(fn: () => Promise<T>) => fn(),
+}));
+vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
+// Self-hosted, so the allowance and credit gates are no-ops.
+vi.mock("@/server/lib/runtime-env", () => ({
+  isHostedServerAuthMode: async () => false,
+  getOptionalEnvValue: async () => undefined,
+}));
+vi.mock("ai", () => ({
+  generateText,
+  Output: { object: (value: unknown) => value },
+}));
+vi.mock("@/server/lib/openrouter", () => ({
+  getOpenRouterAccess: () => ({ apiKey: "key" }),
+  requireOpenRouterAccess: async () => ({ apiKey: "key" }),
+  buildChatAgentModel: vi.fn(),
+}));
+vi.mock("@/server/lib/chatAgent", () => ({
+  requireOpenRouterCostUsd: async () => 0,
+}));
+
+const customer = {
+  organizationId: "organization",
+  projectId: "project",
+  userId: "user",
+  userEmail: "user@example.com",
+};
+let promptId: string;
+
+beforeEach(async () => {
+  await testDb.seedProject();
+  const config = configuration();
+  promptId = config.prompts[0].id;
+  await AiVisibilityRepository.saveConfiguration(config);
+  await PromptIntelligenceService.overrideClassification({
+    projectId: "project",
+    promptId,
+    priority: 4,
+  });
+  // One answer that cites the page the article is published at.
+  await AiVisibilityRepository.createRun(
+    {
+      id: "run",
+      trackerId: config.tracker.id,
+      projectId: "project",
+      trigger: "baseline",
+      status: "completed",
+      locationCode: 2840,
+      languageCode: "en",
+      createdAt: new Date().toISOString(),
+    },
+    [
+      {
+        id: "observation",
+        runId: "run",
+        promptId,
+        engine: "chatgpt",
+        branded: false,
+      },
+    ],
+  );
+  await AiVisibilityRepository.persistAnswer({
+    observationId: "observation",
+    values: { status: "completed", answerMarkdown: "See the guide." },
+    sources: [
+      {
+        id: "source",
+        observationId: "observation",
+        url: "https://openseo.so/guide",
+        domain: "openseo.so",
+        position: 1,
+      },
+    ],
+    matches: [],
+  });
+  generateText.mockResolvedValue({
+    output: {
+      title: "Guide",
+      sections: [
+        {
+          heading: "H",
+          paragraphs: [{ text: "Unsourced claim.", items: [], sourceIds: [] }],
+        },
+      ],
+    },
+  });
+});
+
+it("a write recommendation for a high-priority prompt closes once an item exists for it", async () => {
+  const writeRows = async () =>
+    (
+      await ContentService.listRecommendations({
+        projectId: "project",
+        type: "write",
+      })
+    ).recommendations.map((r) => r.promptId);
+
+  await refreshRecommendations("project");
+  expect(await writeRows()).toEqual([promptId]);
+
+  await ContentService.createItem({ customer, origin: "prompt", promptId });
+  expect(await writeRows()).toEqual([]);
+});
+
+it("generation keeps the user's brief and marks unsourced paragraphs", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  await ContentService.saveStep({
+    customer,
+    itemId,
+    step: "brief",
+    briefMarkdown: "My brief",
+  });
+  await ContentService.generateArticle({ customer, itemId });
+
+  const [[{ params }]] = createWorkflow.mock.calls;
+  if (params.kind !== "articleGeneration") throw new Error(params.kind);
+  const step = {
+    do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
+  } as unknown as WorkflowStep;
+  await runArticleGenerationJob(params, step);
+
+  const item = await ContentService.getItem({
+    organizationId: "organization",
+    projectId: "project",
+    itemId,
+  });
+  expect(item.brief?.bodyMarkdown).toBe("My brief");
+  expect(item.latest?.kind).toBe("generated");
+  expect(item.latest?.bodyMarkdown).toContain(
+    "<mark data-unverified>Unsourced claim.</mark>",
+  );
+  expect(item.status).toBe("draft");
+});
+
+it("a published item whose URL an AI answer cites is tracked", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  const item = await ContentService.updateStatus({
+    customer,
+    itemId,
+    status: "published",
+    publicationUrl: "https://openseo.so/guide?utm_source=x",
+  });
+  expect(item.citations).toBe(1);
+  expect(item.status).toBe("tracked");
+});

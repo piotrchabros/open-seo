@@ -3,8 +3,8 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
-import { NonRetryableError } from "cloudflare:workflows";
 import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
+import { runArticleGenerationJob } from "@/server/features/content/services/articleGenerationJob";
 import { runBrandAnalysisJob } from "@/server/features/brand-analysis/services/brandAnalysisJob";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
 import { finishGrowthJob, type GrowthJobPayload } from "./growthJobs";
@@ -49,9 +49,7 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
       case "schemaCheck":
         return runSchemaCheckJob(payload, yieldingStep(engineStep));
       case "articleGeneration":
-        throw new NonRetryableError(
-          `Growth job ${payload.kind} has no handler yet`,
-        );
+        return runArticleGenerationJob(payload, yieldingStep(engineStep));
       case "brandAnalysis":
         return runBrandAnalysisJob(payload, yieldingStep(engineStep));
       case "knowledgeIngest":

@@ -22,6 +22,8 @@ import {
   apikey,
   auditLighthouseResults,
   audits,
+  contentItems,
+  contentVersions,
   ga4Connections,
   gscConnections,
   invitation,
@@ -380,6 +382,14 @@ async function eraseUser(input: {
       .update(knowledgeDocuments)
       .set({ createdBy: DELETED_USER_ID })
       .where(eq(knowledgeDocuments.createdBy, userId)),
+    tx
+      .update(contentItems)
+      .set({ authorId: DELETED_USER_ID })
+      .where(eq(contentItems.authorId, userId)),
+    tx
+      .update(contentVersions)
+      .set({ createdBy: DELETED_USER_ID })
+      .where(eq(contentVersions.createdBy, userId)),
     // A public link on a report they created is revoked with the
     // attribution: it was published from their work and must not outlive
     // them.

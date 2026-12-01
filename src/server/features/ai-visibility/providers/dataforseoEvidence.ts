@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { safeHttpUrl } from "@/shared/safe-url";
+import { normalizeCitationUrl } from "@/shared/safe-url";
 import type { AiEngine } from "@/shared/ai-visibility";
 import type { LlmResponseResult } from "@/server/lib/dataforseoLlmSchemas";
 
@@ -220,18 +220,10 @@ function citationsFrom(list: unknown[]): AiCitation[] {
   const citations = new Map<string, AiCitation>();
   for (const item of list) {
     const source = sourceSchema.safeParse(item);
-    const safe = source.success ? safeHttpUrl(source.data.url) : null;
-    if (!source.success || !safe) continue;
-    const url = new URL(safe);
-    url.hash = "";
-    // Snapshot keys before deleting: the URLSearchParams iterator is live.
-    for (const key of Array.from(url.searchParams.keys()))
-      if (
-        /^utm_/i.test(key) ||
-        ["gclid", "fbclid", "msclkid"].includes(key.toLowerCase())
-      )
-        url.searchParams.delete(key);
-    const normalized = url.toString();
+    const normalized = source.success
+      ? normalizeCitationUrl(source.data.url)
+      : null;
+    if (!source.success || !normalized) continue;
     const existing = citations.get(normalized);
     if (existing) {
       existing.title ??= source.data.title ?? null;
@@ -239,7 +231,7 @@ function citationsFrom(list: unknown[]): AiCitation[] {
     }
     citations.set(normalized, {
       url: normalized,
-      domain: url.hostname,
+      domain: new URL(normalized).hostname,
       title: source.data.title ?? null,
       position: citations.size + 1,
     });
