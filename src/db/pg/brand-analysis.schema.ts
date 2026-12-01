@@ -9,6 +9,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/pg-core";
+import { ERROR_CODES } from "@/shared/error-codes";
 import { BRAND_ANALYSIS_RUN_STATUSES } from "@/types/schemas/brandAnalysis";
 import { aiObservations } from "./ai-visibility.schema";
 import { projects } from "./app.schema";
@@ -32,6 +33,8 @@ export const brandAnalysisRuns = pgTable(
     createdBy: text("created_by").notNull(),
     createdAt: text("created_at").notNull(),
     completedAt: text("completed_at"),
+    // Why the run failed, as an ErrorCode; null otherwise.
+    error: text("error", { enum: ERROR_CODES }),
     // null: not finished, failed, or finished before this was recorded.
     consistencyAudited: boolean("consistency_audited"),
   },

@@ -507,8 +507,29 @@ async function failIngest(
     .where(eq(knowledgeDocuments.id, documentId));
 }
 
-// The ingest step times out after 2 minutes: a document still processing
-// after 15 lost its Workflow.
+/** Moves a failed live document back to processing; false when it is not failed. */
+async function restartIngest(
+  organizationId: string,
+  documentId: string,
+  now: string,
+): Promise<boolean> {
+  const restarted = await db
+    .update(knowledgeDocuments)
+    .set({ status: "processing", error: null, updatedAt: now })
+    .where(
+      and(
+        eq(knowledgeDocuments.organizationId, organizationId),
+        eq(knowledgeDocuments.id, documentId),
+        eq(knowledgeDocuments.status, "failed"),
+        isNull(knowledgeDocuments.deletedAt),
+      ),
+    )
+    .returning({ id: knowledgeDocuments.id });
+  return restarted.length > 0;
+}
+
+// The ingest step times out after 2 minutes: a document still processing 15
+// minutes after it last changed status (added or retried) lost its Workflow.
 const STALE_INGEST_MS = 15 * 60_000;
 
 /** Fails an org's documents whose ingest Workflow died before finishing. */
@@ -526,7 +547,7 @@ async function failStaleIngests(organizationId: string): Promise<void> {
       and(
         eq(knowledgeDocuments.organizationId, organizationId),
         eq(knowledgeDocuments.status, "processing"),
-        lt(knowledgeDocuments.createdAt, cutoffIso),
+        lt(knowledgeDocuments.updatedAt, cutoffIso),
       ),
     );
 }
@@ -645,6 +666,7 @@ export const KnowledgeRepository = {
   getTextPrefixes,
   completeIngest,
   failIngest,
+  restartIngest,
   failStaleIngests,
   purgeTrashedBefore,
   releaseProjectChars,

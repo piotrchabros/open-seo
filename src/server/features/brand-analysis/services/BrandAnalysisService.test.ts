@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
+import type * as Ai from "ai";
+import { APICallError } from "ai";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
@@ -42,7 +44,8 @@ vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: async () => false,
   getOptionalEnvValue: async () => undefined,
 }));
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  ...(await importOriginal<typeof Ai>()),
   generateText,
   Output: { object: (value: unknown) => value },
 }));
@@ -55,6 +58,10 @@ vi.mock("@/server/lib/chatAgent", () => ({
   requireOpenRouterCostUsd: async () => 0,
 }));
 
+const step = {
+  do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
+} as unknown as WorkflowStep;
 const createdAt = "2026-10-01T12:00:00.000Z";
 const input = {
   customer: {
@@ -144,10 +151,6 @@ it("refuses a second run while one is active and backs every explained gap with 
   });
 
   const [[{ params }]] = createWorkflow.mock.calls;
-  const step = {
-    do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
-  } as unknown as WorkflowStep;
   await runBrandAnalysisJob(params, step);
 
   const { topics } = await BrandAnalysisService.get({
@@ -222,10 +225,6 @@ it("records the consistency audit as skipped when the project has no context to 
   });
   await BrandAnalysisService.start(input);
   const [[{ params }]] = createWorkflow.mock.calls;
-  const step = {
-    do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
-  } as unknown as WorkflowStep;
   await runBrandAnalysisJob(params, step);
 
   const view = await BrandAnalysisService.get({
@@ -234,4 +233,28 @@ it("records the consistency audit as skipped when the project has no context to 
   });
   expect(view.brandMentioned).toBe(true);
   expect(view.run?.consistencyAudited).toBe(false);
+});
+
+it("a failed run says why", async () => {
+  generateText.mockRejectedValue(
+    new APICallError({
+      message: "No auth credentials found",
+      url: "https://openrouter.ai/api/v1/chat/completions",
+      requestBodyValues: {},
+      statusCode: 401,
+    }),
+  );
+  await BrandAnalysisService.start(input);
+  const [[{ params }]] = createWorkflow.mock.calls;
+  await expect(runBrandAnalysisJob(params, step)).rejects.toThrow();
+
+  const view = await BrandAnalysisService.get({
+    projectId: "project",
+    organizationId: "organization",
+  });
+  expect(view.run).toMatchObject({
+    status: "failed",
+    error: "OPENROUTER_AUTH_FAILED",
+  });
+  expect(view.topics).toEqual([]);
 });

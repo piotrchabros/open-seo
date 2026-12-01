@@ -29,6 +29,7 @@ import {
   moveCatalog,
   renameCatalog,
   restoreItems,
+  retryKnowledgeTagging,
 } from "@/serverFunctions/knowledge";
 import { getProjectContext } from "@/serverFunctions/projectContext";
 import {
@@ -151,6 +152,12 @@ export function KnowledgePage({
       );
     },
   });
+  const retryMutation = useMutation({
+    mutationFn: (documentId: string) =>
+      retryKnowledgeTagging({ data: { projectId, documentId } }),
+    onSuccess: invalidate,
+    onError,
+  });
   const topicsMutation = useMutation({
     mutationFn: () => createCatalogsFromTopics({ data: { projectId } }),
     onSuccess: ({ created }) => {
@@ -254,6 +261,7 @@ export function KnowledgePage({
                         taggingAvailable={list.taggingAvailable}
                         onDelete={deleteMutation.mutate}
                         onRestore={restoreMutation.mutate}
+                        onRetry={retryMutation.mutate}
                       />
                     </div>
                   </div>

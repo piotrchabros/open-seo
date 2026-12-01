@@ -25,7 +25,7 @@ export type GrowthJobParams = GrowthJobBase &
     | { kind: "promptClassification" }
     | { kind: "brandAnalysis" }
     | { kind: "articleGeneration"; itemId: string }
-    | { kind: "knowledgeIngest" }
+    | { kind: "knowledgeIngest"; documentId: string }
   );
 
 /** Free maintenance job: no user started it, so it carries no billing customer. */

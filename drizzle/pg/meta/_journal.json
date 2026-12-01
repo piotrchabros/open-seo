@@ -512,6 +512,13 @@
       "when": 1796124316891,
       "tag": "0072_ai_trackers_assess_mentions_off",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796135417038,
+      "tag": "0073_fat_george_stacy",
+      "breakpoints": true
     }
   ]
 }

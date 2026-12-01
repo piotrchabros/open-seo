@@ -11,6 +11,20 @@ export class AppError extends Error {
   }
 }
 
+// The AI SDK's APICallError, matched by shape so this module stays free of the
+// "ai" import. A 403 for region or moderation is not a bad key.
+function openRouterAuthRefusal(error: unknown): number | null {
+  if (!(error instanceof Error)) return null;
+  if (error.name === "AI_RetryError" && "lastError" in error)
+    return openRouterAuthRefusal(error.lastError);
+  if (error.name !== "AI_APICallError" || !("statusCode" in error)) return null;
+  const { statusCode } = error;
+  if (statusCode === 401) return 401;
+  if (statusCode === 403 && !/region|moderation|flagged/i.test(error.message))
+    return 403;
+  return null;
+}
+
 export function asAppError(error: unknown): AppError | null {
   if (error instanceof AppError) return error;
   if (error instanceof Error && isErrorCode(error.message)) {
@@ -20,6 +34,12 @@ export function asAppError(error: unknown): AppError | null {
   // spent its subrequest budget.
   if (error instanceof Error && error.message.includes("Too many subrequests"))
     return new AppError("SUBREQUEST_LIMIT", error.message);
+  const status = openRouterAuthRefusal(error);
+  if (status !== null && error instanceof Error)
+    return new AppError(
+      "OPENROUTER_AUTH_FAILED",
+      `OpenRouter refused the API key (HTTP ${status}); it can't run models. ${error.message}`,
+    );
   return null;
 }
 

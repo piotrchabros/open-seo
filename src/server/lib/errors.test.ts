@@ -1,3 +1,4 @@
+import { APICallError } from "ai";
 import { describe, expect, it } from "vitest";
 import { AppError, toClientError } from "@/server/lib/errors";
 
@@ -23,6 +24,16 @@ describe("toClientError", () => {
       label: "names Cloudflare's subrequest limit",
       error: new Error("Too many subrequests by single Worker invocation."),
       message: "SUBREQUEST_LIMIT",
+    },
+    {
+      label: "names OpenRouter refusing the key",
+      error: new APICallError({
+        message: "No auth credentials found",
+        url: "https://openrouter.ai/api/v1/chat/completions",
+        requestBodyValues: {},
+        statusCode: 401,
+      }),
+      message: "OPENROUTER_AUTH_FAILED",
     },
   ])("$label", ({ error, message }) => {
     expect(toClientError(error).message).toBe(message);

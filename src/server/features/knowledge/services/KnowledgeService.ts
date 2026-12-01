@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one service object for the knowledge base: catalogs, documents, trash and tagging share its scope and limit helpers */
 import { env } from "cloudflare:workers";
 import { sortBy } from "remeda";
 import {
@@ -329,24 +330,64 @@ async function addDocument(input: {
     limit,
   });
 
+  await startIngest(customer, documentId, documentId);
+  return { documentId };
+}
+
+/**
+ * The Workflow instance id is the subject id and can't be reused, so a retry
+ * passes a fresh one.
+ */
+async function startIngest(
+  customer: Customer,
+  documentId: string,
+  subjectId: string,
+): Promise<void> {
+  const { organizationId, projectId } = customer;
   try {
     await startGrowthJob(env, {
       kind: "knowledgeIngest",
       projectId,
       organizationId,
-      subjectId: documentId,
+      subjectId,
+      documentId,
       customer,
     });
   } catch (error) {
-    // The document stays and keeps its characters; the user deletes it to retry.
+    // The document stays and keeps its characters; the user retries it.
     console.warn("knowledge ingest did not start", error);
     await KnowledgeRepository.failIngest(
       documentId,
-      "Processing did not start. Delete and re-add the document.",
+      "Processing did not start. Retry tagging the document.",
       new Date().toISOString(),
     );
   }
-  return { documentId };
+}
+
+/** Tags a failed document again. Billing is per attempt inside the job. */
+async function retryTagging(input: {
+  customer: Customer;
+  documentId: string;
+}): Promise<{ documentId: string }> {
+  const { customer } = input;
+  const documents = await KnowledgeRepository.listDocuments(customer, {
+    trashed: false,
+  });
+  const doc = documents.find((d) => d.id === input.documentId);
+  if (!doc) throw new AppError("NOT_FOUND", "Document not found.");
+  const notFailed = new AppError(
+    "CONFLICT",
+    "Only a document whose tagging failed can be retried.",
+  );
+  if (doc.status !== "failed") throw notFailed;
+  const restarted = await KnowledgeRepository.restartIngest(
+    customer.organizationId,
+    doc.id,
+    new Date().toISOString(),
+  );
+  if (!restarted) throw notFailed;
+  await startIngest(customer, doc.id, crypto.randomUUID());
+  return { documentId: doc.id };
 }
 
 async function uploadDocument(input: {
@@ -432,5 +473,6 @@ export const KnowledgeService = {
   uploadDocument,
   addText,
   addUrl,
+  retryTagging,
   purgeTrash,
 };

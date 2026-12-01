@@ -30,18 +30,32 @@ const SYSTEM_PROMPT = [
   "differentiators = what sets the business apart from alternatives.",
 ].join("\n");
 
+function failureMessage(error: unknown): string {
+  switch (asAppError(error)?.code) {
+    case "INSUFFICIENT_CREDITS":
+      return "Not enough credits to tag this document.";
+    case "OPENROUTER_AUTH_FAILED":
+      return "OpenRouter rejected the API key: it can't run models.";
+    default:
+      return "Tagging failed.";
+  }
+}
+
 /** Tags one uploaded document with the materials it contains. Never throws. */
 export async function runKnowledgeIngestJob(
   job: Pick<
     GrowthJobParams,
     "projectId" | "organizationId" | "subjectId" | "customer"
-  >,
+  > & {
+    // Absent on instances started before retries existed; their subject id was the document id.
+    documentId?: string;
+  },
   step: WorkflowStep,
 ): Promise<void> {
   await pgStep(step, "tag", SINGLE_ATTEMPT, async () => {
     const doc = await repo.getDocumentForIngest(
       job.organizationId,
-      job.subjectId,
+      job.documentId ?? job.subjectId,
     );
     if (!doc || doc.deletedAt || doc.status !== "processing") return null;
 
@@ -89,9 +103,7 @@ export async function runKnowledgeIngestJob(
       // A single-attempt step must not leave the document stuck in processing.
       await repo.failIngest(
         doc.id,
-        asAppError(error)?.code === "INSUFFICIENT_CREDITS"
-          ? "Not enough credits to tag this document."
-          : "Tagging failed.",
+        failureMessage(error),
         new Date().toISOString(),
       );
     }

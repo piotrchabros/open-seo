@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { AiEngine } from "@/shared/ai-visibility";
+import type { ErrorCode } from "@/shared/error-codes";
 
 export const BRAND_ANALYSIS_RUN_STATUSES = [
   "queued",
@@ -46,6 +47,8 @@ export type BrandAnalysisRunSummary = {
   completedAt: string | null;
   /** Whether the consistency audit ran. False: skipped (credits ran out, or no project context to compare against). Null: not finished, failed, or run before this was recorded. */
   consistencyAudited: boolean | null;
+  /** Why a failed run failed; null otherwise or before this was recorded. */
+  error: ErrorCode | null;
 };
 
 export type BrandGapSeverityPoint = {
