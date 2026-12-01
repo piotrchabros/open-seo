@@ -470,6 +470,13 @@
       "when": 1796111442314,
       "tag": "0066_hard_deathstrike",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796112806839,
+      "tag": "0067_sparkling_salo",
+      "breakpoints": true
     }
   ]
 }

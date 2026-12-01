@@ -27,6 +27,7 @@ import {
   user,
 } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
+import type { ErrorCode } from "@/shared/error-codes";
 import type {
   ContentChangeView,
   ContentGenerationStatus,
@@ -242,7 +243,7 @@ async function claimGeneration(
 ): Promise<boolean> {
   const rows = await db
     .update(contentItems)
-    .set({ generationStatus: "queued", updatedAt: now })
+    .set({ generationStatus: "queued", generationError: null, updatedAt: now })
     .where(
       and(
         eq(contentItems.id, itemId),
@@ -278,10 +279,11 @@ async function setGenerationStatus(
   itemId: string,
   status: ContentGenerationStatus | null,
   now: string,
+  error: ErrorCode | null,
 ): Promise<void> {
   await db
     .update(contentItems)
-    .set({ generationStatus: status, updatedAt: now })
+    .set({ generationStatus: status, generationError: error, updatedAt: now })
     .where(
       and(eq(contentItems.id, itemId), eq(contentItems.projectId, projectId)),
     );
@@ -381,6 +383,32 @@ async function latestVersion(
       ),
     )
     .orderBy(desc(contentVersions.createdAt), desc(contentVersions.id))
+    .limit(1);
+  return row ?? null;
+}
+
+async function getVersion(
+  projectId: string,
+  itemId: string,
+  versionId: string,
+): Promise<ContentVersionView | null> {
+  const [row] = await db
+    .select({
+      id: contentVersions.id,
+      kind: contentVersions.kind,
+      bodyMarkdown: contentVersions.bodyMarkdown,
+      createdBy: contentVersions.createdBy,
+      createdAt: contentVersions.createdAt,
+    })
+    .from(contentVersions)
+    .innerJoin(contentItems, eq(contentItems.id, contentVersions.itemId))
+    .where(
+      and(
+        eq(contentItems.projectId, projectId),
+        eq(contentVersions.itemId, itemId),
+        eq(contentVersions.id, versionId),
+      ),
+    )
     .limit(1);
   return row ?? null;
 }
@@ -765,6 +793,7 @@ export const ContentRepository = {
   addVersion,
   saveGeneratedVersion,
   latestVersion,
+  getVersion,
   listVersions,
   listChanges,
   replaceSources,

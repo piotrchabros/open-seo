@@ -14,7 +14,7 @@ import {
 } from "@/server/billing/researchSpend";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
-import { AppError } from "@/server/lib/errors";
+import { AppError, asAppError, describeError } from "@/server/lib/errors";
 import {
   buildChatAgentModel,
   requireOpenRouterAccess,
@@ -129,7 +129,14 @@ export async function runArticleGenerationJob(
     if (!running) return;
 
     const article = await pgStep(step, "generate", SINGLE_ATTEMPT, () =>
-      generateArticle(job, running.origin),
+      generateArticle(job, running.origin).catch((error: unknown) => {
+        console.error(
+          "[content] article generation failed",
+          describeError(error),
+        );
+        // Only the message crosses the step boundary, so it carries the code.
+        throw new Error(asAppError(error)?.code ?? "INTERNAL_ERROR");
+      }),
     );
 
     await pgStep(step, "save", FREE_STEP, async () => {
@@ -147,12 +154,14 @@ export async function runArticleGenerationJob(
     );
   } catch (error) {
     // The item keeps its status and versions; the UI offers a retry.
+    const code = asAppError(error)?.code ?? "INTERNAL_ERROR";
     await pgStep(step, "fail", FREE_STEP, async () => {
       await repo.setGenerationStatus(
         projectId,
         itemId,
         "failed",
         new Date().toISOString(),
+        code,
       );
       await releaseAllowance({
         organizationId,

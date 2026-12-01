@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
 import { AddDocumentsDialog } from "@/client/features/knowledge/AddDocumentsDialog";
+import { KnowledgeTable } from "@/client/features/knowledge/KnowledgeTable";
 import { knowledgeListQueryOptions } from "@/client/features/knowledge/queries";
 import { projectProfileQueryOptions } from "@/client/features/project-profile/ProjectProfileForm";
 import { projectContextQueryKey } from "@/client/features/projects/project-context/shared";
@@ -18,7 +19,6 @@ import {
   type KnowledgeMaterial,
 } from "@/types/schemas/knowledge";
 import { useSaveContentStep } from "../queries";
-import { KnowledgeSelectTable } from "./KnowledgeSelectTable";
 import { WizardFooter, type WizardStepProps } from "./WizardFooter";
 
 /** What the article is told about the business, apart from the documents. */
@@ -175,10 +175,11 @@ export function KnowledgeStep({
                   </AlertDescription>
                 </Alert>
               )}
-              <KnowledgeSelectTable
+              <KnowledgeTable
                 documents={list.documents}
-                selected={selected}
-                onSelectedChange={setSelected}
+                base="all"
+                taggingAvailable={list.taggingAvailable}
+                selection={{ selected, onSelectedChange: setSelected }}
               />
               <CoverageSummary covered={covered} />
               <AddDocumentsDialog
