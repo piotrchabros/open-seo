@@ -38,6 +38,7 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - Prompt rating in [Prompt Intelligence](/docs/prompt-intelligence), billed as used
 - [Brand analysis](/docs/brand-analysis), billed as used
 - Tagging of documents in the [knowledge base](/docs/knowledge-base), billed as used
+- Writing and optimizing articles in the [content studio](/docs/content-studio), billed as used
 - Rendering JavaScript-only pages in [AI readiness](/docs/ai-readiness) audits, billed as used
 
 **Uses no credits:**
@@ -59,12 +60,13 @@ Features that can run up a bill show the cost first. Rank tracking and AI visibi
 
 Some features also have a monthly allowance on hosted OpenSEO, separate from credits. The Free plan has the same allowances as Base.
 
-| Allowance                                                 | Free and Base | Pro       | Agency    |
-| --------------------------------------------------------- | ------------- | --------- | --------- |
-| URLs in [AI readiness](/docs/ai-readiness) audits         | 5             | 25        | 100       |
-| [Brand analyses](/docs/brand-analysis)                    | 2             | 10        | 30        |
-| Pages in whole-site [schema](/docs/schema-markup) checks  | 25            | 100       | 500       |
-| Characters in your [knowledge base](/docs/knowledge-base) | 600,000       | 2,000,000 | 5,000,000 |
+| Allowance                                                      | Free and Base | Pro       | Agency    |
+| -------------------------------------------------------------- | ------------- | --------- | --------- |
+| URLs in [AI readiness](/docs/ai-readiness) audits              | 5             | 25        | 100       |
+| [Brand analyses](/docs/brand-analysis)                         | 2             | 10        | 30        |
+| Articles written in the [content studio](/docs/content-studio) | 5             | 25        | 100       |
+| Pages in whole-site [schema](/docs/schema-markup) checks       | 25            | 100       | 500       |
+| Characters in your [knowledge base](/docs/knowledge-base)      | 600,000       | 2,000,000 | 5,000,000 |
 
 Monthly allowances count the UTC calendar month and reset on the 1st. They are shared across your organization's projects. The knowledge base limit is a total, not a monthly one: deleting documents frees characters, and nothing resets. When an item fails or a page can't be reached, OpenSEO gives its unit back.
 
