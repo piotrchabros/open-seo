@@ -69,6 +69,7 @@ export default {
           headers: {
             authorization: \`Bearer \${env.${TOKEN_PLACEHOLDER}}\`,
             "content-type": "application/json",
+            "idempotency-key": crypto.randomUUID(),
           },
           body: JSON.stringify({ events: [event] }),
         }).catch(() => {}),
@@ -79,6 +80,8 @@ export default {
 };`;
 
   const node = `// Express-style middleware. Set ${TOKEN_PLACEHOLDER} in the environment.
+import { randomUUID } from "node:crypto";
+
 const BOT_PATTERN = /${UA_PATTERN}/i;
 
 export function openseoBotHits(req, res, next) {
@@ -90,6 +93,7 @@ export function openseoBotHits(req, res, next) {
       headers: {
         authorization: \`Bearer \${process.env.${TOKEN_PLACEHOLDER}}\`,
         "content-type": "application/json",
+        "idempotency-key": randomUUID(),
       },
       body: JSON.stringify({
         events: [
@@ -132,6 +136,7 @@ if (preg_match('/${phpPattern}/i', $openseoUa)) {
             CURLOPT_HTTPHEADER => [
                 'Authorization: Bearer ' . $token,
                 'Content-Type: application/json',
+                'Idempotency-Key: ' . bin2hex(random_bytes(16)),
             ],
             CURLOPT_POSTFIELDS => json_encode(['events' => [$event]]),
             CURLOPT_TIMEOUT => 2,
@@ -163,9 +168,11 @@ access_log /var/log/nginx/openseo-bots.log openseo_bots if=$bot_hit;
 #   f=/var/log/nginx/openseo-bots.log
 #   if [ -s "$f" ]; then
 #     mv "$f" "$f.sending" && nginx -s reopen
+#     key=$(sha256sum "$f.sending" | cut -d' ' -f1)
 #     jq -c '.ts |= tonumber' "$f.sending" | jq -cs '{events: .}' |
 #       curl -sS -m 10 -X POST "${ingestUrl}" \\
 #         -H "Authorization: Bearer $${TOKEN_PLACEHOLDER}" \\
+#         -H "Idempotency-Key: $key" \\
 #         -H "Content-Type: application/json" --data-binary @- &&
 #       : > "$f.sending"
 #   fi`;

@@ -7,6 +7,7 @@ import { HelpLabel } from "@/client/components/HelpLabel";
 import { NavTab, NavTabs } from "@/client/components/NavTabs";
 import { PageHeader } from "@/client/components/PageHeader";
 import { QueryState } from "@/client/components/QueryState";
+import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
 import { Card, CardContent } from "@/client/components/ui/card";
@@ -21,7 +22,12 @@ import {
 } from "@/client/components/ui/select";
 import { AI_BOTS } from "@/shared/ai-bots";
 import { TRAFFIC_RANGES, type TrafficSearch } from "@/types/schemas/traffic";
-import { formatDay, isLive, trafficSetupQueryOptions } from "./queries";
+import {
+  formatDay,
+  isLive,
+  isStale,
+  trafficSetupQueryOptions,
+} from "./queries";
 
 const RANGE_LABELS: Record<(typeof TRAFFIC_RANGES)[number], string> = {
   "7d": "Last 7 days",
@@ -68,6 +74,7 @@ export function TrafficHeader({
   showFilters: boolean;
 }) {
   const setup = useQuery(trafficSetupQueryOptions(projectId));
+  const lastHitAt = setup.data?.connected ? setup.data.lastHitAt : null;
   const live = setup.data?.connected && isLive(setup.data.lastHitAt);
   return (
     <div className="space-y-4">
@@ -145,6 +152,14 @@ export function TrafficHeader({
           </NavTab>
         ))}
       </NavTabs>
+      {lastHitAt && isStale(lastHitAt) ? (
+        <Alert>
+          <AlertDescription>
+            No hits received since {new Date(lastHitAt).toLocaleString()}.
+            Reports stop at that day. Check the connection under Settings.
+          </AlertDescription>
+        </Alert>
+      ) : null}
     </div>
   );
 }
