@@ -82,6 +82,7 @@ export type BrandAnalysisTopicView = {
 export type BrandAnalysisStatementView = {
   id: string;
   observationId: string;
+  promptId: string;
   engine: AiEngine;
   prompt: string;
   statement: string;
@@ -100,6 +101,8 @@ export type BrandAnalysisView = {
   gapsBySeverity: BrandGapSeverityPoint[];
   /** Empty when there is no sentiment data. */
   sentimentTrend: BrandSentimentPoint[];
+  /** True when an analysed answer in the run's window names the brand. False: the sentiment and consistency panels have no data. */
+  brandMentioned: boolean;
   counts: {
     topics: number;
     uniqueLeaders: number;

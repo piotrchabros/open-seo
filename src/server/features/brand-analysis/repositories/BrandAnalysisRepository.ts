@@ -324,6 +324,7 @@ async function listStatements(projectId: string, runId: string) {
     .select({
       id: brandAnalysisStatements.id,
       observationId: brandAnalysisStatements.observationId,
+      promptId: aiObservations.promptId,
       engine: aiObservations.engine,
       prompt: aiPrompts.text,
       statement: brandAnalysisStatements.statement,
@@ -370,6 +371,17 @@ async function getEvidence(
     .orderBy(aiObservations.collectedAt, aiObservations.id);
 }
 
+/** The answer's match for the project's own brand. */
+const ownMatch = and(
+  eq(aiMatches.observationId, aiObservations.id),
+  eq(aiMatches.own, true),
+);
+
+// A boolean column is used bare as a condition: it is 0/1 in SQLite and a
+// real boolean in Postgres, and `col = 1` fails on the latter.
+const ownMentionsIn = (projectId: string, start: string, end: string) =>
+  and(...windowFilters(projectId, start, end), sql`${aiMatches.mentioned}`);
+
 /** Own-brand mention counts per sentiment and UTC day; [] when none. */
 async function getSentimentTrend(
   projectId: string,
@@ -390,24 +402,23 @@ async function getSentimentTrend(
     })
     .from(aiObservations)
     .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
-    .innerJoin(
-      aiMatches,
-      and(
-        eq(aiMatches.observationId, aiObservations.id),
-        eq(aiMatches.own, true),
-      ),
-    )
+    .innerJoin(aiMatches, ownMatch)
     .innerJoin(aiMatchAssessments, eq(aiMatchAssessments.matchId, aiMatches.id))
-    .where(
-      and(
-        ...windowFilters(projectId, start, end),
-        // A boolean column is used bare as a condition: it is 0/1 in SQLite
-        // and a real boolean in Postgres, and `col = 1` fails on the latter.
-        sql`${aiMatches.mentioned}`,
-      ),
-    )
+    .where(ownMentionsIn(projectId, start, end))
     .groupBy(day)
     .orderBy(day);
+}
+
+/** Whether any answer in [start, end) names the project's own brand. */
+async function hasOwnMention(projectId: string, start: string, end: string) {
+  const [row] = await db
+    .select({ id: aiMatches.id })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiMatches, ownMatch)
+    .where(ownMentionsIn(projectId, start, end))
+    .limit(1);
+  return row !== undefined;
 }
 
 export const BrandAnalysisRepository = {
@@ -424,4 +435,5 @@ export const BrandAnalysisRepository = {
   listStatements,
   getEvidence,
   getSentimentTrend,
+  hasOwnMention,
 };

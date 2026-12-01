@@ -276,15 +276,21 @@ async function get(input: {
       run: null,
       gapsBySeverity,
       sentimentTrend: [],
+      brandMentioned: false,
       counts: { topics: 0, uniqueLeaders: 0, gaps: 0, statements: 0 },
       topics: [],
       statements: [],
     };
 
-  const [topics, statements, sentiment] = await Promise.all([
+  const [topics, statements, sentiment, brandMentioned] = await Promise.all([
     BrandAnalysisRepository.listTopics(projectId, run.id),
     BrandAnalysisRepository.listStatements(projectId, run.id),
     BrandAnalysisRepository.getSentimentTrend(
+      projectId,
+      run.windowStart,
+      run.windowEnd,
+    ),
+    BrandAnalysisRepository.hasOwnMention(
       projectId,
       run.windowStart,
       run.windowEnd,
@@ -313,6 +319,7 @@ async function get(input: {
         },
       ];
     }),
+    brandMentioned,
     counts: {
       topics: topics.length,
       uniqueLeaders: new Set(topics.map((t) => t.leaderDomain)).size,

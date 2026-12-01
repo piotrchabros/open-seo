@@ -16,7 +16,8 @@ function StatCard({ label, value }: { label: string; value: string }) {
 export function BrandAnalysisSummaryCards({
   counts,
   sentimentTrend,
-}: Pick<BrandAnalysisView, "counts" | "sentimentTrend">) {
+  brandMentioned,
+}: Pick<BrandAnalysisView, "counts" | "sentimentTrend" | "brandMentioned">) {
   const latest = sentimentTrend.at(-1);
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -28,7 +29,7 @@ export function BrandAnalysisSummaryCards({
       />
       <StatCard
         label="Consistency issues"
-        value={formatCount(counts.statements)}
+        value={brandMentioned ? formatCount(counts.statements) : "No data"}
       />
       <StatCard label="Topics detected" value={formatCount(counts.topics)} />
       <StatCard
