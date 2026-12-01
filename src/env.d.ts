@@ -121,6 +121,12 @@ declare namespace Cloudflare {
         import("./server").LocalRankWorkflow["run"]
       >[0]["payload"]
     >;
+    GROWTH_JOB_WORKFLOW: Workflow<
+      Parameters<
+        // oxlint-disable-next-line typescript-eslint/consistent-type-imports -- preserve ambient Env augmentation
+        import("./server").GrowthJobWorkflow["run"]
+      >[0]["payload"]
+    >;
     AI_VISIBILITY_WORKFLOW: Workflow<
       (
         | { runId: string }

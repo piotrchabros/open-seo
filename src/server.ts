@@ -277,6 +277,7 @@ async function handleAppRequest(
 export { RankCheckWorkflow } from "./server/workflows/RankCheckWorkflow";
 export { AiVisibilityWorkflow } from "./server/workflows/AiVisibilityWorkflow";
 export { LocalRankWorkflow } from "./server/workflows/LocalRankWorkflow";
+export { GrowthJobWorkflow } from "./server/workflows/GrowthJobWorkflow";
 // Durable Object class for the SAM in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
 
@@ -368,6 +369,11 @@ export default {
         await runScheduledAiVisibility();
       }),
       withPgClient(() => sendFirstAuditEmails()),
+      withPgClient(async () => {
+        const { runDailyMaintenance } =
+          await import("@/server/maintenance/dailyMaintenance");
+        await runDailyMaintenance(env);
+      }),
     ]);
     for (const result of checks)
       if (result.status === "rejected") throw result.reason;

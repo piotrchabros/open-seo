@@ -23,6 +23,11 @@
       "binding": "LOCAL_RANK_WORKFLOW",
       "name": "local-rank-workflow",
       "class_name": "LocalRankWorkflow"
+    },
+    {
+      "binding": "GROWTH_JOB_WORKFLOW",
+      "name": "growth-job-workflow",
+      "class_name": "GrowthJobWorkflow"
     }
   ],
   "durable_objects": {

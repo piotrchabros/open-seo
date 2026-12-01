@@ -35,6 +35,8 @@ const MAX_ANCHOR_CHARS = 200;
  */
 const MAX_EXTRACTED_LINKS = 1_000;
 const MAX_EXTRACTED_IMAGES = 1_000;
+const MAX_JSON_LD_SCRIPTS = 20;
+const MAX_JSON_LD_CHARS = 64 * 1024;
 // Common app entry points. Scripts alone also appear on ordinary HTML pages.
 const APP_ROOT_IDS = new Set(["root", "app", "__next", "__nuxt"]);
 /**
@@ -136,6 +138,8 @@ export function analyzeHtml(
   let ogDescription: string | null = null;
   let ogImage: string | null = null;
   let hasStructuredData = false;
+  const jsonLdScripts: string[] = [];
+  let openJsonLd: string[] | null = null;
   let hasAppRoot = false;
   let hasExecutableScript = false;
   const hreflangTags: string[] = [];
@@ -262,6 +266,7 @@ export function analyzeHtml(
             ].includes(attribs["type"]?.toLowerCase() ?? "");
             if (attribs["type"] === "application/ld+json") {
               hasStructuredData = true;
+              if (jsonLdScripts.length < MAX_JSON_LD_SCRIPTS) openJsonLd = [];
             }
             break;
           case "a": {
@@ -286,6 +291,11 @@ export function analyzeHtml(
         }
       },
       ontext(text) {
+        // Script bodies are suppressed below, so capture JSON-LD first.
+        if (openJsonLd) {
+          openJsonLd.push(text);
+          return;
+        }
         if (suppressDepth > 0) return;
         if (titleDepth > 0) {
           if (title !== null) title += text;
@@ -296,6 +306,11 @@ export function analyzeHtml(
         addVisibleText(text);
       },
       onclosetag(name) {
+        if (name === "script" && openJsonLd) {
+          const body = openJsonLd.join("").trim();
+          openJsonLd = null;
+          if (body) jsonLdScripts.push(body.slice(0, MAX_JSON_LD_CHARS));
+        }
         if (NON_CONTENT_TAGS.has(name) && suppressDepth > 0) {
           suppressDepth -= 1;
         }
@@ -354,6 +369,7 @@ export function analyzeHtml(
     images,
     links: Array.from(linksByTarget.values()),
     hasStructuredData,
+    jsonLdScripts,
     hreflangTags,
   };
 }

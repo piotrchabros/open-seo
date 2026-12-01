@@ -37,9 +37,9 @@ These rules come from plan.md and the review guidelines:
 **Purpose**: Add the shared constants and vocabulary that several stories import.
 
 - [ ] T001 [P] Add new `CreditFeature` keys `ai_mention_assessment`, `ai_prompt_classification`, `brand_analysis`, `content_generation`, `knowledge_ingest` and their labels in `CREDIT_FEATURE_LABELS` in `src/shared/billing-credit-features.ts`. Check whether each key also belongs in `USAGE_FEATURE_IDS` in `src/server/billing/usage.ts`.
-- [ ] T002 [P] Add error code `ALLOWANCE_EXHAUSTED` in `src/shared/error-codes.ts`, carrying `{ limit, used, resetsAt }` in its details, and map it to user copy wherever other `AppError` codes are mapped on the client (follow `INSUFFICIENT_CREDITS`).
-- [ ] T003 [P] Create `src/shared/growth-limits.ts` with per-plan maps for the allowances `readiness_url`, `brand_analysis`, `article` and `schema_site_page`, plus the stock limit `knowledge_chars` (total characters across live documents per organization) and `wizard_chars` (the character budget for the article wizard's knowledge selection), keyed by the plan ids in `src/shared/billing.ts`, plus a `limitFor(allowance, planId | null)` function that returns `Infinity` when `!isHostedServerAuthMode()`. Follow `KEYWORDS_PER_CONFIG_BY_PLAN` in `src/shared/rank-tracking.ts`.
-- [ ] T004 [P] Create the bot catalog in `src/shared/ai-bots.ts`. Each entry is `{ id, name, operator, category: 'ai_assistant'|'ai_agent'|'ai_search_crawler'|'seo_crawler', uaPattern: RegExp, verification: { kind: 'ip_ranges', url } | { kind: 'rdns', suffixes } | { kind: 'web_bot_auth' } | { kind: 'none' } }`. Cover at least GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User, Claude-SearchBot, PerplexityBot, Perplexity-User, Google-Extended, Googlebot, Bingbot, Applebot, Applebot-Extended, Meta-ExternalAgent, Bytespider, CCBot, DuckAssistBot, AhrefsBot, SemrushBot and YandexBot. Also export `AI_REFERRER_HOSTS` (chatgpt.com, chat.openai.com, perplexity.ai, gemini.google.com, copilot.microsoft.com, claude.ai, …), `AI_CRAWL_CHECK_BOTS = ['GPTBot','OAI-SearchBot','ClaudeBot','PerplexityBot']` and `matchBot(userAgent)`.
+- [x] T002 [P] Add error code `ALLOWANCE_EXHAUSTED` in `src/shared/error-codes.ts`, carrying `{ limit, used, resetsAt }` in its details, and map it to user copy wherever other `AppError` codes are mapped on the client (follow `INSUFFICIENT_CREDITS`).
+- [x] T003 [P] Create `src/shared/growth-limits.ts` with per-plan maps for the allowances `readiness_url`, `brand_analysis`, `article` and `schema_site_page`, plus the stock limit `knowledge_chars` (total characters across live documents per organization) and `wizard_chars` (the character budget for the article wizard's knowledge selection), keyed by the plan ids in `src/shared/billing.ts`, plus a `limitFor(allowance, planId | null)` function that returns `Infinity` when `!isHostedServerAuthMode()`. Follow `KEYWORDS_PER_CONFIG_BY_PLAN` in `src/shared/rank-tracking.ts`.
+- [x] T004 [P] Create the bot catalog in `src/shared/ai-bots.ts`. Each entry is `{ id, name, operator, category: 'ai_assistant'|'ai_agent'|'ai_search_crawler'|'seo_crawler', uaPattern: RegExp, verification: { kind: 'ip_ranges', url } | { kind: 'rdns', suffixes } | { kind: 'web_bot_auth' } | { kind: 'none' } }`. Cover at least GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User, Claude-SearchBot, PerplexityBot, Perplexity-User, Google-Extended, Googlebot, Bingbot, Applebot, Applebot-Extended, Meta-ExternalAgent, Bytespider, CCBot, DuckAssistBot, AhrefsBot, SemrushBot and YandexBot. Also export `AI_REFERRER_HOSTS` (chatgpt.com, chat.openai.com, perplexity.ai, gemini.google.com, copilot.microsoft.com, claude.ai, …), `AI_CRAWL_CHECK_BOTS = ['GPTBot','OAI-SearchBot','ClaudeBot','PerplexityBot']` and `matchBot(userAgent)`.
 - [ ] T005 [P] Create `src/shared/ai-engine-weights.ts`: a dated, sourced market-share weight per engine (`chatgpt`, `gemini`, `google_ai_overview`, `google_ai_mode`, `claude`, `perplexity`) plus `ENGINE_WEIGHTS_SOURCE` and `ENGINE_WEIGHTS_AS_OF` for the UI tooltip.
 
 ---
@@ -50,18 +50,18 @@ These rules come from plan.md and the review guidelines:
 
 **⚠️ CRITICAL**: US2, US3, US4, US5, US6, US7 and US8 cannot start until this phase is complete.
 
-- [ ] T006 Create the `usage_allowance_claims` table in `src/db/growth-allowances.schema.ts` and `src/db/pg/growth-allowances.schema.ts`. Columns: `id` text PK, `organization_id` FK → organizations (cascade), `allowance` text enum `readiness_url | brand_analysis | article | schema_site_page`, `period` text "`YYYY-MM` (UTC billing month)", `slot` integer "1..limit", `subject_id` text, `created_at` text. Add a unique index on `(organization_id, allowance, period, slot)`. Register the table in the three barrels and generate both migrations.
-- [ ] T007 Implement `claimAllowance({ organizationId, allowance, units, subjectIds })` and `releaseAllowance({ organizationId, allowance, subjectId })` in `src/server/billing/allowances.ts`.
+- [x] T006 Create the `usage_allowance_claims` table in `src/db/growth-allowances.schema.ts` and `src/db/pg/growth-allowances.schema.ts`. Columns: `id` text PK, `organization_id` FK → organizations (cascade), `allowance` text enum `readiness_url | brand_analysis | article | schema_site_page`, `period` text "`YYYY-MM` (UTC billing month)", `slot` integer "1..limit", `subject_id` text, `created_at` text. Add a unique index on `(organization_id, allowance, period, slot)`. Register the table in the three barrels and generate both migrations.
+- [x] T007 Implement `claimAllowance({ organizationId, allowance, units, subjectIds })` and `releaseAllowance({ organizationId, allowance, subjectId })` in `src/server/billing/allowances.ts`.
   - Read the used count, insert `units` rows with the next slot numbers (each ≤ `limitFor(...)`) in one `runBatch`, and treat a unique violation or slot > limit as `AppError('ALLOWANCE_EXHAUSTED', { limit, used, resetsAt })`.
   - Retry once on a conflict.
   - Write no rows off hosted.
   - Also export `getAllowanceUsage(organizationId, allowance)`, returning `{ used, limit, resetsAt }`.
-- [ ] T008 Add one invariant test in `src/server/billing/allowances.test.ts`: two concurrent `claimAllowance` calls at limit − 1 admit exactly one, and `releaseAllowance` frees that slot for reuse. Use the in-memory test DB.
-- [ ] T009 Create `src/server/workflows/GrowthJobWorkflow.ts`, a `WorkflowEntrypoint` whose params are a discriminated union `{ kind: 'readinessAudit'|'schemaCheck'|'promptClassification'|'brandAnalysis'|'articleGeneration'|'knowledgeIngest', projectId, organizationId, subjectId, customer: BillingCustomerContext }`.
+- [x] T008 Add one invariant test in `src/server/billing/allowances.test.ts`: two concurrent `claimAllowance` calls at limit − 1 admit exactly one, and `releaseAllowance` frees that slot for reuse. Use the in-memory test DB.
+- [x] T009 Create `src/server/workflows/GrowthJobWorkflow.ts`, a `WorkflowEntrypoint` whose params are a discriminated union `{ kind: 'readinessAudit'|'schemaCheck'|'promptClassification'|'brandAnalysis'|'articleGeneration'|'knowledgeIngest', projectId, organizationId, subjectId, customer: BillingCustomerContext }`.
   - Every step goes through `pgStep` (`src/server/workflows/pgStep.ts`).
   - Paid steps use `retries.limit: 0`.
   - Each kind dispatches to a handler that later story tasks register in a `switch`. Start with a handler that throws for each kind.
-- [ ] T010 Wire `GrowthJobWorkflow` into the deployment config:
+- [x] T010 Wire `GrowthJobWorkflow` into the deployment config:
   - `wrangler.jsonc` `workflows[]` (binding `GROWTH_JOB_WORKFLOW`)
   - `wrangler.standalone.json` `workflows`
   - `everyapp.config.ts` `resources.workflows`
@@ -69,10 +69,10 @@ These rules come from plan.md and the review guidelines:
   - the binding type in `src/env.d.ts`
 
   Then run `pnpm cf-typegen` to refresh `src/worker-configuration.d.ts`.
-- [ ] T011 Add `startGrowthJob(env, params)` in `src/server/workflows/GrowthJobWorkflow.ts` (or next to it), using `startWorkflow` from `src/server/lib/startWorkflow.ts` with `id = subjectId`. Callers insert their status row before starting the job.
-- [ ] T012 Add a time-gated daily maintenance hook to the 5-minute cron branch of `scheduled()` in `src/server.ts`, wrapped in `withPgClient`. It runs at most once per UTC day; use a KV marker or the `data_refresh_claims` pattern. Later stories register their purge and sync jobs there.
-- [ ] T013 Extend `analyzeHtml` in `src/server/lib/audit/page-analyzer.ts` and the `PageAnalysis` type in `src/server/lib/audit/types.ts` to also return `jsonLdScripts: string[]`, the raw text of `<script type="application/ld+json">` bodies, capped at "20 scripts and 64 KB each". Keep `hasStructuredData` unchanged.
-- [ ] T014 Add a new nav group "Build visibility" and placeholder entries in `getProjectNavGroups()` in `src/client/navigation/items.ts`. Entries are added as each story's route lands. Readiness, Schema and Traffic go under "My Site"; Prompt Intelligence, Brand analysis and Ads under "AI Visibility"; Content and Knowledge under "Build visibility".
+- [x] T011 Add `startGrowthJob(env, params)` in `src/server/workflows/GrowthJobWorkflow.ts` (or next to it), using `startWorkflow` from `src/server/lib/startWorkflow.ts` with `id = subjectId`. Callers insert their status row before starting the job.
+- [x] T012 Add a time-gated daily maintenance hook to the 5-minute cron branch of `scheduled()` in `src/server.ts`, wrapped in `withPgClient`. It runs at most once per UTC day; use a KV marker or the `data_refresh_claims` pattern. Later stories register their purge and sync jobs there.
+- [x] T013 Extend `analyzeHtml` in `src/server/lib/audit/page-analyzer.ts` and the `PageAnalysis` type in `src/server/lib/audit/types.ts` to also return `jsonLdScripts: string[]`, the raw text of `<script type="application/ld+json">` bodies, capped at "20 scripts and 64 KB each". Keep `hasStructuredData` unchanged.
+- [x] T014 Add a new nav group "Build visibility" and placeholder entries in `getProjectNavGroups()` in `src/client/navigation/items.ts`. Entries are added as each story's route lands. Readiness, Schema and Traffic go under "My Site"; Prompt Intelligence, Brand analysis and Ads under "AI Visibility"; Content and Knowledge under "Build visibility".
 
 **Checkpoint**: Foundation ready. Story phases can begin.
 
@@ -623,3 +623,11 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - Commit after each task or logical group. Each story phase is one PR.
 - Treat every LLM input built from answers, documents or pages as untrusted data inside the prompt.
 - Avoid count-then-act admission, ORM chain mocks, exports made only for tests, and relations stored in JSON.
+
+---
+
+## Phase 13: Follow-ups
+
+- [ ] T200 [US2] Each story that starts `GrowthJobWorkflow` jobs must terminate its active instances on account deletion, the way `LOCAL_RANK_WORKFLOW` instances are terminated in `src/server/account-deletion/storage.ts`.
+- [ ] T201 [US2] Regenerate `src/worker-configuration.d.ts` with `pnpm cf-typegen` in a dedicated PR. The committed file is stale (older workerd, no `LOCAL_RANK_WORKFLOW`), so T010 declared `GROWTH_JOB_WORKFLOW` by hand in `src/env.d.ts` instead.
+- [ ] T202 [US6] Move `createAiVisibilityTestDb` from `src/server/features/ai-visibility/aiVisibilityTestDb.ts` to `src/db/` as a general in-memory test DB, since `src/server/billing/allowances.test.ts` and later stories use it outside AI visibility.
