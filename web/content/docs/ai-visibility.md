@@ -54,7 +54,7 @@ Self-hosted users pay providers directly: set `DATAFORSEO_API_KEY` for research 
 
 ## Use your assistant
 
-Connect [OpenSEO MCP](/docs/mcp) to research prompts, configure tracking and read saved results from your assistant. Ask for `get_ai_visibility_metrics` to get visibility, reach, position, and citation rate by engine, topic, or prompt for a date range. For a one-off answer, ask the assistant to use `explore_prompt`; it defaults to ChatGPT.
+Connect [OpenSEO MCP](/docs/mcp) to research prompts, configure tracking and read saved results from your assistant. Ask for `get_ai_visibility_metrics` to get visibility, reach, position, and citation rate by engine, topic, or prompt for a date range. For a one-off answer, ask the assistant to use `explore_prompt`; it defaults to ChatGPT. Ask for `load_source_domain_metrics` to load Visits and DR for the domains cited in your answers. It is paid: it returns the estimate first and only runs when you pass a `maxCostUsd`. To change a tracker, `save_ai_visibility_tracker` accepts `trackAds` and `assessMentions`; `manage_prompts` archives, restores or permanently deletes archived prompts.
 
 Use [AI Prompt Research](/docs/skills/ai-prompt-research) to find questions before tracking, or [AI Visibility Audit](/docs/skills/ai-visibility-audit) to investigate improvements using answers and cited pages.
 

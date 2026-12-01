@@ -14,6 +14,7 @@ import {
   PROMPT_HEALTH,
 } from "@/shared/prompt-intelligence";
 import {
+  bulkPromptActionSchema,
   overridePromptClassificationSchema,
   promptIntelligenceInputSchema,
 } from "@/types/schemas/promptIntelligence";
@@ -204,6 +205,96 @@ export const updatePromptClassificationTool = {
         `/p/${args.projectId}/prompt-intelligence`,
       ),
       structuredContent: { promptId: args.promptId, ...result },
+    });
+  }),
+};
+
+const manageInputSchema = {
+  projectId: projectIdSchema,
+  action: bulkPromptActionSchema.shape.action.describe(
+    "archive | restore | delete (permanent; only archived prompts can be deleted)",
+  ),
+  promptIds: bulkPromptActionSchema.shape.promptIds,
+} as const;
+
+type ManageArgs = z.infer<z.ZodObject<typeof manageInputSchema>>;
+
+export const managePromptsTool = {
+  name: "manage_prompts",
+  config: {
+    title: "Archive, restore or delete prompts",
+    description:
+      "Archive, restore or permanently delete tracked AI visibility prompts in bulk. delete removes the prompts and their answer history permanently and is refused unless every selected prompt is archived. archive is the same as archivePromptIds on save_ai_visibility_tracker. restore returns archived prompts to tracking and may start paid rating of prompts that are not rated yet. Returns how many prompts were affected and how many were skipped.",
+    inputSchema: manageInputSchema,
+    outputSchema: z.looseObject({
+      action: z.enum(["archive", "restore", "delete"]),
+      affected: z.number(),
+      skipped: z.number(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: ManageArgs, context) => {
+    const { projectId, promptIds, action } = args;
+    const result = await PromptIntelligenceService.bulkAction(
+      { projectId, promptIds, action },
+      context.billing,
+    );
+    return mcpResponse({
+      text: `${action}: ${result.affected} prompt${result.affected === 1 ? "" : "s"} affected, ${result.skipped} skipped.`,
+      meta: buildProjectMeta(
+        context,
+        projectId,
+        `/p/${projectId}/prompt-intelligence`,
+      ),
+      structuredContent: { action, ...result },
+    });
+  }),
+};
+
+const rateInputSchema = { projectId: projectIdSchema } as const;
+
+type RateArgs = z.infer<z.ZodObject<typeof rateInputSchema>>;
+
+export const ratePromptsNowTool = {
+  name: "rate_prompts_now",
+  config: {
+    title: "Rate unrated prompts now",
+    description:
+      "Rate the project's unrated AI visibility prompts (priority, funnel stage, fit) with an AI model. Uses credits, billed as used, and runs in the background; poll get_prompt_intelligence to see ratings appear. started: false means nothing is unrated or a rating job already ran recently.",
+    inputSchema: rateInputSchema,
+    outputSchema: z.looseObject({
+      started: z.boolean(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: RateArgs, context) => {
+    const { projectId } = args;
+    const result = await PromptIntelligenceService.rateAwaitingPrompts(
+      { projectId },
+      context.billing,
+    );
+    return mcpResponse({
+      text: result.started
+        ? "Started rating unrated prompts in the background. Poll get_prompt_intelligence for results."
+        : "Nothing started: no prompts are unrated, or a rating job already ran recently.",
+      meta: buildProjectMeta(
+        context,
+        projectId,
+        `/p/${projectId}/prompt-intelligence`,
+      ),
+      structuredContent: result,
     });
   }),
 };

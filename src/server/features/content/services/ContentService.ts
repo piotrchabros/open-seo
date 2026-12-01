@@ -641,20 +641,32 @@ async function createAndGenerate(input: {
   title?: string;
   documentIds?: string[];
   style?: z.infer<typeof saveContentStepSchema>["style"];
+  sourceText?: string;
+  sourceUrl?: string;
+  revisesItemId?: string;
 }): Promise<{
   itemId: string;
   proposedPrompt?: string;
   estimatedCredits: number | null;
 }> {
   const { customer, promptId, title, documentIds, style } = input;
+  const { sourceText, sourceUrl, revisesItemId } = input;
   const { projectId } = customer;
   // Before createItem, so a refused title request never pays for proposePrompt.
   await assertCanGenerate(customer);
   const created = await createItem({
     customer,
-    origin: promptId ? "prompt" : "title",
+    origin:
+      sourceText || sourceUrl || revisesItemId
+        ? "optimize"
+        : promptId
+          ? "prompt"
+          : "title",
     promptId,
     title,
+    sourceText,
+    sourceUrl,
+    revisesItemId,
   });
   const { itemId } = created;
   try {

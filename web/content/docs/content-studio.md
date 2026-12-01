@@ -101,10 +101,13 @@ Self-hosted OpenSEO has no allowance or knowledge limit. Usage is billed by Open
 
 ## Use it from an AI assistant
 
-The [MCP server](/docs/mcp) has three content tools:
+The [MCP server](/docs/mcp) has these content tools:
 
 - `get_content_recommendations` lists the open recommendations.
 - `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It returns the estimated credits (empty when self-hosted), runs in the background and uses credits and allowance like the app. If a check refuses the request, nothing is created.
 - `get_content_item` returns an article's status, why its last generation failed if it did, its citation count and the latest Markdown.
 
-Optimizing, publishing and requesting indexing are only in the app.
+- `update_content_item` saves an edited version, or changes an article's status, for example to published with its publication URL.
+- `request_content_indexing` sends published items to IndexNow and Search Console inspection. It is free.
+- `optimize_content` creates an optimize draft from a page URL or pasted text and generates it. It uses credits and one article from your monthly allowance, like `generate_article`.
+- `accept_proposed_prompt` adds an article's proposed prompt to AI visibility tracking, creating a tracker if you have none.

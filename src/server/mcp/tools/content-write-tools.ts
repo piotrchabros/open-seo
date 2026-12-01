@@ -1,0 +1,250 @@
+import { z } from "zod";
+import { AppError } from "@/server/lib/errors";
+import { ContentService } from "@/server/features/content/services/ContentService";
+import { buildProjectMeta } from "@/server/mcp/context";
+import { mcpResponse } from "@/server/mcp/formatters";
+import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
+import { withMcpProjectAuth } from "@/server/mcp/project-auth";
+import { projectIdSchema } from "@/server/mcp/schemas";
+import {
+  contentPath,
+  generateArticleTool,
+} from "@/server/mcp/tools/content-tools";
+import {
+  CONTENT_ITEM_STATUSES,
+  contentItemRefSchema,
+  createContentItemSchema,
+  requestIndexingSchema,
+  saveContentVersionSchema,
+  updateContentStatusSchema,
+} from "@/types/schemas/content";
+
+// ─── optimize_content ────────────────────────────────────────────────────────
+
+const optimizeInputSchema = {
+  projectId: projectIdSchema,
+  sourceUrl: createContentItemSchema.shape.sourceUrl.describe(
+    "Public page URL to optimize. Pass exactly one of sourceUrl or sourceText, or revisesItemId alone.",
+  ),
+  sourceText: createContentItemSchema.shape.sourceText.describe(
+    "Article text to optimize, instead of a URL.",
+  ),
+  revisesItemId: createContentItemSchema.shape.revisesItemId.describe(
+    "Optional published content item this revises; its URL is used when no source is given.",
+  ),
+  title: createContentItemSchema.shape.title.describe(
+    "Optional working title for the optimized article.",
+  ),
+  documentIds: generateArticleTool.config.inputSchema.documentIds,
+  style: generateArticleTool.config.inputSchema.style,
+} as const;
+
+type OptimizeArgs = z.infer<z.ZodObject<typeof optimizeInputSchema>>;
+
+export const optimizeContentTool = {
+  name: "optimize_content",
+  config: {
+    title: "Optimize content",
+    description:
+      "Rewrite an existing page or article to be more likely to be cited by AI engines, from a public URL, pasted text or a published content item. The URL is fetched safely. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, an unreadable URL or an unknown document) creates nothing.",
+    inputSchema: optimizeInputSchema,
+    outputSchema: generateArticleTool.config.outputSchema,
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: OptimizeArgs, context) => {
+    const { projectId, ...source } = args;
+    const customer = { ...context.billing, projectId };
+    const { itemId, proposedPrompt, estimatedCredits } =
+      await ContentService.createAndGenerate({ customer, ...source });
+    return mcpResponse({
+      text: `Queued optimization ${itemId}${estimatedCredits !== null ? ` (needs about ${estimatedCredits} credits)` : ""}. Poll get_content_item until generationStatus is null or failed.`,
+      meta: buildProjectMeta(context, projectId, contentPath(projectId)),
+      structuredContent: {
+        itemId,
+        status: "draft" as const,
+        generationStatus: "queued" as const,
+        proposedPrompt: proposedPrompt ?? null,
+        estimatedCredits,
+      },
+    });
+  }),
+};
+
+// ─── update_content_item ─────────────────────────────────────────────────────
+
+const updateInputSchema = {
+  projectId: projectIdSchema,
+  itemId: contentItemRefSchema.shape.itemId.describe("Content item id."),
+  bodyMarkdown: saveContentVersionSchema.shape.bodyMarkdown
+    .optional()
+    .describe(
+      "New article body in Markdown; saved as a new edited version. Pass exactly one of bodyMarkdown or status.",
+    ),
+  status: updateContentStatusSchema.shape.status
+    .optional()
+    .describe(
+      "New status: draft, ready or published. Pass exactly one of bodyMarkdown or status.",
+    ),
+  publicationUrl: updateContentStatusSchema.shape.publicationUrl.describe(
+    "Public URL of the article. Required when status is published.",
+  ),
+} as const;
+
+type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
+
+export const updateContentItemTool = {
+  name: "update_content_item",
+  config: {
+    title: "Update content item",
+    description:
+      "Edit a content item: save a new article body (kept as a new version) or change its status to draft, ready or published. Pass exactly one of bodyMarkdown or status. Publishing needs publicationUrl. Returns the compact item, not the body.",
+    inputSchema: updateInputSchema,
+    outputSchema: z.looseObject({
+      id: z.string(),
+      status: z.enum(CONTENT_ITEM_STATUSES),
+      publicationUrl: z.string().nullable(),
+      latestVersionId: z.string().nullable(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: UpdateArgs, context) => {
+    const { projectId, itemId, bodyMarkdown, status, publicationUrl } = args;
+    const customer = { ...context.billing, projectId };
+    let item;
+    if (status && !bodyMarkdown) {
+      item = await ContentService.updateStatus({
+        customer,
+        itemId,
+        status,
+        publicationUrl,
+      });
+    } else if (bodyMarkdown && !status) {
+      item = await ContentService.saveVersion({
+        customer,
+        itemId,
+        bodyMarkdown,
+      });
+    } else {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Provide exactly one of bodyMarkdown or status.",
+      );
+    }
+    const result = {
+      id: item.id,
+      status: item.status,
+      publicationUrl: item.publicationUrl,
+      latestVersionId: item.latest?.id ?? null,
+    };
+    return mcpResponse({
+      text: `Updated ${item.title} (${item.status}).`,
+      meta: buildProjectMeta(context, projectId, contentPath(projectId)),
+      structuredContent: result,
+    });
+  }),
+};
+
+// ─── request_content_indexing ────────────────────────────────────────────────
+
+const indexingInputSchema = {
+  projectId: projectIdSchema,
+  itemIds: requestIndexingSchema.shape.itemIds.describe(
+    "Content item ids to get indexed (up to 25).",
+  ),
+} as const;
+
+type IndexingArgs = z.infer<z.ZodObject<typeof indexingInputSchema>>;
+
+export const requestContentIndexingTool = {
+  name: "request_content_indexing",
+  config: {
+    title: "Request content indexing",
+    description:
+      "Ask search engines to index published articles. Only published or tracked items with a publication URL are submitted; the rest are listed in skipped. Pings IndexNow and checks Search Console when it is connected. Free.",
+    inputSchema: indexingInputSchema,
+    outputSchema: z.looseObject({
+      submitted: z.number(),
+      skipped: z.array(z.string()),
+      errors: z.array(z.string()),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: IndexingArgs, context) => {
+    const { projectId, itemIds } = args;
+    const customer = { ...context.billing, projectId };
+    const result = await ContentService.requestIndexing({ customer, itemIds });
+    return mcpResponse({
+      text: `Submitted ${result.submitted} item(s) for indexing; ${result.skipped.length} skipped, ${result.errors.length} errors.`,
+      meta: buildProjectMeta(context, projectId, contentPath(projectId)),
+      structuredContent: result,
+    });
+  }),
+};
+
+// ─── accept_proposed_prompt ──────────────────────────────────────────────────
+
+const acceptPromptInputSchema = {
+  projectId: projectIdSchema,
+  itemId: contentItemRefSchema.shape.itemId.describe(
+    "Content item id of a titled article with a proposedPrompt.",
+  ),
+} as const;
+
+type AcceptPromptArgs = z.infer<z.ZodObject<typeof acceptPromptInputSchema>>;
+
+export const acceptProposedPromptTool = {
+  name: "accept_proposed_prompt",
+  config: {
+    title: "Accept proposed prompt",
+    description:
+      "Add an article's proposed prompt (proposedPrompt from get_content_item) to AI visibility tracking and link the article to it. Creates a tracker, with weekly paid checks, if the project has none.",
+    inputSchema: acceptPromptInputSchema,
+    outputSchema: z.looseObject({
+      id: z.string(),
+      promptId: z.string().nullable(),
+      prompt: z.string().nullable(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: AcceptPromptArgs, context) => {
+    const { projectId, itemId } = args;
+    const customer = { ...context.billing, projectId };
+    const item = await ContentService.saveStep({
+      customer,
+      itemId,
+      step: "prompt",
+    });
+    return mcpResponse({
+      text: `Now tracking "${item.prompt}" for ${item.title}.`,
+      meta: buildProjectMeta(context, projectId, contentPath(projectId)),
+      structuredContent: {
+        id: item.id,
+        promptId: item.promptId,
+        prompt: item.prompt,
+      },
+    });
+  }),
+};

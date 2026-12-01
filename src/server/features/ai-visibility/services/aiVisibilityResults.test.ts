@@ -508,6 +508,20 @@ describe("AI source Visits & DR", () => {
     );
   });
 
+  it("refuses to load when the cost rose above maxCostUsd", async () => {
+    await seedRun("baseline", [
+      { markdown: "a", sources: ["https://openseo.so/pricing"] },
+    ]);
+    const estimate = await estimateAiSourceMetrics(sources);
+    expect(estimate.costUsd).toBeGreaterThan(0);
+
+    await expect(
+      loadAiSourceMetrics({ ...metrics, maxCostUsd: 0 }, customer),
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    expect(client.backlinks.bulkRanks).not.toHaveBeenCalled();
+    expect(client.domain.bulkTrafficEstimation).not.toHaveBeenCalled();
+  });
+
   it("a retry after a failed traffic call bills only traffic", async () => {
     await seedRun("baseline", [
       { markdown: "a", sources: ["https://openseo.so/pricing"] },

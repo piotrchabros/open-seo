@@ -77,6 +77,7 @@ Connect [OpenSEO MCP](/docs/mcp) to use these tools:
 
 - `run_brand_analysis`: start an analysis for a project over a date range. It uses credits.
 - `get_brand_analysis`: read the latest analysis, or a specific run by ID. It uses no credits.
+- `create_recommendation_from_gap`: turn a gap topic into a recommendation in the [content studio](/docs/content-studio).
 
 ## Self-hosting
 

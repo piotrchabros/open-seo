@@ -18,7 +18,7 @@ import {
   saveContentStepSchema,
 } from "@/types/schemas/content";
 
-const contentPath = (projectId: string) => `/p/${projectId}/content`;
+export const contentPath = (projectId: string) => `/p/${projectId}/content`;
 
 // ─── get_content_recommendations ─────────────────────────────────────────────
 
@@ -203,8 +203,10 @@ export const getContentItemTool = {
       sources: z.array(z.looseObject({ title: z.string() })),
       ...optionalMetaOutputSchema,
     }),
+    // Not read-only: loading the item reconciles a dead background generation
+    // to failed (like get_audit_status).
     annotations: {
-      readOnlyHint: true,
+      readOnlyHint: false,
       openWorldHint: false,
       destructiveHint: false,
     },
