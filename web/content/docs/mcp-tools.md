@@ -35,14 +35,22 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Save and read HTML reports on a project (free, no credits). New reports are private. On hosted OpenSEO, explicitly ask the agent to publish with `set_report_sharing` (`public: true`) or revoke the link (`public: false`). `get_report` returns `report.shareUrl` for an existing public link, or `null` when unavailable.
 - List a project's report templates, and save a reusable report brief to the project (free, no credits).
 - Run an [AI readiness audit](/docs/ai-readiness) on a site and read its results. Runs count against your monthly audit allowance; reading results uses no credits.
-- Check a page or whole site for [schema markup](/docs/schema-markup), read recommendations, and generate JSON-LD. Whole-site checks count against your monthly allowance; reads use no credits.
+- Check a page or whole site for [schema markup](/docs/schema-markup), read recommendations, and generate JSON-LD. Whole-site checks count against your monthly allowance; reads use no credits. Mark a recommendation deployed (starts a free page re-check) or dismiss it.
 - Read [prompt intelligence](/docs/prompt-intelligence) ratings for tracked prompts and override a prompt's classification (free, no credits).
+- Rate unrated prompts now (uses credits).
+- Archive, restore, or delete prompts. Only archived prompts can be deleted, and deleting is permanent.
 - Run a [brand analysis](/docs/brand-analysis) (uses credits and counts against your monthly allowance) and read a saved one (free, no credits).
 - List [knowledge base](/docs/knowledge-base) documents and add text or URL documents. Listing is free; automatic tagging of added documents uses credits.
+- Create, rename, move (between the shared and project base), trash and restore knowledge catalogs. File upload stays in the app.
 - List [content studio](/docs/content-studio) recommendations and read an article's status, citation count and latest Markdown (free, no credits).
-- Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done. Optimizing, publishing and requesting indexing are only in the app.
-- Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
+- Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
+- Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).
+- Optimize an existing page or pasted text into a draft. It uses credits and one article from your monthly allowance, like writing one.
+- Add an article's proposed prompt to AI visibility tracking, creating a tracker if none exists.
+- Turn a [brand analysis](/docs/brand-analysis) gap topic into a content recommendation (free, no credits).- Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
 - Read [AI ads](/docs/ai-ads) data (free, no credits).
 - Read period metrics for [AI visibility](/docs/ai-visibility) (free, no credits).
+- Load Visits and DR for the source domains cited in your AI answers (paid). It returns the estimate first and only runs when you pass `maxCostUsd`.
+- Tracker settings also include tracking ads and assessing brand mentions.
 
 To connect an agent, see [Set up OpenSEO MCP](/docs/mcp).

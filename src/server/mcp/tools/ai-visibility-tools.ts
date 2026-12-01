@@ -1,10 +1,4 @@
 import { z } from "zod";
-import type { BillingCustomerContext } from "@/server/billing/subscription";
-import type { AiVisibilityService } from "@/server/features/ai-visibility/services/AiVisibilityService";
-import { AiVisibilityError } from "@/server/features/ai-visibility/services/aiVisibilityErrors";
-import { buildProjectMeta } from "@/server/mcp/context";
-import { mcpResponse } from "@/server/mcp/formatters";
-import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import {
   generateAiPromptsSchema,
   aiPromptSuggestionsSchema,
@@ -24,7 +18,6 @@ import {
   aiTrendSchema,
 } from "@/types/schemas/ai-visibility";
 import {
-  aiToolOutput,
   aiTrackerOutput,
   aiRunOutput,
   aiCostOutput,
@@ -35,6 +28,7 @@ import {
   aiTrendOutput,
   aiPromptResearchOutput,
 } from "./ai-visibility-output-schemas";
+import { defineAiTool } from "./define-ai-tool";
 
 function runNextAction(run: {
   status: string;
@@ -44,102 +38,6 @@ function runNextAction(run: {
   if (run.status === "queued" || run.status === "running")
     return `Next read after ${run.pollAfterSeconds}s with get_ai_visibility_run; do not submit another check to poll.`;
   return `Collection has finished. Read get_ai_visibility_results for run ${run.id} to inspect answers and per-engine failures; no further polling is needed.`;
-}
-
-function recoveryFor(error: AiVisibilityError) {
-  if (error.runId)
-    return `Read get_ai_visibility_run for run ${error.runId}. Do not start another check to poll it.`;
-  if (error.reason === "COST_LIMIT_EXCEEDED")
-    return "Call estimate_ai_visibility_cost for the current price, then retry with its runNowCostUsd as maxCostUsd.";
-  return "Read get_ai_visibility_tracker and resolve the reported issue before retrying.";
-}
-
-// Keep collection clients out of the MCP/SAM startup graph. Auth always runs
-// before this import or any service operation, including quotes and exports.
-function defineAiTool<
-  Shape extends z.ZodRawShape & { projectId: z.ZodString },
-  Output extends z.ZodType,
->(options: {
-  name: string;
-  title: string;
-  description: string;
-  input: z.ZodObject<Shape>;
-  output: Output;
-  readOnly: boolean;
-  openWorld?: boolean;
-  path?: "sources" | "research";
-  execute: (
-    service: typeof AiVisibilityService,
-    args: z.infer<z.ZodObject<Shape>> & { projectId: string },
-    billing: BillingCustomerContext,
-    baseUrl: string,
-    // Parsed against `output` below; loose output objects add an index
-    // signature that the service's DTO interfaces do not declare.
-  ) => Promise<unknown>;
-  summarize: (data: z.infer<Output>) => string;
-}) {
-  return {
-    name: options.name,
-    config: {
-      title: options.title,
-      description: options.description,
-      inputSchema: options.input.shape,
-      outputSchema: aiToolOutput(options.output),
-      annotations: {
-        readOnlyHint: options.readOnly,
-        openWorldHint: options.openWorld ?? false,
-        destructiveHint: false,
-      },
-    },
-    handler: withMcpProjectAuth(
-      async (
-        args: z.infer<z.ZodObject<Shape>> & { projectId: string },
-        context,
-      ) => {
-        const meta = buildProjectMeta(
-          context,
-          args.projectId,
-          `/p/${args.projectId}/ai-visibility${options.path ? `/${options.path}` : ""}`,
-        );
-        try {
-          const { AiVisibilityService: service } =
-            await import("@/server/features/ai-visibility/services/AiVisibilityService");
-          const data = options.output.parse(
-            await options.execute(
-              service,
-              args,
-              context.billing,
-              context.baseUrl,
-            ),
-          );
-          return mcpResponse({
-            // Some MCP clients expose only text content to the model. Keep
-            // the same validated public evidence and recovery IDs in both forms.
-            text: `${options.summarize(data)}\n${meta.url}\n${JSON.stringify({ status: "success", data })}`,
-            meta,
-            structuredContent: { status: "success" as const, data },
-          });
-        } catch (error) {
-          if (!(error instanceof AiVisibilityError)) throw error;
-          const recovery = recoveryFor(error);
-          return {
-            ...mcpResponse({
-              text: `${error.message} ${recovery}\n${meta.url}`,
-              meta,
-              structuredContent: {
-                status: "error" as const,
-                code: error.reason,
-                message: error.message,
-                recovery,
-                ...(error.runId ? { runId: error.runId } : {}),
-              },
-            }),
-            isError: true,
-          };
-        }
-      },
-    ),
-  };
 }
 
 export const generateAiVisibilityPromptsTool = defineAiTool({
@@ -245,7 +143,7 @@ export const saveAiVisibilityTrackerTool = defineAiTool({
   readOnly: false,
   openWorld: true,
   description:
-    "Create or update AI visibility tracking in bulk: prompts, their topics, engines, country, and language. Call get_ai_visibility_tracker first and edit prompts by ID; pause or archive a topic by pausing or archiving each of its prompts. Do not rewrite the customer's prompts without direction. Brand and competitors come from project context: change them with update_project_context. Saving uses no credits. A new tracker starts on a weekly schedule, with its first paid check about a week later; estimate_ai_visibility_cost prices the checks, and set_ai_visibility_schedule pauses them.",
+    "Create or update AI visibility tracking in bulk: prompts, their topics, engines, country, and language. Call get_ai_visibility_tracker first and edit prompts by ID; pause or archive a topic by pausing or archiving each of its prompts. Do not rewrite the customer's prompts without direction. Brand and competitors come from project context: change them with update_project_context. trackAds and assessMentions toggle ad recording and mention analysis. Saving uses no credits. A new tracker starts on a weekly schedule, with its first paid check about a week later; estimate_ai_visibility_cost prices the checks, and set_ai_visibility_schedule pauses them.",
   execute: (s, a, b) => s.saveTracker(a, b),
   summarize: (d) =>
     `Saved AI tracking: ${d.created} created, ${d.updated} updated, ${d.skipped} skipped.${

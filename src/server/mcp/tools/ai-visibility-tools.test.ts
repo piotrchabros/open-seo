@@ -5,6 +5,7 @@ import { AiVisibilityError } from "@/server/features/ai-visibility/services/aiVi
 import { buildSamMcpTools } from "@/server/features/sam/samChatTools";
 import { createOpenSeoMcpServer } from "@/server/mcp/server";
 import * as definitions from "./ai-visibility-tools";
+import { loadSourceDomainMetricsTool } from "./load-source-domain-metrics";
 import { makeToolContext, textContent } from "./tool-test-support";
 
 const mocks = vi.hoisted(() => ({
@@ -19,6 +20,8 @@ const mocks = vi.hoisted(() => ({
     getResults: vi.fn(),
     getAnswer: vi.fn(),
     getSources: vi.fn(),
+    estimateSourceMetrics: vi.fn(),
+    loadSourceMetrics: vi.fn(),
     exportData: vi.fn(),
   },
 }));
@@ -61,12 +64,20 @@ const run = {
   completedAt: null,
   pollAfterSeconds: 30,
 };
+const estimate = {
+  available: true,
+  domainCount: 3,
+  uncachedDomainCount: 2,
+  costUsd: 0.05,
+  costCredits: 5,
+};
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.authorize.mockResolvedValue({ id: projectId, domain: "example.com" });
   mocks.service.getTracker.mockResolvedValue(state);
   mocks.service.getRun.mockResolvedValue(run);
   mocks.service.runCheck.mockResolvedValue(run);
+  mocks.service.estimateSourceMetrics.mockResolvedValue(estimate);
 });
 
 describe("AI visibility assistant tools", () => {
@@ -77,7 +88,7 @@ describe("AI visibility assistant tools", () => {
       id: projectId,
       domain: "example.com",
     });
-    const tools = Object.values(definitions);
+    const tools = [...Object.values(definitions), loadSourceDomainMetricsTool];
     for (const tool of tools) {
       expect(register.mock.calls.some(([name]) => name === tool.name)).toBe(
         true,
@@ -119,6 +130,18 @@ describe("AI visibility assistant tools", () => {
       expect(sam[name]?.description).toContain("one run-wide call");
     },
   );
+  it("load_source_domain_metrics returns the estimate and loads nothing without maxCostUsd", async () => {
+    const schema = z.object(loadSourceDomainMetricsTool.config.inputSchema);
+    const result = await loadSourceDomainMetricsTool.handler(
+      schema.parse({ projectId }),
+      context,
+    );
+    expect(result.structuredContent).toMatchObject({
+      status: "success",
+      data: { loaded: false, estimate },
+    });
+    expect(mocks.service.loadSourceMetrics).not.toHaveBeenCalled();
+  });
   it("returns a typed empty setup and useful link without collecting", async () => {
     const result = await definitions.getAiVisibilityTrackerTool.handler(
       { projectId },

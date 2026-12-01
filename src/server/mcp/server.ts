@@ -15,10 +15,13 @@ import {
   getAiVisibilityTrendTool,
   exportAiVisibilityDataTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
+import { loadSourceDomainMetricsTool } from "@/server/mcp/tools/load-source-domain-metrics";
 import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import {
   getPromptIntelligenceTool,
   updatePromptClassificationTool,
+  managePromptsTool,
+  ratePromptsNowTool,
 } from "@/server/mcp/tools/prompt-intelligence-tools";
 import {
   type CallToolResult,
@@ -49,19 +52,29 @@ import {
   getContentRecommendationsTool,
 } from "@/server/mcp/tools/content-tools";
 import {
+  updateContentItemTool,
+  requestContentIndexingTool,
+  optimizeContentTool,
+  acceptProposedPromptTool,
+} from "@/server/mcp/tools/content-write-tools";
+import {
   addKnowledgeDocumentTool,
   listKnowledgeTool,
+  manageKnowledgeCatalogsTool,
 } from "@/server/mcp/tools/knowledge-tools";
 import {
   checkSchemaMarkupTool,
   generateSchemaMarkupTool,
   getSchemaRecommendationsTool,
+  markSchemaDeployedTool,
+  dismissSchemaRecommendationTool,
 } from "@/server/mcp/tools/schema-markup-tools";
 import { submitIndexNowUrlsTool } from "@/server/mcp/tools/submit-indexnow-urls";
 import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
 import {
   getBrandAnalysisTool,
   runBrandAnalysisTool,
+  createRecommendationFromGapTool,
 } from "@/server/mcp/tools/brand-analysis-tools";
 import { getAiAdsTool } from "@/server/mcp/tools/get-ai-ads";
 import { getBacklinksOverviewTool } from "@/server/mcp/tools/get-backlinks-overview";
@@ -391,6 +404,17 @@ export function registerOpenSeoTools(
   register(getContentRecommendationsTool);
   register(generateArticleTool);
   register(getContentItemTool);
+  register(markSchemaDeployedTool);
+  register(dismissSchemaRecommendationTool);
+  register(updateContentItemTool);
+  register(requestContentIndexingTool);
+  register(optimizeContentTool);
+  register(acceptProposedPromptTool);
+  register(managePromptsTool);
+  register(ratePromptsNowTool);
+  register(createRecommendationFromGapTool);
+  register(manageKnowledgeCatalogsTool);
+  register(loadSourceDomainMetricsTool);
 }
 
 export function createOpenSeoMcpServer(

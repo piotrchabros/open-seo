@@ -68,7 +68,7 @@ AI traffic uses no credits, and has no plan limit. There is no monthly allowance
 
 ## Use your assistant
 
-Connect [OpenSEO MCP](/docs/mcp) and ask your assistant to use `get_ai_traffic`. It reads the overview, AI, SEO crawler and sitemap views for a date range. Connecting, rotating the token and syncing the sitemap are only available in the app.
+Connect [OpenSEO MCP](/docs/mcp), or use the in-app chat, and ask your assistant to use `get_ai_traffic`. It reads the overview, AI, SEO crawler and sitemap views for a date range. Connecting, rotating the token and syncing the sitemap are only available in the app.
 
 ## Self-hosting
 

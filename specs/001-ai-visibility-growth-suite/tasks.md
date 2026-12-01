@@ -756,5 +756,20 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 - [x] T475 Add cursor paging to `listAudits`/`listChecks` and their history tables (`ReadinessHistory.tsx`, `SchemaHistory.tsx`) so every past audit can be reopened per FR-023, FR-033 (partial)
 - [x] T476 Note the 30-day raw-hit window on the crawl-health problem table (or cap its range) in `src/client/features/traffic/CrawlHealth.tsx` per FR-082 (partial)
 - [x] T477 Show the "data until" date (or the latest hit for raw logs) in `src/client/features/traffic/TrafficLogs.tsx` and `SitemapCoverage.tsx` per FR-086 (partial)
-- [ ] T520 [US8] Decide whether `get_ai_traffic` belongs in the in-app chat tool subset (`src/server/features/sam/samChatTools.ts`) and in `deploy/chatgpt-app-submission.json`, as was done for the readiness, schema and brand-analysis tools (T220/T240/T262). Today it is MCP-only.
+- [x] T520 [US8] Decide whether `get_ai_traffic` belongs in the in-app chat tool subset (`src/server/features/sam/samChatTools.ts`) and in `deploy/chatgpt-app-submission.json`, as was done for the readiness, schema and brand-analysis tools (T220/T240/T262). Today it is MCP-only. Done in T537/T538: added to both.
 - [ ] T521 [US2] `get_ai_readiness_audit` and `get_schema_recommendations` declare `readOnlyHint: true`, but they mark dead background jobs as failed (`reconcileStaleAudits`, `reconcileStaleChecks`), the same pattern for which `get_audit_status` declares `readOnlyHint: false`. Align the annotations in `src/server/mcp/tools/ai-readiness-tools.ts`, `src/server/mcp/tools/schema-markup-tools.ts` and `deploy/chatgpt-app-submission.json`.
+
+## Phase 15: MCP coverage
+
+Every new tool wraps the service the app's server function already calls (no duplicated logic), follows `src/server/mcp/tools/submit-indexnow-urls.ts`, uses `withMcpProjectAuth`, declares correct readOnly/destructive/idempotent annotations, keeps a loose and compact output schema, and is registered in `registerOpenSeoTools` (`src/server/mcp/server.ts`). The traffic ingest token and site connection stay off MCP (secret), and knowledge files are not uploaded over MCP.
+
+- [x] T530 [US3] Add `mark_schema_deployed` and `dismiss_schema_recommendation` MCP tools in `src/server/mcp/tools/schema-markup-tools.ts`
+- [x] T531 [US7] Add content studio MCP tools `update_content_item` (save a new version body, or change status with a publication URL), `request_content_indexing`, `optimize_content` (create an optimize item from a URL or text, then generate) and `accept_proposed_prompt` in `src/server/mcp/tools/content-tools.ts`
+- [x] T532 [US4] Add Prompt Intelligence MCP tools `manage_prompts` (archive, restore, delete; delete only archived prompts, reusing existing ai-visibility archive/restore tools where they already exist) and `rate_prompts_now` in `src/server/mcp/tools/prompt-intelligence-tools.ts`
+- [x] T533 [US5] Add the `create_recommendation_from_gap` MCP tool in `src/server/mcp/tools/brand-analysis-tools.ts`
+- [x] T534 [US6] Add the `manage_knowledge_catalogs` MCP tool (create, rename, move between the shared and project base, trash, restore) in `src/server/mcp/tools/knowledge-tools.ts`
+- [x] T535 [US1] Add the paid `load_source_domain_metrics` MCP tool (Visits & DR): return the estimate first and run only with a `maxCostUsd` confirmation that covers it, as the app does, in `src/server/mcp/tools/ai-visibility-tools.ts`
+- [x] T536 [US1] Expose `trackAds` and `assessMentions` on `save_ai_visibility_tracker` if missing, in `src/server/mcp/tools/ai-visibility-tools.ts` (already accepted through `aiTrackerPatchSchema`; the tool description now names them)
+- [x] T537 Add the read-oriented and safe Prompt Intelligence, knowledge, content studio, AI traffic, AI ads and `get_ai_visibility_metrics` tools to the in-app chat subset in `src/server/features/sam/samChatTools.ts`
+- [x] T538 Add the tools that fit the submission's rules (read-only, consent) to `deploy/chatgpt-app-submission.json`
+- [x] T539 Document the new tools in `web/content/docs/mcp-tools.md`, update the Every App tool-count pin in `src/server/everyapp/tools.test.ts`, and bump all three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json` by one patch relative to `origin/main`

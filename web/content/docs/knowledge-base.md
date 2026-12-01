@@ -81,7 +81,7 @@ With [OpenSEO MCP](/docs/mcp) connected:
 - `list_knowledge` lists documents by base (project, shared, all or trash), by catalog, or by a search term. It returns up to 100 documents and tells you how many it left out.
 - `add_knowledge_document` adds a document from pasted text or a URL. File upload is only available in the app. Tagging uses credits.
 
-Catalogs are managed in the app only.
+- `manage_knowledge_catalogs` creates, renames, moves (between the shared and project base), trashes and restores catalogs.
 
 ## Self-hosting
 

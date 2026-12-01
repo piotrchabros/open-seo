@@ -107,7 +107,8 @@ With [OpenSEO MCP](/docs/mcp), your assistant can run the same loop:
 - `get_schema_recommendations` lists the current recommendations.
 - `generate_schema_markup` generates the code for a recommendation, or for a type and URL you name. It moves the recommendation to the **Deploy** stage.
 
-Marking a recommendation deployed and dismissing one are only available in the app. The in-app chat doesn't include these tools.
+- `mark_schema_deployed` marks a recommendation deployed and starts a free re-check of the page.
+- `dismiss_schema_recommendation` dismisses a recommendation.
 
 ## Self-hosting
 

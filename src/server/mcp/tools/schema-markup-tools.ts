@@ -12,6 +12,7 @@ import {
   SCHEMA_OPEN_STAGES,
   SCHEMA_REASON_TEXT,
   schemaCheckModeSchema,
+  schemaRecommendationInputSchema,
   schemaUrlSchema,
 } from "@/types/schemas/schemaMarkup";
 
@@ -236,4 +237,93 @@ export const generateSchemaMarkupTool = {
       structuredContent: generated,
     });
   }),
+};
+
+// ─── mark_schema_deployed / dismiss_schema_recommendation ────────────────────
+
+const recommendationActionInputSchema = {
+  projectId: projectIdSchema,
+  recommendationId:
+    schemaRecommendationInputSchema.shape.recommendationId.describe(
+      "Id of a recommendation in the deploy stage, from get_schema_recommendations.",
+    ),
+} as const;
+
+type RecommendationActionArgs = z.infer<
+  z.ZodObject<typeof recommendationActionInputSchema>
+>;
+
+export const markSchemaDeployedTool = {
+  name: "mark_schema_deployed",
+  config: {
+    title: "Mark schema markup deployed",
+    description:
+      "Mark a recommendation's markup as deployed on the site and start a free page re-check to confirm it. Uses no allowance.",
+    inputSchema: recommendationActionInputSchema,
+    outputSchema: z.looseObject({
+      recommendationId: z.string(),
+      stage: z.literal("recheck"),
+      checkId: z.string(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: true,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(
+    async (args: RecommendationActionArgs, context) => {
+      const { projectId, recommendationId } = args;
+      const { checkId } = await SchemaMarkupService.markDeployed({
+        customer: { ...context.billing, projectId },
+        recommendationId,
+      });
+      return mcpResponse({
+        text: `Moved to re-check and started page check ${checkId}. Poll get_schema_recommendations until the latest check completes.`,
+        meta: buildProjectMeta(context, projectId, schemaPath(projectId)),
+        structuredContent: {
+          recommendationId,
+          stage: "recheck" as const,
+          checkId,
+        },
+      });
+    },
+  ),
+};
+
+export const dismissSchemaRecommendationTool = {
+  name: "dismiss_schema_recommendation",
+  config: {
+    title: "Dismiss schema recommendation",
+    description:
+      "Dismiss an open schema markup recommendation so it no longer appears in get_schema_recommendations. Uses no allowance.",
+    inputSchema: recommendationActionInputSchema,
+    outputSchema: z.looseObject({
+      recommendationId: z.string(),
+      stage: z.literal("dismissed"),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(
+    async (args: RecommendationActionArgs, context) => {
+      const { projectId, recommendationId } = args;
+      await SchemaMarkupService.dismiss({ projectId, recommendationId });
+      return mcpResponse({
+        text: `Dismissed schema recommendation ${recommendationId}.`,
+        meta: buildProjectMeta(context, projectId, schemaPath(projectId)),
+        structuredContent: {
+          recommendationId,
+          stage: "dismissed" as const,
+        },
+      });
+    },
+  ),
 };

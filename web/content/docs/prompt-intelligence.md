@@ -62,7 +62,7 @@ Connect [OpenSEO MCP](/docs/mcp) to work with ratings from your assistant.
 - `get_prompt_intelligence` reads ratings and metrics, filtered by engine, topic, priority, health, or archived status. It returns up to 100 prompts and uses no credits.
 - `update_prompt_classification` sets your own priority, funnel stage, or both for a prompt. It uses no credits.
 
-Your assistant can't start rating itself. Rating runs after it saves new prompts, or when you select **Rate now** in the app.
+- `rate_prompts_now` rates prompts that don't have a rating yet. It uses credits. Rating also runs after your assistant saves new prompts.
 
 ## Self-hosting
 

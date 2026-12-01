@@ -12,6 +12,7 @@ import {
 } from "@/server/mcp/table";
 import {
   BRAND_ANALYSIS_RUN_STATUSES,
+  createGapRecommendationSchema,
   getBrandAnalysisSchema,
   startBrandAnalysisSchema,
 } from "@/types/schemas/brandAnalysis";
@@ -90,6 +91,7 @@ const getInputSchema = {
 type GetArgs = z.infer<z.ZodObject<typeof getInputSchema>>;
 
 type TopicRow = {
+  id: string;
   topic: string;
   leaderName: string;
   gapPct: number;
@@ -98,6 +100,7 @@ type TopicRow = {
 };
 
 const TOPIC_COLUMNS: McpTableColumn<TopicRow>[] = [
+  { header: "ID", value: (t) => t.id },
   { header: "Topic", value: (t) => t.topic, format: truncatedCell(60) },
   { header: "Leader", value: (t) => t.leaderName },
   { header: "Gap %", value: (t) => Math.round(t.gapPct) },
@@ -184,4 +187,59 @@ export const getBrandAnalysisTool = {
       structuredContent: view,
     });
   }),
+};
+
+// ─── create_recommendation_from_gap ──────────────────────────────────────────
+
+const createRecommendationInputSchema = {
+  projectId: projectIdSchema,
+  topicId: createGapRecommendationSchema.shape.topicId.describe(
+    "topics[].id from get_brand_analysis",
+  ),
+  gapPct: createGapRecommendationSchema.shape.gapPct.describe(
+    "That topic's gapPct; only used to order this project's recommendations",
+  ),
+} as const;
+
+type CreateRecommendationArgs = z.infer<
+  z.ZodObject<typeof createRecommendationInputSchema>
+>;
+
+export const createRecommendationFromGapTool = {
+  name: "create_recommendation_from_gap",
+  config: {
+    title: "Create recommendation from gap",
+    description:
+      "Turn a brand-analysis gap topic (a topics[].id from get_brand_analysis) into a Write recommendation in the content studio, for the prompt its evidence answers cover most. Uses no credits. Each call adds a recommendation. List them with get_content_recommendations, then draft one with generate_article.",
+    inputSchema: createRecommendationInputSchema,
+    outputSchema: z.looseObject({
+      recommendationId: z.string(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(
+    async (args: CreateRecommendationArgs, context) => {
+      const { recommendationId } =
+        await BrandAnalysisService.createRecommendationFromGap({
+          projectId: args.projectId,
+          topicId: args.topicId,
+          gapPct: args.gapPct,
+        });
+      return mcpResponse({
+        text: `Created recommendation ${recommendationId} from the gap. Use get_content_recommendations to see it, then generate_article to draft it.`,
+        meta: buildProjectMeta(
+          context,
+          args.projectId,
+          brandAnalysisPath(args.projectId),
+        ),
+        structuredContent: { recommendationId },
+      });
+    },
+  ),
 };

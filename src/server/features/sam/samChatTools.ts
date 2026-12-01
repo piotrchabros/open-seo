@@ -15,6 +15,7 @@ import {
   getAiVisibilityTrendTool,
   exportAiVisibilityDataTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
+import { loadSourceDomainMetricsTool } from "@/server/mcp/tools/load-source-domain-metrics";
 import {
   getAiReadinessAuditTool,
   runAiReadinessAuditTool,
@@ -23,11 +24,25 @@ import {
   checkSchemaMarkupTool,
   generateSchemaMarkupTool,
   getSchemaRecommendationsTool,
+  markSchemaDeployedTool,
+  dismissSchemaRecommendationTool,
 } from "@/server/mcp/tools/schema-markup-tools";
 import {
   getBrandAnalysisTool,
   runBrandAnalysisTool,
+  createRecommendationFromGapTool,
 } from "@/server/mcp/tools/brand-analysis-tools";
+import {
+  getPromptIntelligenceTool,
+  updatePromptClassificationTool,
+} from "@/server/mcp/tools/prompt-intelligence-tools";
+import { listKnowledgeTool } from "@/server/mcp/tools/knowledge-tools";
+import {
+  getContentItemTool,
+  getContentRecommendationsTool,
+} from "@/server/mcp/tools/content-tools";
+import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
+import { getAiAdsTool } from "@/server/mcp/tools/get-ai-ads";
 import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import { tool, type Tool, type ToolSet } from "ai";
 import { z, type ZodRawShape } from "zod";
@@ -269,7 +284,10 @@ export function waitingAuditStatusTool(
  * Builds SAM's tool surface as an AI SDK ToolSet: the full MCP toolset plus the
  * free site-reading tools. Every tool the OpenSEO MCP server exposes is
  * available except the ones a project-bound chat can't use (list_projects,
- * create_project) and get_project_context (already a context block). Auth and
+ * create_project) and get_project_context (already a context block). SAM acts
+ * without an approval step, so destructive tools and paid generation stay
+ * MCP-only (manage_prompts, manage_knowledge_catalogs, optimize_content,
+ * generate_article, ...). Auth and
  * billing context are passed directly to the shared tool handlers. DataForSEO
  * spend is metered inside the shared client, so tool calls draw down the org's
  * credits automatically.
@@ -356,7 +374,15 @@ export function buildSamMcpTools(
     get_ai_visibility_answer: adaptTool(getAiVisibilityAnswerTool),
     get_ai_visibility_sources: adaptTool(getAiVisibilitySourcesTool),
     get_ai_visibility_trend: adaptTool(getAiVisibilityTrendTool),
+    load_source_domain_metrics: adaptTool(loadSourceDomainMetricsTool),
     get_ai_visibility_metrics: adaptTool(getAiVisibilityMetricsTool),
+    get_prompt_intelligence: adaptTool(getPromptIntelligenceTool),
+    update_prompt_classification: adaptTool(updatePromptClassificationTool),
+    list_knowledge: adaptTool(listKnowledgeTool),
+    get_content_recommendations: adaptTool(getContentRecommendationsTool),
+    get_content_item: adaptTool(getContentItemTool),
+    get_ai_traffic: adaptTool(getAiTrafficTool),
+    get_ai_ads: adaptTool(getAiAdsTool),
     export_ai_visibility_data: adaptTool(exportAiVisibilityDataTool),
     create_rank_tracker: adaptTool(createRankTrackerTool),
     get_rank_tracker: adaptTool(getRankTrackerTool),
@@ -419,7 +445,10 @@ export function buildSamMcpTools(
     check_schema_markup: adaptTool(checkSchemaMarkupTool),
     get_schema_recommendations: adaptTool(getSchemaRecommendationsTool),
     generate_schema_markup: adaptTool(generateSchemaMarkupTool),
+    mark_schema_deployed: adaptTool(markSchemaDeployedTool),
+    dismiss_schema_recommendation: adaptTool(dismissSchemaRecommendationTool),
     run_brand_analysis: adaptTool(runBrandAnalysisTool),
     get_brand_analysis: adaptTool(getBrandAnalysisTool),
+    create_recommendation_from_gap: adaptTool(createRecommendationFromGapTool),
   };
 }
