@@ -85,6 +85,9 @@ const executionContext = {
   props: {},
   waitUntil() {},
   passThroughOnException() {},
+  abort() {},
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the code under test never traces
+  tracing: {} as Tracing,
 } as ExecutionContext;
 
 async function dispatch(

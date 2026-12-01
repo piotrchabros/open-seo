@@ -631,7 +631,7 @@ After Foundational: developer A takes US2 → US3 → US6, developer B takes US4
 ## Phase 13: Follow-ups
 
 - [x] T200 [US2] Each story that starts `GrowthJobWorkflow` jobs must terminate its active instances on account deletion, the way `LOCAL_RANK_WORKFLOW` instances are terminated in `src/server/account-deletion/storage.ts`.
-- [ ] T201 [US2] Regenerate `src/worker-configuration.d.ts` with `pnpm cf-typegen` in a dedicated PR. The committed file is stale (older workerd, no `LOCAL_RANK_WORKFLOW`), so T010 declared `GROWTH_JOB_WORKFLOW` by hand in `src/env.d.ts` instead.
+- [x] T201 [US2] Regenerate `src/worker-configuration.d.ts` with `pnpm cf-typegen` in a dedicated PR. The committed file is stale (older workerd, no `LOCAL_RANK_WORKFLOW`), so T010 declared `GROWTH_JOB_WORKFLOW` by hand in `src/env.d.ts` instead.
 - [ ] T202 [US6] Move `createAiVisibilityTestDb` from `src/server/features/ai-visibility/aiVisibilityTestDb.ts` to `src/db/` as a general in-memory test DB, since `src/server/billing/allowances.test.ts` and later stories use it outside AI visibility.
 - [ ] T210 [US1] Add optional Visits/DR columns to the sources view behind an explicit, estimated, paid "Load Visits & DR" action (DataForSEO bulk ranks + bulk traffic estimation, cached), never on a plain read, in `src/server/features/ai-visibility/services/aiVisibilityResults.ts` and `src/client/features/ai-visibility/CitationsTab.tsx`
 - [ ] T211 [US1] Replace the equal engine weights with usage-based weights once comparable, dated public figures exist for every engine (Claude has no confirmed count; ChatGPT reports weekly users, others monthly) in `src/shared/ai-engine-weights.ts`

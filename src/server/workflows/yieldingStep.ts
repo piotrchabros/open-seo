@@ -1,4 +1,4 @@
-import type { WorkflowStep, WorkflowStepConfig } from "cloudflare:workers";
+import type { WorkflowStep } from "cloudflare:workers";
 
 /**
  * How long a workflow may run steps back to back before it pauses for a
@@ -28,17 +28,15 @@ export function yieldingStep(step: WorkflowStep): WorkflowStep {
     await step.sleep(`yield-before-${name}`, "1 second");
     since = Date.now();
   };
-  async function stepDo<T extends Rpc.Serializable<T>>(
-    name: string,
-    configOrCallback: WorkflowStepConfig | (() => Promise<T>),
-    callback?: () => Promise<T>,
-  ): Promise<T> {
+  // step.do's overloads differ only in how they type the step context, so
+  // forward whichever arguments the caller passed.
+  type ForwardDo = (name: string, ...rest: unknown[]) => Promise<unknown>;
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+  const stepDo = (async (name: string, ...rest: unknown[]) => {
     await pauseIfDue(name);
-    if (typeof configOrCallback === "function")
-      return step.do(name, configOrCallback);
-    if (!callback) throw new Error(`step ${name} has no callback`);
-    return step.do(name, configOrCallback, callback);
-  }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- see above
+    return (step.do as ForwardDo).call(step, name, ...rest);
+  }) as WorkflowStep["do"];
   return {
     do: stepDo,
     sleep: (name, duration) => step.sleep(name, duration),

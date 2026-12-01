@@ -77,6 +77,7 @@ function execute() {
     {
       payload: { runId: "run", customer },
       instanceId: "run",
+      workflowName: "ai-visibility",
       timestamp: new Date(),
     },
     step,

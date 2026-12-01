@@ -41,6 +41,9 @@ const ISSUER = "https://apps.example.com";
 const ctx: ExecutionContext = {
   waitUntil: () => {},
   passThroughOnException: () => {},
+  abort: () => {},
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- the code under test never traces
+  tracing: {} as Tracing,
   props: {},
 };
 let privateKeyPem: string;
