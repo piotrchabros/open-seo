@@ -61,6 +61,9 @@ export function useDataTable<TData>(options: UseDataTableOptions<TData>) {
   const { withSorting, withExpanded, withPagination, ...tableOptions } =
     options;
   return useReactTable({
+    // Without pagination there is no page to reset, and the reset sets state on
+    // every new `data` array: a caller that filters inline would render forever.
+    ...(withPagination ? {} : { autoResetPageIndex: false }),
     ...tableOptions,
     getCoreRowModel: getCoreRowModel(),
     ...(withSorting ? { getSortedRowModel: getSortedRowModel() } : {}),
