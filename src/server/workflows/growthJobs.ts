@@ -27,6 +27,7 @@ export type GrowthJobParams = GrowthJobBase &
     | { kind: "articleGeneration"; itemId: string }
     | { kind: "knowledgeIngest"; documentId: string }
     | { kind: "topicBuild"; buildId: string }
+    | { kind: "growthAnalysis"; analysisId: string }
   );
 
 /** Free maintenance jobs carry no billing customer. */

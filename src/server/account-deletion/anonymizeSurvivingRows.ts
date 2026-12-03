@@ -9,6 +9,7 @@ import {
   contentVersions,
   growthActionEvents,
   growthActions,
+  growthAnalyses,
   knowledgeDocuments,
   readinessAudits,
   reportTemplates,
@@ -84,5 +85,9 @@ export function anonymizeSurvivingRows(tx: Tx, userId: string) {
       .update(contentTopicBuilds)
       .set({ createdByUserId: DELETED_USER_ID })
       .where(eq(contentTopicBuilds.createdByUserId, userId)),
+    tx
+      .update(growthAnalyses)
+      .set({ createdByUserId: DELETED_USER_ID })
+      .where(eq(growthAnalyses.createdByUserId, userId)),
   ];
 }

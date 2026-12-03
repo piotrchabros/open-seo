@@ -76,6 +76,8 @@ beforeEach(() => {
       ('ev-shared', 'act-shared', 'open', 'user', 'alice', 'kept', 'now');
     INSERT INTO content_topic_builds (id, project_id, status, grouping_mode, location_code, language_code, estimated_cost_usd, cap_usd, created_by_user_id, created_at) VALUES
       ('build-shared', 'p-shared', 'completed', 'rule', 2840, 'en', 0, 0, 'alice', 'now');
+    INSERT INTO growth_analyses (id, project_id, trigger, status, created_by_user_id, created_at, estimated_cost_usd, cap_usd) VALUES
+      ('analysis-shared', 'p-shared', 'manual', 'completed', 'alice', 'now', 0, 0);
     INSERT INTO content_topics (id, project_id, name, origin, recommendation, reason_key, score, created_at, updated_at) VALUES
       ('topic-shared', 'p-shared', 'Topic', 'user', 'new_page', 'not_scored', 0, 'now', 'now');
     INSERT INTO content_plan_items (id, project_id, topic_id, author_user_id, due_date, placed_by, created_at, updated_at) VALUES
@@ -120,6 +122,9 @@ describe("account erasure", () => {
     expect(
       query("SELECT created_by_user_id FROM content_topic_builds"),
     ).toEqual([{ created_by_user_id: "gdpr-deleted-user" }]);
+    expect(query("SELECT created_by_user_id FROM growth_analyses")).toEqual([
+      { created_by_user_id: "gdpr-deleted-user" },
+    ]);
     expect(query("SELECT author_user_id FROM content_plan_items")).toEqual([
       { author_user_id: null },
     ]);
