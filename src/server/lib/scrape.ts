@@ -154,6 +154,16 @@ function htmlToText(html: string): string {
   return decodeEntities(text);
 }
 
+function extractMetaDescription(html: string): string | null {
+  for (const [tag] of html.matchAll(/<meta\b[^>]*>/gi)) {
+    if (!/\bname\s*=\s*["']?description["']?(?=[\s/>]|$)/i.test(tag)) continue;
+    const content = /\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag);
+    const value = (content?.[1] ?? content?.[2] ?? "").trim();
+    return value ? decodeEntities(value) : null;
+  }
+  return null;
+}
+
 function decodeEntities(value: string): string {
   return value
     .replace(/&amp;/g, "&")
@@ -288,7 +298,12 @@ export async function readSite(
 export async function readPageMarkdown(
   rawUrl: string,
   charLimit: number,
-): Promise<{ url: string; title: string | null; markdown: string } | null> {
+): Promise<{
+  url: string;
+  title: string | null;
+  metaDescription: string | null;
+  markdown: string;
+} | null> {
   let url: string;
   try {
     url = await normalizeAndValidateStartUrl(rawUrl);
@@ -300,5 +315,10 @@ export async function readPageMarkdown(
   const { htmlToMarkdown } = await import("@/server/lib/htmlToMarkdown");
   const markdown = htmlToMarkdown(html).slice(0, charLimit).trim();
   if (!markdown) return null;
-  return structuredClone({ url, title: extractTitle(html), markdown });
+  return structuredClone({
+    url,
+    title: extractTitle(html),
+    metaDescription: extractMetaDescription(html),
+    markdown,
+  });
 }

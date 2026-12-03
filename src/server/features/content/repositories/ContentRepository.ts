@@ -1,5 +1,6 @@
 /* eslint-disable max-lines -- one repository object for the content studio: items, versions, sources and recommendations share its private helpers */
 import {
+  type AnyColumn,
   and,
   asc,
   desc,
@@ -13,7 +14,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { chunk } from "remeda";
+import { chunk, sortBy } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
@@ -24,9 +25,13 @@ import {
   aiTrackers,
   contentItems,
   contentItemSources,
+  contentItemSynonyms,
   contentRecommendations,
   contentVersionChanges,
+  contentTopicKeywords,
   contentVersions,
+  keywordMetrics,
+  savedKeywords,
   user,
 } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
@@ -40,12 +45,16 @@ import type {
   ContentRecommendationSource,
   ContentRecommendationType,
   ContentRecommendationView,
+  ContentScore,
   ContentVersionKind,
   ContentVersionView,
 } from "@/types/schemas/content";
 import type { ReadinessCheck } from "@/types/schemas/readiness";
 
 type ItemRow = typeof contentItems.$inferSelect;
+type SeoPatch = Partial<
+  Pick<ItemRow, "focusKeyphrase" | "seoTitle" | "metaDescription" | "slug">
+>;
 type ItemPatch = Partial<
   Pick<
     ItemRow,
@@ -59,6 +68,11 @@ type ItemPatch = Partial<
     | "indexState"
     | "indexCheckedAt"
     | "generationStatus"
+    | "focusKeyphrase"
+    | "seoTitle"
+    | "metaDescription"
+    | "slug"
+    | "topicId"
   >
 >;
 
@@ -156,7 +170,12 @@ async function getItem(projectId: string, itemId: string) {
 
 async function listItems(
   projectId: string,
-  f: { status?: ContentItemStatus; indexState?: ContentIndexState; q?: string },
+  f: {
+    status?: ContentItemStatus;
+    indexState?: ContentIndexState;
+    q?: string;
+    needsWork?: boolean;
+  },
 ) {
   return db
     .select({ ...itemWithPrompt, authorName: user.name })
@@ -170,6 +189,12 @@ async function listItems(
         f.indexState ? eq(contentItems.indexState, f.indexState) : undefined,
         f.q
           ? sql`lower(${contentItems.title}) like ${`%${f.q.toLowerCase()}%`}`
+          : undefined,
+        f.needsWork
+          ? or(
+              inArray(contentItems.seoScore, ["orange", "red"]),
+              inArray(contentItems.readabilityScore, ["orange", "red"]),
+            )
           : undefined,
       ),
     )
@@ -211,6 +236,163 @@ async function updateItem(
     )
     .returning({ id: contentItems.id });
   return rows.length > 0;
+}
+
+/** Writes the SEO fields and, when given, replaces the synonyms; false when the item is not in the project. */
+async function saveSeo(
+  projectId: string,
+  itemId: string,
+  fields: SeoPatch,
+  synonyms: string[] | undefined,
+  now: string,
+): Promise<boolean> {
+  if (!(await itemExists(projectId, itemId))) return false;
+  await runBatch((tx) => [
+    tx
+      .update(contentItems)
+      .set({ ...fields, updatedAt: now })
+      .where(
+        and(eq(contentItems.id, itemId), eq(contentItems.projectId, projectId)),
+      ),
+    ...(synonyms === undefined
+      ? []
+      : [
+          tx
+            .delete(contentItemSynonyms)
+            .where(eq(contentItemSynonyms.itemId, itemId)),
+          ...(synonyms.length > 0
+            ? [
+                tx.insert(contentItemSynonyms).values(
+                  synonyms.map((phrase, position) => ({
+                    itemId,
+                    position,
+                    phrase,
+                  })),
+                ),
+              ]
+            : []),
+        ]),
+  ]);
+  return true;
+}
+
+async function listSynonyms(
+  projectId: string,
+  itemId: string,
+): Promise<string[]> {
+  const rows = await db
+    .select({ phrase: contentItemSynonyms.phrase })
+    .from(contentItemSynonyms)
+    .innerJoin(contentItems, eq(contentItems.id, contentItemSynonyms.itemId))
+    .where(
+      and(
+        eq(contentItems.projectId, projectId),
+        eq(contentItemSynonyms.itemId, itemId),
+      ),
+    )
+    .orderBy(asc(contentItemSynonyms.position));
+  return rows.map((r) => r.phrase);
+}
+
+async function listSameKeyphrase(
+  projectId: string,
+  keyphrase: string,
+  excludeItemId: string,
+): Promise<{ itemId: string; title: string }[]> {
+  return db
+    .select({ itemId: contentItems.id, title: contentItems.title })
+    .from(contentItems)
+    .where(
+      and(
+        eq(contentItems.projectId, projectId),
+        eq(contentItems.focusKeyphrase, keyphrase),
+        ne(contentItems.id, excludeItemId),
+      ),
+    )
+    .orderBy(desc(contentItems.updatedAt), asc(contentItems.id))
+    .limit(20);
+}
+
+/** Does not touch updatedAt: scoring is not an edit. */
+async function saveScores(
+  projectId: string,
+  itemId: string,
+  s: {
+    seoScore: ContentScore;
+    readabilityScore: ContentScore;
+    scoredVersionId: string;
+  },
+): Promise<void> {
+  await db
+    .update(contentItems)
+    .set(s)
+    .where(
+      and(eq(contentItems.id, itemId), eq(contentItems.projectId, projectId)),
+    );
+}
+
+const KEYWORD_CANDIDATES = 300;
+
+/** Project keywords (topic and saved) with search volume in the project's market; volume desc, nulls last, at most 300. */
+async function listKeywordCandidates(
+  projectId: string,
+  market: { locationCode: number; languageCode: string },
+): Promise<{ keyword: string; searchVolume: number | null }[]> {
+  const nullsLast = sql`CASE WHEN ${keywordMetrics.searchVolume} IS NULL THEN 1 ELSE 0 END`;
+  const metricsOn = (keyword: AnyColumn) =>
+    and(
+      eq(keywordMetrics.projectId, projectId),
+      eq(keywordMetrics.keyword, keyword),
+      eq(keywordMetrics.locationCode, market.locationCode),
+      eq(keywordMetrics.languageCode, market.languageCode),
+    );
+  const topicRows = await db
+    .select({
+      keyword: contentTopicKeywords.keyword,
+      searchVolume: keywordMetrics.searchVolume,
+    })
+    .from(contentTopicKeywords)
+    .leftJoin(keywordMetrics, metricsOn(contentTopicKeywords.keyword))
+    .where(
+      and(
+        eq(contentTopicKeywords.projectId, projectId),
+        isNotNull(contentTopicKeywords.topicId),
+      ),
+    )
+    .orderBy(
+      nullsLast,
+      desc(keywordMetrics.searchVolume),
+      asc(contentTopicKeywords.keyword),
+    )
+    .limit(KEYWORD_CANDIDATES);
+  const savedRows = await db
+    .select({
+      keyword: savedKeywords.keyword,
+      searchVolume: keywordMetrics.searchVolume,
+    })
+    .from(savedKeywords)
+    .leftJoin(keywordMetrics, metricsOn(savedKeywords.keyword))
+    .where(eq(savedKeywords.projectId, projectId))
+    .orderBy(
+      nullsLast,
+      desc(keywordMetrics.searchVolume),
+      asc(savedKeywords.keyword),
+    )
+    .limit(KEYWORD_CANDIDATES);
+
+  const byKeyword = new Map<string, (typeof topicRows)[number]>();
+  for (const row of [...topicRows, ...savedRows]) {
+    const key = row.keyword.toLocaleLowerCase();
+    const seen = byKeyword.get(key);
+    if (!seen || (row.searchVolume ?? -1) > (seen.searchVolume ?? -1))
+      byKeyword.set(key, row);
+  }
+  return sortBy(
+    [...byKeyword.values()],
+    (r) => (r.searchVolume === null ? 1 : 0),
+    [(r) => r.searchVolume ?? 0, "desc"],
+    (r) => r.keyword,
+  ).slice(0, KEYWORD_CANDIDATES);
 }
 
 async function getPromptText(
@@ -411,7 +593,7 @@ async function saveGeneratedVersion(
 async function latestVersion(
   projectId: string,
   itemId: string,
-  kinds: ContentVersionKind[],
+  kinds: readonly ContentVersionKind[],
 ): Promise<ContentVersionView | null> {
   const [row] = await db
     .select({
@@ -427,7 +609,7 @@ async function latestVersion(
       and(
         eq(contentItems.projectId, projectId),
         eq(contentVersions.itemId, itemId),
-        inArray(contentVersions.kind, kinds),
+        inArray(contentVersions.kind, [...kinds]),
       ),
     )
     .orderBy(desc(contentVersions.createdAt), desc(contentVersions.id))
@@ -862,6 +1044,11 @@ export const ContentRepository = {
   listItems,
   listItemsByIds,
   updateItem,
+  saveSeo,
+  listSynonyms,
+  listSameKeyphrase,
+  saveScores,
+  listKeywordCandidates,
   getPromptText,
   hasItemForPrompt,
   claimGeneration,

@@ -263,6 +263,7 @@ export const {
   contentItemSources,
   contentVersionChanges,
   contentRecommendations,
+  contentItemSynonyms,
   growthSettings,
   growthActions,
   growthActionSources,

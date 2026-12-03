@@ -8,6 +8,7 @@ import {
   createContentItemSchema,
   parseContentUpload,
   requestIndexingSchema,
+  saveContentSeoSchema,
   saveContentStepSchema,
   saveContentVersionSchema,
   setContentRecommendationStatusSchema,
@@ -100,6 +101,14 @@ export const saveContentVersion = createServerFn({ method: "POST" })
   .validator(saveContentVersionSchema)
   .handler(async ({ data, context }) =>
     ContentService.saveVersion({ ...data, customer: customerOf(context) }),
+  );
+
+/** @public Used by the editor's SEO fields (A3). */
+export const saveContentSeo = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(saveContentSeoSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.saveSeo({ ...data, customer: customerOf(context) }),
   );
 
 export const updateContentStatus = createServerFn({ method: "POST" })

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import { checkMarkdownReadiness, fixTexts } from "./contentReadiness";
 import { refreshRecommendationsQuietly } from "./contentRecommendations";
+import { scoreItem } from "./contentScores";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
@@ -137,6 +138,14 @@ export async function runArticleGenerationJob(
         itemId,
         { ...article, createdBy: customer.userId },
         new Date().toISOString(),
+      );
+      return null;
+    });
+
+    await pgStep(step, "score", FREE_STEP, async () => {
+      // Its own step and best effort: the version is saved, and a retry of "save" would duplicate it.
+      await scoreItem(projectId, itemId).catch((error: unknown) =>
+        console.warn("[content] scoring failed", describeError(error)),
       );
       return null;
     });

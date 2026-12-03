@@ -3,6 +3,7 @@ import {
   boolean,
   index,
   integer,
+  primaryKey,
   pgTable,
   text,
   uniqueIndex,
@@ -14,6 +15,8 @@ import {
   CONTENT_INDEX_STATES,
   CONTENT_ITEM_ORIGINS,
   CONTENT_ITEM_STATUSES,
+  CONTENT_REVISION_STATUSES,
+  CONTENT_SCORES,
   CONTENT_RECOMMENDATION_SOURCES,
   CONTENT_RECOMMENDATION_STATUSES,
   CONTENT_RECOMMENDATION_TYPES,
@@ -69,13 +72,52 @@ export const contentItems = pgTable(
     publishedAt: text("published_at"),
     indexState: text("index_state", { enum: CONTENT_INDEX_STATES }),
     indexCheckedAt: text("index_checked_at"),
+    // The content plan topic. No FK: content_topics.action_id → growth_actions.content_item_id → content_items
+    // would close a cycle, and the Every App move and the D1-to-Postgres copy need an acyclic graph. Checked in code.
+    topicId: text("topic_id"),
+    // Stored normalized (NUL removed, whitespace collapsed, trimmed, lower-cased in JS)
+    // so "same keyphrase" is plain equality in both dialects.
+    focusKeyphrase: text("focus_keyphrase"),
+    // Null means "use the title".
+    seoTitle: text("seo_title"),
+    metaDescription: text("meta_description"),
+    // Null means "derived from the title".
+    slug: text("slug"),
+    seoScore: text("seo_score", { enum: CONTENT_SCORES }),
+    readabilityScore: text("readability_score", { enum: CONTENT_SCORES }),
+    // The version the scores belong to. No FK, to avoid a cycle with content_versions.
+    scoredVersionId: text("scored_version_id"),
+    // The last generation revision round; null when none ran.
+    revisionStatus: text("revision_status", {
+      enum: CONTENT_REVISION_STATUSES,
+    }),
+    revisionRedBefore: integer("revision_red_before"),
+    revisionRedAfter: integer("revision_red_after"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
   (t) => [
     index("content_items_project_updated_idx").on(t.projectId, t.updatedAt),
     index("content_items_prompt_idx").on(t.promptId),
+    index("content_items_project_topic_idx").on(t.projectId, t.topicId),
+    index("content_items_project_keyphrase_idx").on(
+      t.projectId,
+      t.focusKeyphrase,
+    ),
   ],
+);
+
+// Up to 5 synonyms of an item's focus keyphrase, replaced as a whole.
+export const contentItemSynonyms = pgTable(
+  "content_item_synonyms",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => contentItems.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    phrase: text("phrase").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.itemId, t.position] })],
 );
 
 export const contentVersions = pgTable(

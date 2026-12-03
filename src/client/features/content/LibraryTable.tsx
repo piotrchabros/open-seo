@@ -29,7 +29,6 @@ import {
   TableBulkActionBar,
   TableBulkActionButton,
 } from "@/client/components/table/TableBulkActionBar";
-import { Badge } from "@/client/components/ui/badge";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { Input } from "@/client/components/ui/input";
 import {
@@ -54,6 +53,8 @@ import {
   STATUS_LABELS,
 } from "./libraryLabels";
 import { exportLibraryCsv } from "./libraryExport";
+import { matchesScoreFilter, scoresColumn, ScoreFilter } from "./ScoreDots";
+import { StatusCell } from "./StatusCell";
 import { PublishDialog } from "./PublishDialog";
 import { useRequestIndexing } from "./queries";
 
@@ -76,20 +77,6 @@ const sortHeader =
     <SortableHeader column={column} label={label} align={align} />
   );
 
-function StatusCell({ row }: { row: ContentLibraryRow }) {
-  if (row.generationStatus === "failed") {
-    return <Badge variant="destructive">Generation failed</Badge>;
-  }
-  if (row.generationStatus) {
-    return <Badge variant="info">Generating…</Badge>;
-  }
-  return (
-    <Badge variant={isLive(row) ? "success" : "secondary"}>
-      {STATUS_LABELS[row.status]}
-    </Badge>
-  );
-}
-
 export function LibraryTable({
   projectId,
   rows,
@@ -101,6 +88,7 @@ export function LibraryTable({
   const [tab, setTab] = useState<string>(ALL);
   const [search, setSearch] = useState("");
   const [indexing, setIndexing] = useState(ALL);
+  const [score, setScore] = useState(ALL);
   const [sorting, setSorting] = useState<SortingState>([]);
   const [selection, setSelection] = useState<RowSelectionState>({});
   const [publishing, setPublishing] = useState<ContentLibraryRow | null>(null);
@@ -115,11 +103,12 @@ export function LibraryTable({
           (indexing === NOT_REQUESTED
             ? row.indexState === null
             : row.indexState === indexing)) &&
+        matchesScoreFilter(row, score) &&
         (!term ||
           row.title.toLowerCase().includes(term) ||
           (row.prompt ?? "").toLowerCase().includes(term)),
     );
-  }, [rows, tab, search, indexing]);
+  }, [rows, tab, search, indexing, score]);
 
   const columns = useMemo<ColumnDef<ContentLibraryRow>[]>(
     () => [
@@ -174,6 +163,7 @@ export function LibraryTable({
         header: sortHeader("Status"),
         cell: ({ row }) => <StatusCell row={row.original} />,
       },
+      scoresColumn,
       {
         id: "author",
         header: "Author",
@@ -294,7 +284,8 @@ export function LibraryTable({
 
   const selectedIds = Object.keys(selection).filter((id) => selection[id]);
   const tooMany = selectedIds.length > MAX_INDEXING_BATCH;
-  const isFiltered = search !== "" || indexing !== ALL || tab !== ALL;
+  const isFiltered =
+    search !== "" || indexing !== ALL || score !== ALL || tab !== ALL;
 
   const count = (status: ContentItemStatus) =>
     rows.filter((row) => row.status === status).length;
@@ -308,6 +299,7 @@ export function LibraryTable({
           setTab(ALL);
           setSearch("");
           setIndexing(ALL);
+          setScore(ALL);
         }}
         empty={{
           title: "No articles yet",
@@ -361,6 +353,7 @@ export function LibraryTable({
                   ))}
                 </SelectContent>
               </Select>
+              <ScoreFilter value={score} onChange={setScore} />
             </DataTableToolbar>
           </>
         }

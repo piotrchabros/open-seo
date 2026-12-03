@@ -3,6 +3,7 @@ import {
   CONTENT_STYLE_KEYS,
   type ContentStyleKey,
 } from "@/shared/content-styles";
+import { SCORE_COLORS, type ScoreColor } from "@/shared/article-check/types";
 import type { ErrorCode } from "@/shared/error-codes";
 import {
   KNOWLEDGE_MAX_FILE_BYTES,
@@ -70,8 +71,36 @@ export const CONTENT_VERSION_KINDS = [
   "generated",
   "edited",
   "source_import",
+  "revised",
 ] as const;
 export type ContentVersionKind = (typeof CONTENT_VERSION_KINDS)[number];
+
+/** Kinds that hold the article body; the latest of these is checked and shown. */
+export const CONTENT_BODY_KINDS = [
+  "generated",
+  "edited",
+  "source_import",
+  "revised",
+] as const satisfies readonly ContentVersionKind[];
+
+export const CONTENT_REVISION_STATUSES = [
+  "used",
+  "not_used",
+  "skipped",
+] as const;
+
+export const CONTENT_SCORES = SCORE_COLORS;
+export type ContentScore = ScoreColor;
+
+/** NUL removed, whitespace collapsed, trimmed. */
+export function cleanSeoText(value: string): string {
+  return value.replaceAll("\0", "").replace(/\s+/g, " ").trim();
+}
+
+const normalizeKeyphrase = (value: string) =>
+  cleanSeoText(value).toLocaleLowerCase();
+
+const SLUG_RE = /^(?:[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)?$/u;
 
 export const CONTENT_SOURCE_EXCERPT_CHARS = 4000;
 export const CONTENT_MAX_SOURCE_CHARS = 50_000;
@@ -95,6 +124,7 @@ export const contentOverviewSchema = z.object({
   libraryStatus: z.enum(CONTENT_ITEM_STATUSES).optional(),
   indexState: z.enum(CONTENT_INDEX_STATES).optional(),
   q: z.string().trim().max(200).optional(),
+  needsWork: z.boolean().optional(),
 });
 
 export const contentRecommendationsSchema = z.object({
@@ -158,6 +188,45 @@ export const contentItemRefSchema = z.object({
   itemId: z.string().min(1),
 });
 
+// undefined keeps a field, "" clears it.
+export const saveContentSeoSchema = contentItemRefSchema.extend({
+  focusKeyphrase: z
+    .string()
+    .max(1000)
+    .transform(normalizeKeyphrase)
+    .pipe(z.string().max(100))
+    .optional(),
+  synonyms: z
+    .array(
+      z.string().max(1000).transform(cleanSeoText).pipe(z.string().max(100)),
+    )
+    .max(5)
+    .optional(),
+  seoTitle: z
+    .string()
+    .max(1000)
+    .transform(cleanSeoText)
+    .pipe(z.string().max(200))
+    .optional(),
+  metaDescription: z
+    .string()
+    .max(2000)
+    .transform(cleanSeoText)
+    .pipe(z.string().max(320))
+    .optional(),
+  slug: z
+    .string()
+    .max(1000)
+    .transform((s) => cleanSeoText(s).toLocaleLowerCase())
+    .pipe(
+      z
+        .string()
+        .max(100)
+        .regex(SLUG_RE, "Use letters, digits and single hyphens."),
+    )
+    .optional(),
+});
+
 export const contentVersionRefSchema = contentItemRefSchema.extend({
   versionId: z.string().min(1),
 });
@@ -198,6 +267,16 @@ export type ContentChangeView = {
   afterText: string | null;
 };
 
+export type ContentSeoView = {
+  focusKeyphrase: string | null;
+  synonyms: string[];
+  seoTitle: string | null;
+  metaDescription: string | null;
+  slug: string | null;
+  seoScore: ContentScore | null;
+  readabilityScore: ContentScore | null;
+};
+
 type ReadinessCount = { passed: number; applicable: number };
 
 export type ContentItemView = {
@@ -222,7 +301,7 @@ export type ContentItemView = {
   citations: number;
   /** Latest kind=brief version. */
   brief: ContentVersionView | null;
-  /** Latest of generated | edited | source_import. */
+  /** Latest of generated | edited | source_import | revised. */
   latest: ContentVersionView | null;
   /** Newest first. */
   versions: {
@@ -249,6 +328,12 @@ export type ContentItemView = {
   changes: ContentChangeView[];
   /** Optimize items only. */
   readiness: { before: ReadinessCount; after: ReadinessCount | null } | null;
+  seo: ContentSeoView;
+  /** Other items of the project with the same keyphrase (at most 20). */
+  usedKeyphrases: { itemId: string; title: string }[];
+  projectDomain: string | null;
+  /** Up to 5 project keywords found in the latest body, by volume; [] when a keyphrase is set or there is no body. */
+  keyphraseSuggestions: string[];
 };
 
 export type ContentRecommendationView = {
@@ -286,6 +371,8 @@ export type ContentLibraryRow = {
   indexCheckedAt: string | null;
   citations: number;
   updatedAt: string;
+  seoScore: ContentScore | null;
+  readabilityScore: ContentScore | null;
 };
 
 export type ContentOverview = ContentRecommendationList & {
