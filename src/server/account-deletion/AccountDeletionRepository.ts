@@ -22,22 +22,15 @@ import {
   apikey,
   auditLighthouseResults,
   audits,
-  contentItems,
-  contentVersions,
   ga4Connections,
   gscConnections,
   invitation,
-  knowledgeDocuments,
   localRankChecks,
   member,
   organization,
   projects,
   rankCheckRuns,
-  readinessAudits,
-  brandAnalysisRuns,
-  reportTemplates,
   growthJobs,
-  reports,
   samSessions,
   session,
   user,
@@ -47,9 +40,7 @@ import {
 import { GA4_OAUTH_PROVIDER_ID } from "@/shared/ga4";
 import { GSC_OAUTH_PROVIDER_ID } from "@/shared/gsc";
 import { LocalScanStatus } from "@/shared/local-seo";
-
-// Stands in for the erased user on rows other members keep.
-const DELETED_USER_ID = "gdpr-deleted-user";
+import { anonymizeSurvivingRows } from "./anonymizeSurvivingRows";
 
 type GoogleProviderId =
   | typeof GSC_OAUTH_PROVIDER_ID
@@ -366,45 +357,7 @@ async function eraseUser(input: {
       .delete(ga4Connections)
       .where(eq(ga4Connections.connectedByUserId, userId)),
     tx.delete(apikey).where(eq(apikey.referenceId, userId)),
-    tx
-      .update(audits)
-      .set({ startedByUserId: DELETED_USER_ID })
-      .where(eq(audits.startedByUserId, userId)),
-    tx
-      .update(readinessAudits)
-      .set({ createdBy: DELETED_USER_ID })
-      .where(eq(readinessAudits.createdBy, userId)),
-    tx
-      .update(brandAnalysisRuns)
-      .set({ createdBy: DELETED_USER_ID })
-      .where(eq(brandAnalysisRuns.createdBy, userId)),
-    tx
-      .update(knowledgeDocuments)
-      .set({ createdBy: DELETED_USER_ID })
-      .where(eq(knowledgeDocuments.createdBy, userId)),
-    tx
-      .update(contentItems)
-      .set({ authorId: DELETED_USER_ID })
-      .where(eq(contentItems.authorId, userId)),
-    tx
-      .update(contentVersions)
-      .set({ createdBy: DELETED_USER_ID })
-      .where(eq(contentVersions.createdBy, userId)),
-    // A public link on a report they created is revoked with the
-    // attribution: it was published from their work and must not outlive
-    // them.
-    tx
-      .update(reports)
-      .set({
-        createdByUserId: DELETED_USER_ID,
-        shareToken: null,
-        sharedAt: null,
-      })
-      .where(eq(reports.createdByUserId, userId)),
-    tx
-      .update(reportTemplates)
-      .set({ createdByUserId: DELETED_USER_ID })
-      .where(eq(reportTemplates.createdByUserId, userId)),
+    ...anonymizeSurvivingRows(tx, userId),
     ...(organizationIds.length > 0
       ? [
           // Re-checked inside the batch: a workspace someone joined since the

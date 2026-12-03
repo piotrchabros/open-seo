@@ -526,6 +526,13 @@
       "when": 1796262448076,
       "tag": "0074_mysterious_hex",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796263954764,
+      "tag": "0075_unusual_polaris",
+      "breakpoints": true
     }
   ]
 }

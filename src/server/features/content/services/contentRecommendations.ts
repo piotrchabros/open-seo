@@ -215,5 +215,10 @@ export async function addGapRecommendation(
     },
     new Date().toISOString(),
   );
+  if (!recommendationId)
+    throw new AppError(
+      "CONFLICT",
+      "This recommendation was dismissed or completed. Reopen it in Actions.",
+    );
   return { recommendationId };
 }

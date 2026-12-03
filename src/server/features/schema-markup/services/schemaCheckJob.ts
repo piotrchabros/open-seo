@@ -31,7 +31,6 @@ import {
   type SchemaGeneratableType,
   type SchemaHistoryPage,
   type SchemaReasonKey,
-  type SchemaRecommendationStage,
 } from "@/types/schemas/schemaMarkup";
 
 const SITE_MAX_PAGES = 50;
@@ -51,9 +50,6 @@ const passes = (page: SchemaHistoryPage, type: SchemaGeneratableType) =>
 
 const keyOf = (type: string, pageUrl: string | null) =>
   `${type}\n${pageUrl ?? ""}`;
-
-const isOpen = (stage: SchemaRecommendationStage) =>
-  SCHEMA_OPEN_STAGES.some((s) => s === stage);
 
 /**
  * Sitemap URLs (nested indexes followed), else the same-origin followed links
@@ -280,14 +276,12 @@ export async function runSchemaCheckJob(
 
       // A page recommendation is judged on its own page, a site one on every
       // checked page (page mode includes the home page); a recommendation
-      // whose page was not checked stays as is.
+      // whose page was not checked stays as is. A dismissed one whose markup
+      // now passes is resolved too, so a later failure raises a new row.
       const blocked = new Set<string>();
       for (const rec of existing) {
+        if (rec.stage === "resolved") continue;
         const key = keyOf(rec.schemaType, rec.pageUrl);
-        if (!isOpen(rec.stage)) {
-          if (rec.stage === "dismissed") blocked.add(key);
-          continue;
-        }
         const targets = rec.pageUrl
           ? checked.filter((p) => p.url === rec.pageUrl)
           : checked;
@@ -295,7 +289,7 @@ export async function runSchemaCheckJob(
           await SchemaMarkupRepository.transitionRecommendation(
             projectId,
             rec.id,
-            SCHEMA_OPEN_STAGES,
+            [...SCHEMA_OPEN_STAGES, "dismissed"],
             { stage: "resolved", resolvedAt: now },
           );
           continue;

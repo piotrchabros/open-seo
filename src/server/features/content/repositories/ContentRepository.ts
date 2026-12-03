@@ -9,6 +9,8 @@ import {
   isNotNull,
   isNull,
   min,
+  ne,
+  or,
   sql,
 } from "drizzle-orm";
 import { chunk } from "remeda";
@@ -581,9 +583,10 @@ async function listRecommendations(
 
 /**
  * Writes the candidate set: new keys are inserted, known keys are refreshed
- * (a dismissed row stays dismissed, a brand-gap row keeps its source and
- * reason), open rows that are no longer candidates are closed, and a write
- * row is closed once its prompt has an item.
+ * (a dismissed row or one a person closed keeps its status, a brand-gap row
+ * keeps its source and reason), rows that are no longer candidates are closed
+ * and handed back to the refresh (`closed_by_user` cleared, so they reopen if
+ * the problem returns), and a write row is closed once its prompt has an item.
  */
 async function upsertRecommendations(
   projectId: string,
@@ -591,6 +594,10 @@ async function upsertRecommendations(
   now: string,
 ): Promise<void> {
   const keys = new Set(rows.map((r) => r.dedupeKey));
+  const notDone = or(
+    ne(contentRecommendations.status, "done"),
+    eq(contentRecommendations.closedByUser, true),
+  );
   const open = await db
     .select({
       id: contentRecommendations.id,
@@ -598,12 +605,7 @@ async function upsertRecommendations(
       source: contentRecommendations.source,
     })
     .from(contentRecommendations)
-    .where(
-      and(
-        eq(contentRecommendations.projectId, projectId),
-        eq(contentRecommendations.status, "open"),
-      ),
-    );
+    .where(and(eq(contentRecommendations.projectId, projectId), notDone));
   // Gap rows are on-demand, not candidates, so a refresh never closes them.
   const staleIds = open
     .filter((r) => r.source !== "brand_gap" && !keys.has(r.dedupeKey))
@@ -633,7 +635,7 @@ async function upsertRecommendations(
             contentItemId: sql`excluded.content_item_id`,
             promptId: sql`excluded.prompt_id`,
             updatedAt: now,
-            status: sql`CASE WHEN ${contentRecommendations.status} = 'dismissed' THEN 'dismissed' ELSE 'open' END`,
+            status: sql`CASE WHEN ${contentRecommendations.status} = 'dismissed' OR ${contentRecommendations.closedByUser} THEN ${contentRecommendations.status} ELSE 'open' END`,
             source: sql`CASE WHEN ${contentRecommendations.source} = 'brand_gap' THEN ${contentRecommendations.source} ELSE excluded.source END`,
             reasonKey: sql`CASE WHEN ${contentRecommendations.source} = 'brand_gap' THEN ${contentRecommendations.reasonKey} ELSE excluded.reason_key END`,
           },
@@ -642,7 +644,7 @@ async function upsertRecommendations(
     ...chunk(staleIds, IDS_PER_STATEMENT).map((part) =>
       tx
         .update(contentRecommendations)
-        .set({ status: "done", updatedAt: now })
+        .set({ status: "done", closedByUser: false, updatedAt: now })
         .where(
           and(
             eq(contentRecommendations.projectId, projectId),
@@ -652,12 +654,12 @@ async function upsertRecommendations(
     ),
     tx
       .update(contentRecommendations)
-      .set({ status: "done", updatedAt: now })
+      .set({ status: "done", closedByUser: false, updatedAt: now })
       .where(
         and(
           eq(contentRecommendations.projectId, projectId),
           eq(contentRecommendations.type, "write"),
-          eq(contentRecommendations.status, "open"),
+          notDone,
           inArray(
             contentRecommendations.promptId,
             tx
@@ -680,7 +682,7 @@ async function upsertGapRecommendation(
   projectId: string,
   row: RecommendationCandidate,
   now: string,
-): Promise<string> {
+): Promise<string | null> {
   const [saved] = await db
     .insert(contentRecommendations)
     .values({
@@ -700,11 +702,16 @@ async function upsertGapRecommendation(
         reasonKey: "brand_gap",
         priority: row.priority,
         updatedAt: now,
-        status: sql`CASE WHEN ${contentRecommendations.status} = 'dismissed' THEN 'dismissed' ELSE 'open' END`,
+        status: "open",
       },
+      // A row a person dismissed or closed stays closed until reopened in Actions.
+      setWhere: and(
+        ne(contentRecommendations.status, "dismissed"),
+        eq(contentRecommendations.closedByUser, false),
+      ),
     })
     .returning({ id: contentRecommendations.id });
-  return saved.id;
+  return saved?.id ?? null;
 }
 
 async function listForRules(projectId: string) {

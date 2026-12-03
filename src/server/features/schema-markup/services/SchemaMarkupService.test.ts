@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
+import { sort } from "remeda";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { SchemaMarkupService } from "./SchemaMarkupService";
 import { runSchemaCheckJob } from "./schemaCheckJob";
@@ -279,4 +280,44 @@ it("fails a check whose workflow stopped and gives its page allowance back", asy
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("a dismissed recommendation whose markup now passes is resolved, so a later failure raises a new one", async () => {
+  const organizations = async () =>
+    (await SchemaMarkupService.getOverview(customer)).recommendations
+      .filter((rec) => rec.schemaType === "Organization")
+      .map((rec) => rec.stage);
+  const check = async () => {
+    await SchemaMarkupService.startCheck({
+      customer,
+      mode: "page",
+      url: "https://openseo.so/",
+    });
+    await runLatestCheck();
+  };
+
+  await check();
+  const { recommendations } = await SchemaMarkupService.getOverview(customer);
+  const organization = recommendations.find(
+    (rec) => rec.schemaType === "Organization",
+  );
+  if (!organization) throw new Error("no Organization recommendation");
+  await SchemaMarkupService.dismiss({
+    projectId: "project",
+    recommendationId: organization.id,
+  });
+
+  await check();
+  expect(await organizations()).toEqual([]);
+
+  html = page(ORGANIZATION);
+  await check();
+  expect(await organizations()).toEqual(["resolved"]);
+
+  html = page("");
+  await check();
+  expect(sort(await organizations(), (a, b) => a.localeCompare(b))).toEqual([
+    "generate",
+    "resolved",
+  ]);
 });

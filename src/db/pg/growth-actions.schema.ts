@@ -1,0 +1,252 @@
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  real,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+import {
+  ACTION_ACTOR_KINDS,
+  ACTION_EVENT_REASONS,
+  ACTION_EVIDENCE_KINDS,
+  ACTION_PROVENANCES,
+  ACTION_RETURN_REASONS,
+  ACTION_SOURCE_KINDS,
+  ACTION_SOURCE_STATES,
+  ACTION_TARGET_KINDS,
+  EFFORT_LEVELS,
+  GROWTH_ACTION_ORIGINS,
+  GROWTH_ACTION_STATUSES,
+  GROWTH_ACTION_TYPES,
+  OPPORTUNITY_LEVELS,
+} from "@/types/schemas/growthActions";
+import { aiObservations, aiPrompts } from "./ai-visibility.schema";
+import { projects } from "./app.schema";
+import { audits } from "./audit.schema";
+import { contentItems, contentRecommendations } from "./content.schema";
+import { schemaRecommendations } from "./schema-markup.schema";
+
+// Growth actions: one row per thing to do for a project. Sources link an
+// action back to the findings that raised it, targets name what it is about,
+// evidence keeps text snapshots that outlive their source, and events are the
+// append-only status history.
+export const growthSettings = pgTable("growth_settings", {
+  projectId: text("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  // Oldest-first ordering for the daily sync.
+  actionsSyncedAt: text("actions_synced_at"),
+});
+
+export const growthActions = pgTable(
+  "growth_actions",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // Names the problem plus its target, not the source. Built only in shared/action-keys.
+    dedupeKey: text("dedupe_key").notNull(),
+    type: text("type", { enum: GROWTH_ACTION_TYPES }).notNull(),
+    origin: text("origin", { enum: GROWTH_ACTION_ORIGINS }).notNull(),
+    status: text("status", { enum: GROWTH_ACTION_STATUSES }).notNull(),
+    title: text("title").notNull(),
+    theme: text("theme").notNull(),
+    reason: text("reason").notNull(),
+    steps: text("steps").notNull(),
+    // Effective levels shown to the user.
+    opportunity: text("opportunity", { enum: OPPORTUNITY_LEVELS }).notNull(),
+    effort: text("effort", { enum: EFFORT_LEVELS }).notNull(),
+    // Rule-computed level; null for user-created actions.
+    systemOpportunity: text("system_opportunity", {
+      enum: OPPORTUNITY_LEVELS,
+    }),
+    score: integer("score"),
+    // 0 to 1; null means missing, never shown as 0.
+    factorDemand: real("factor_demand"),
+    factorGap: real("factor_gap"),
+    factorBusiness: real("factor_business"),
+    factorConfidence: real("factor_confidence"),
+    smallSample: boolean("small_sample").notNull().default(false),
+    // Freeze the text, or the rating, against import.
+    textEditedAt: text("text_edited_at"),
+    ratingEditedAt: text("rating_edited_at"),
+    // User ids without a FK; validated against current members on write.
+    assigneeUserId: text("assignee_user_id"),
+    createdByUserId: text("created_by_user_id"),
+    dueDate: text("due_date"),
+    // Claimed only while null.
+    contentItemId: text("content_item_id").references(() => contentItems.id, {
+      onDelete: "set null",
+    }),
+    detectedAt: text("detected_at"),
+    problemResolvedAt: text("problem_resolved_at"),
+    doneAt: text("done_at"),
+    statusChangedAt: text("status_changed_at"),
+    resolvedAutomatically: boolean("resolved_automatically")
+      .notNull()
+      .default(false),
+    // System level at dismissal, used by the return rule.
+    dismissedOpportunity: text("dismissed_opportunity", {
+      enum: OPPORTUNITY_LEVELS,
+    }),
+    returnReason: text("return_reason", { enum: ACTION_RETURN_REASONS }),
+    // Guard for atomic status changes. No FK: one to growth_action_events would form a cycle.
+    lastEventId: text("last_event_id").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("growth_actions_project_dedupe_idx").on(
+      t.projectId,
+      t.dedupeKey,
+    ),
+    index("growth_actions_project_status_score_idx").on(
+      t.projectId,
+      t.status,
+      t.score,
+    ),
+    index("growth_actions_content_item_idx").on(t.contentItemId),
+  ],
+);
+
+export const growthActionSources = pgTable(
+  "growth_action_sources",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => growthActions.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ACTION_SOURCE_KINDS }).notNull(),
+    state: text("state", { enum: ACTION_SOURCE_STATES }).notNull(),
+    sourceKey: text("source_key").notNull(),
+    // Snapshot of the finding's label.
+    label: text("label").notNull(),
+    contentRecommendationId: text("content_recommendation_id").references(
+      () => contentRecommendations.id,
+      { onDelete: "set null" },
+    ),
+    schemaRecommendationId: text("schema_recommendation_id").references(
+      () => schemaRecommendations.id,
+      { onDelete: "set null" },
+    ),
+    // Latest audit that showed the issue.
+    auditId: text("audit_id").references(() => audits.id, {
+      onDelete: "set null",
+    }),
+    issueType: text("issue_type"),
+    // For an audit source: completed_at of the newest audit evaluated for it.
+    lastSeenAt: text("last_seen_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("growth_action_sources_project_key_idx").on(
+      t.projectId,
+      t.sourceKey,
+    ),
+    index("growth_action_sources_action_idx").on(t.actionId),
+    index("growth_action_sources_content_rec_idx").on(
+      t.contentRecommendationId,
+    ),
+    index("growth_action_sources_schema_rec_idx").on(t.schemaRecommendationId),
+    index("growth_action_sources_audit_idx").on(t.auditId),
+  ],
+);
+
+export const growthActionTargets = pgTable(
+  "growth_action_targets",
+  {
+    id: text("id").primaryKey(),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => growthActions.id, { onDelete: "cascade" }),
+    kind: text("kind", { enum: ACTION_TARGET_KINDS }).notNull(),
+    targetKey: text("target_key").notNull(),
+    // Snapshot, so the target still reads after deletion.
+    label: text("label").notNull(),
+    // A prompt target with a null prompt_id is "removed".
+    promptId: text("prompt_id").references(() => aiPrompts.id, {
+      onDelete: "set null",
+    }),
+    url: text("url"),
+    keyword: text("keyword"),
+  },
+  (t) => [
+    uniqueIndex("growth_action_targets_action_key_idx").on(
+      t.actionId,
+      t.targetKey,
+    ),
+    index("growth_action_targets_prompt_idx").on(t.promptId),
+  ],
+);
+
+export const growthActionEvidence = pgTable(
+  "growth_action_evidence",
+  {
+    id: text("id").primaryKey(),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => growthActions.id, { onDelete: "cascade" }),
+    evidenceKey: text("evidence_key").notNull(),
+    // Display order.
+    position: integer("position").notNull(),
+    kind: text("kind", { enum: ACTION_EVIDENCE_KINDS }).notNull(),
+    label: text("label").notNull(),
+    valueText: text("value_text"),
+    provenance: text("provenance", { enum: ACTION_PROVENANCES }).notNull(),
+    // Start of the period.
+    fromDate: text("from_date"),
+    observedAt: text("observed_at").notNull(),
+    sampleSize: integer("sample_size"),
+    // Display list.
+    engines: text("engines"),
+    // Rendered only through the safe-link component.
+    href: text("href"),
+    sourceId: text("source_id").references(() => growthActionSources.id, {
+      onDelete: "set null",
+    }),
+    observationId: text("observation_id").references(() => aiObservations.id, {
+      onDelete: "set null",
+    }),
+  },
+  (t) => [
+    uniqueIndex("growth_action_evidence_action_key_idx").on(
+      t.actionId,
+      t.evidenceKey,
+    ),
+    index("growth_action_evidence_source_idx").on(t.sourceId),
+    index("growth_action_evidence_observation_idx").on(t.observationId),
+  ],
+);
+
+// Append-only status history; rows go only through the action's cascade.
+export const growthActionEvents = pgTable(
+  "growth_action_events",
+  {
+    id: text("id").primaryKey(),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => growthActions.id, { onDelete: "cascade" }),
+    // Null for creation.
+    fromStatus: text("from_status", { enum: GROWTH_ACTION_STATUSES }),
+    toStatus: text("to_status", { enum: GROWTH_ACTION_STATUSES }).notNull(),
+    actorKind: text("actor_kind", { enum: ACTION_ACTOR_KINDS }).notNull(),
+    // A user id without a FK; set to the deleted-user marker on account deletion.
+    actorUserId: text("actor_user_id"),
+    // Display-only, for example the MCP client label.
+    actorLabel: text("actor_label"),
+    reason: text("reason", { enum: ACTION_EVENT_REASONS }).notNull(),
+    note: text("note"),
+    createdAt: text("created_at").notNull(),
+  },
+  (t) => [
+    index("growth_action_events_action_created_idx").on(
+      t.actionId,
+      t.createdAt,
+    ),
+  ],
+);
