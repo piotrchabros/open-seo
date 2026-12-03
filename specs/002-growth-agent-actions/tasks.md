@@ -1334,3 +1334,16 @@ Where a task names two ways out, take the one that follows spec.md. "Record" mea
 - [x] T448 Limit an event note to 500 characters in `src/types/schemas/growthActions.ts`, per data-model.md `growth_action_events.note` (contradicts)
   - Done: an event note is limited to 500 characters.
 - [x] T449 Record three accepted behaviours in research.md and record 0024: brief headings stay English with content in the market language, a build never regroups model-placed keywords (R15), and the outreach template exists in Polish and English only, per FR-311, US7/AC4, plan: R15 (contradicts)
+
+## Phase 16: Convergence
+
+Findings of the second pass, over #114 to #116. Confirm each before fixing it.
+
+- [ ] T453 CRITICAL Give the two `id` columns of the `ranked` subquery distinct SQL aliases in `listLatestCheckedResults` of `src/server/features/readiness/repositories/ReadinessRepository.ts`: Postgres rejects the ambiguous name, which breaks the AI readiness page, the readiness source of an analysis and the re-check there. Check every other drizzle subquery in `src` for duplicate column names, and run the query on Postgres, per review-guidelines: SQLite and Postgres parity, FR-110, FR-216 (contradicts)
+- [ ] T454 Let the import override an open analysis signal only when both report the same problem, so that a resolved recommendation does not complete an Optimize action with an open drop, in `src/server/features/growth-actions/services/planAction.ts` and `src/server/features/growth-analysis/services/proposeActions.ts` (`isCovered`); correct record 0024 and research.md, per FR-212, FR-110 (contradicts)
+- [ ] T455 Leave `problemResolvedAt` empty when publishing completes a Content action without sources, so that a later first signal does not return it as "reappeared", in `src/server/features/growth-actions/services/planAction.ts`, per FR-107, FR-212 (contradicts)
+- [ ] T456 Keep targets a person added when a later finding brings its own, in `src/server/features/growth-actions/services/actionDetails.ts` and `syncActions.ts`, per FR-203 (contradicts)
+- [ ] T457 Show the stored outcome of a failed re-check also when no new re-check is offered, in `src/client/features/growth-actions/ActionNextStep.tsx`, per FR-216, US2/AC3 (partial)
+- [ ] T458 Fill sample size, engines and period on brand statement evidence, in `src/server/features/growth-actions/services/brandStatementFindings.ts`, together with T452, per FR-116, US5/AC6 (partial)
+- [ ] T459 Compare with the latest move to published, not the first, when publishing completes an action, in `src/server/features/growth-actions/services/planAction.ts` and `src/server/features/content/services/ContentService.ts`, per FR-212 (partial)
+- [ ] T460 NEEDS THE USER: accept in spec.md, or change, four behaviours that differ from it: no re-check for `crawl`, bot errors, more than 50 pages, several schema pages and person-created actions (FR-216); English brief headings and an outreach template in Polish and English only (market language edge case); the AI Agent offers an analysis only while no chat is newer (FR-115), per FR-115, FR-216, US7/AC4 (contradicts)
