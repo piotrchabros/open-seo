@@ -3,6 +3,9 @@ import { reverse } from "remeda";
 import { db } from "@/db";
 import { aiMatches, aiObservations, aiRuns } from "@/db/schema";
 
+/** Most runs one trend read returns; a read that reaches it is cut. */
+export const TREND_RUN_LIMIT = 400;
+
 /** Finished runs from every trigger created after `since` (and before `until`, if given), oldest first. */
 export async function listTrendRuns(
   projectId: string,
@@ -22,7 +25,7 @@ export async function listTrendRuns(
       ),
     )
     .orderBy(desc(aiRuns.createdAt), desc(aiRuns.id))
-    .limit(400);
+    .limit(TREND_RUN_LIMIT);
   return reverse(runs);
 }
 /** One row per answer with the own brand's identity and results. */

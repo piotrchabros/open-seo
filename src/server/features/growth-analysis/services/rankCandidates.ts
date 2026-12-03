@@ -16,16 +16,24 @@ import {
   type Collected,
 } from "./signalCandidate";
 import { loadPageKeys } from "./pageKeys";
+import {
+  levelOf,
+  loadSignals,
+  referenceRow,
+  type SignalEvidence,
+} from "./signalEvidence";
 
 const MAX_CANDIDATES = 25;
 const MAX_EVIDENCE = 5;
 const COMPARE_DAYS = 7;
 const MIN_DROP = 5;
+const MAX_REFERENCES = 25;
 const SOURCE_PREFIX = "signal:rank-drop:";
 const STEPS =
   "1. Open the page and compare it with the pages that now rank above it for these keywords.\n2. Update the content, title and headings to match what searchers want.\n3. Check that the page still loads, is indexed and is linked from your site.\n4. Look at the rankings again after the next tracker run.";
 
 type Drop = {
+  trackingKeywordId: string;
   keyword: string;
   before: number;
   after: number;
@@ -42,6 +50,7 @@ const toIso = (stamp: string) =>
   ).toISOString();
 
 type Snapshot = {
+  runId: string;
   trackingKeywordId: string;
   keyword: string;
   position: number | null;
@@ -74,6 +83,22 @@ const input = (
   fromDate: string | null = null,
   toDate: string | null = null,
 ) => ({ source: "rank_tracking" as const, status, rowCount, fromDate, toDate });
+/** Positions of the newest run of one config, best over devices; null = not found. */
+function runPositions(rows: Snapshot[]) {
+  const newest = rows.reduce((a, b) => (b.checkedAt > a.checkedAt ? b : a));
+  const positions = new Map<string, number | null>();
+  for (const row of rows) {
+    if (row.runId !== newest.runId) continue;
+    const seen = positions.get(row.trackingKeywordId) ?? null;
+    const best =
+      seen === null || (row.position !== null && row.position < seen)
+        ? row.position
+        : seen;
+    positions.set(row.trackingKeywordId, best);
+  }
+  return positions;
+}
+
 const nothing = (status: "missing" | "empty"): Collected => ({
   input: input(status),
   candidates: [],
@@ -96,6 +121,7 @@ export async function readRankTracking(
     new Date(Date.parse(ctx.now) - ANALYSIS_WINDOW_DAYS * DAY_MS),
   );
   const drops: Drop[] = [];
+  const latestPositions = new Map<string, number | null>();
   let compared = 0;
   let fromAt = "";
   let toAt = "";
@@ -108,6 +134,15 @@ export async function readRankTracking(
       "",
     );
     if (!checkedAt || checkedAt < oldest) continue;
+    for (const [id, position] of runPositions(latest)) {
+      const seen = latestPositions.get(id) ?? null;
+      latestPositions.set(
+        id,
+        seen === null || (position !== null && position < seen)
+          ? position
+          : seen,
+      );
+    }
     const cutoff = toRankTrackingTimestamp(
       new Date(Date.parse(toIso(checkedAt)) - COMPARE_DAYS * DAY_MS),
     );
@@ -128,6 +163,7 @@ export async function readRankTracking(
       const url = now.url ?? was.url;
       if (url && now.position - was.position >= MIN_DROP) {
         drops.push({
+          trackingKeywordId: id,
           keyword: now.keyword,
           before: was.position,
           after: now.position,
@@ -146,6 +182,7 @@ export async function readRankTracking(
   if (compared === 0) return nothing("empty");
 
   const { keyPageKeys, urlKeyOf } = await loadPageKeys(projectId);
+  const signals = await loadSignals(projectId);
   const pages = groupBy(
     drops.flatMap((drop) => {
       const urlKey = urlKeyOf(drop.url);
@@ -170,6 +207,37 @@ export async function readRankTracking(
     );
     const top = worst[0];
     const keywords = worst.length;
+    const href = (drop: Drop) =>
+      `/p/${projectId}/rank-tracking/${drop.configId}`;
+    const reference = (
+      evidenceKey: string,
+      label: string,
+      drop: Drop,
+      valueText: string | null,
+    ): SignalEvidence => ({
+      evidenceKey,
+      kind: "metric",
+      label,
+      valueText,
+      provenance: valueText === null ? "missing" : "measured",
+      fromDate: null,
+      observedAt: toIso(drop.previousAt),
+      sampleSize: null,
+      engines: null,
+      href: href(drop),
+    });
+    // Too many keywords to keep a reference for each: the page stays unproven.
+    const references =
+      worst.length > MAX_REFERENCES
+        ? [reference("reference:more", "Many keywords dropped", top, null)]
+        : worst.map((drop) =>
+            reference(
+              `reference:${drop.trackingKeywordId}`,
+              `Position of "${drop.keyword}" before the drop`,
+              drop,
+              String(drop.before),
+            ),
+          );
     const title = `Rankings dropped for ${urlKey}`.slice(0, 200);
     candidates.push(
       signalCandidate({
@@ -201,21 +269,54 @@ export async function readRankTracking(
             },
           ],
         },
-        evidence: worst.slice(0, MAX_EVIDENCE).map((drop) => ({
-          evidenceKey: `position:${drop.keyword}`,
-          kind: "metric",
-          label: `Position of "${drop.keyword}"`,
-          valueText: `${drop.before} to ${drop.after}`,
-          provenance: "measured",
-          fromDate: toIso(drop.previousAt).slice(0, 10),
-          observedAt: toIso(drop.checkedAt),
-          sampleSize: null,
-          engines: null,
-          href: `/p/${projectId}/rank-tracking/${drop.configId}`,
-        })),
+        evidence: [
+          ...worst.slice(0, MAX_EVIDENCE).map(
+            (drop): SignalEvidence => ({
+              evidenceKey: `position:${drop.keyword}`,
+              kind: "metric",
+              label: `Position of "${drop.keyword}"`,
+              valueText: `${drop.before} to ${drop.after}`,
+              provenance: "measured",
+              fromDate: toIso(drop.previousAt).slice(0, 10),
+              observedAt: toIso(drop.checkedAt),
+              sampleSize: null,
+              engines: null,
+              href: href(drop),
+            }),
+          ),
+          ...references.flatMap((row) =>
+            referenceRow(signals.get(sourceKey), row, "lower"),
+          ),
+        ],
       }),
     );
   }
+  // Solved: every dropped keyword is found again, near where it was before.
+  const cleared = [...signals]
+    .filter(
+      ([key, { state }]) =>
+        key.startsWith(SOURCE_PREFIX) && state !== "resolved",
+    )
+    .filter(([, { evidence }]) => {
+      const refs = evidence.filter((row) =>
+        row.evidenceKey.startsWith("reference"),
+      );
+      return (
+        refs.length > 0 &&
+        refs.every((row) => {
+          const level = levelOf(row);
+          const position = latestPositions.get(
+            row.evidenceKey.slice("reference:".length),
+          );
+          return (
+            level !== null &&
+            position != null &&
+            position <= level + Math.floor(MIN_DROP / 2)
+          );
+        })
+      );
+    })
+    .map(([key]) => key);
   return {
     input: input(
       "used",
@@ -226,5 +327,6 @@ export async function readRankTracking(
     candidates,
     reported,
     judged: [SOURCE_PREFIX],
+    cleared,
   };
 }

@@ -27,6 +27,7 @@ import type {
   AnalysisSource,
 } from "@/types/schemas/growthAnalysis";
 import { loadPageKeys } from "./pageKeys";
+import { levelOf, loadSignals, referenceRow } from "./signalEvidence";
 import {
   ANALYSIS_WINDOW_DAYS,
   pageBusiness,
@@ -186,6 +187,7 @@ export async function readSearchConsole(
     return collected("search_console", "failed", null, window);
   }
   const { keyPageKeys, urlKeyOf } = await loadPageKeys(projectId);
+  const signals = await loadSignals(projectId);
   const current = mergePages(currentRows, urlKeyOf);
   const previous = mergePages(previousRows, urlKeyOf);
   const currentFull = currentRows.length >= PAGE_ROWS;
@@ -219,8 +221,37 @@ export async function readSearchConsole(
       );
     }
     const url = now?.url ?? was?.url ?? null;
+    const sourceKey = `signal:${kind}:${urlKey}` as const;
+    // What a drop must get back to: the level of the window before it.
+    const reference = [];
+    if (was && kind !== "striking-distance") {
+      const clicks = kind === "click-drop";
+      const level = clicks ? was.clicks : was.position;
+      // A cut-off read may miss a variant of the page, so it proves no level.
+      const before = previousRows.length < PAGE_ROWS ? level : null;
+      reference.push(
+        ...referenceRow(
+          signals.get(sourceKey),
+          {
+            evidenceKey: "reference",
+            kind: "metric",
+            label: clicks
+              ? "Clicks before the drop"
+              : "Average position before the drop",
+            valueText: before === null ? null : fmt(before),
+            provenance: before === null ? "missing" : "measured",
+            fromDate: prevWindow.from,
+            observedAt: `${prevWindow.to}T00:00:00.000Z`,
+            sampleSize: was.impressions,
+            engines: null,
+            href: `/p/${projectId}/search-performance`,
+          },
+          clicks ? "higher" : "lower",
+        ),
+      );
+    }
     const candidate = signalCandidate({
-      sourceKey: `signal:${kind}:${urlKey}`,
+      sourceKey,
       seenAt,
       label: title,
       action: {
@@ -248,18 +279,22 @@ export async function readSearchConsole(
           },
         ],
       },
-      evidence: metrics.map(([key, label, value, earlier]) => ({
-        evidenceKey: key,
-        kind: "metric",
-        label,
-        valueText: value === null ? null : fmt(value),
-        provenance: value === null ? "missing" : "measured",
-        fromDate: (earlier ? prevWindow : window).from,
-        observedAt: seenAt,
-        sampleSize: impressions,
-        engines: null,
-        href: `/p/${projectId}/search-performance`,
-      })),
+      evidence: [
+        ...metrics.map(([key, label, value, earlier]) => ({
+          evidenceKey: key,
+          kind: "metric" as const,
+          label,
+          valueText: value === null ? null : fmt(value),
+          provenance:
+            value === null ? ("missing" as const) : ("measured" as const),
+          fromDate: (earlier ? prevWindow : window).from,
+          observedAt: seenAt,
+          sampleSize: impressions,
+          engines: null,
+          href: `/p/${projectId}/search-performance`,
+        })),
+        ...reference,
+      ],
     });
     built.push({ impressions, candidate });
   };
@@ -317,16 +352,40 @@ export async function readSearchConsole(
   }
 
   // Solved needs proof: the page is still measured on enough impressions and
-  // ranks above the range. A drop is never proven solved from two windows.
+  // ranks above the range. A drop is solved when the page is back at the level
+  // of the window before the drop, within half the threshold that defined it.
   const cleared = currentFull
     ? []
-    : [...current].flatMap(([urlKey, { impressions, position }]) =>
-        impressions >= MIN_IMPRESSIONS &&
-        position !== null &&
-        position < STRIKING_FROM
-          ? [`signal:striking-distance:${urlKey}`]
-          : [],
-      );
+    : [
+        ...[...current].flatMap(([urlKey, { impressions, position }]) =>
+          impressions >= MIN_IMPRESSIONS &&
+          position !== null &&
+          position < STRIKING_FROM
+            ? [`signal:striking-distance:${urlKey}`]
+            : [],
+        ),
+        ...[...signals].flatMap(([sourceKey, { state, evidence }]) => {
+          const [, kind, urlKey] =
+            /^signal:(click|position)-drop:(.*)$/.exec(sourceKey) ?? [];
+          const now = urlKey ? current.get(urlKey) : undefined;
+          const row = evidence.find((e) => e.evidenceKey === "reference");
+          const level = levelOf(row);
+          if (
+            !now ||
+            level === null ||
+            state === "resolved" ||
+            now.impressions < SMALL_SAMPLE_IMPRESSIONS
+          )
+            return [];
+          const back =
+            kind === "click"
+              ? level > 0 && now.clicks >= level * (1 - CLICK_DROP_SHARE / 2)
+              : now.position !== null &&
+                (row?.sampleSize ?? 0) >= SMALL_SAMPLE_IMPRESSIONS &&
+                now.position <= level + POSITION_DROP / 2;
+          return back ? [sourceKey] : [];
+        }),
+      ];
   // A full read could miss a page, so what depends on it stays unjudged.
   const judged = [
     ...(currentFull ? [] : ["signal:striking-distance:"]),

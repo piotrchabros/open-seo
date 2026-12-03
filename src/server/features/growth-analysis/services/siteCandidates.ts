@@ -30,12 +30,12 @@ import {
   type CollectContext,
   type Collected,
 } from "./signalCandidate";
+import { clearedBotErrors, MIN_BOT_HITS } from "./botRecovery";
 import { loadPageKeys } from "./pageKeys";
 
 const MAX_CANDIDATES = 25;
 const RESULT_LIMIT = 500;
 const BOT_ROW_LIMIT = 500;
-const MIN_BOT_HITS = 3;
 const SCHEMA_TYPES: Record<string, string> = {
   breadcrumb: "BreadcrumbList",
   faq: "FAQPage",
@@ -380,6 +380,7 @@ export async function readBotTraffic(
       }),
     );
   }
+  const full = rows.length < BOT_ROW_LIMIT;
   return {
     input: {
       source: "bot_traffic",
@@ -391,6 +392,15 @@ export async function readBotTraffic(
     candidates,
     reported: candidates.map((c) => c.sources[0].sourceKey),
     // A full row limit cut the list: a missing page may only be beyond it.
-    judged: rows.length < BOT_ROW_LIMIT ? ["signal:bot-errors:"] : [],
+    judged: full ? ["signal:bot-errors:"] : [],
+    cleared: full
+      ? await clearedBotErrors({
+          projectId,
+          siteId: site.id,
+          host,
+          range,
+          botIds,
+        })
+      : [],
   };
 }
