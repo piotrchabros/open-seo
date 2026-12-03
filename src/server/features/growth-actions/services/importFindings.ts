@@ -173,7 +173,8 @@ function visibilityWindow() {
   return { from: utcDay(now - (WINDOW_DAYS - 1) * DAY_MS), to: utcDay(now) };
 }
 
-function newestPerHost(
+/** The newest completed audit of each host. */
+export function newestPerHost(
   audits: Awaited<
     ReturnType<typeof GrowthActionImportRepository.listCompletedAudits>
   >,

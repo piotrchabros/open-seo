@@ -152,15 +152,27 @@ it.each([
   expect(await assignees()).toEqual(UNCHANGED);
 });
 
-it("only unassigns where no member list exists", async () => {
+it("without memberships, assigns users with no member row and refuses the rest", async () => {
   env.AUTH_MODE = "cloudflare_access";
+  await testDb.db.delete(user);
+  for (const userId of ["admin", "colleague"]) {
+    await testDb.db
+      .insert(user)
+      .values({ id: userId, name: userId, email: `${userId}@example.com` });
+  }
+  await testDb.db.insert(member).values({
+    id: "colleague",
+    userId: "colleague",
+    organizationId: "elsewhere",
+    role: "member",
+    createdAt: new Date(0),
+  });
 
   await expect(assign("colleague")).rejects.toMatchObject({
     code: "VALIDATION_ERROR",
   });
-  expect(await assignees()).toEqual(UNCHANGED);
-
-  await testDb.db.update(growthActions).set({ assigneeUserId: "colleague" });
+  await assign("admin");
+  expect(await assignees()).toMatchObject({ new: "admin" });
   await assign(null);
-  expect(await assignees()).toMatchObject({ new: null, old: "colleague" });
+  expect(await assignees()).toMatchObject({ new: null });
 });

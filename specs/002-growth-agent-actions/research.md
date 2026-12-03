@@ -278,7 +278,7 @@ Two parts follow the 2026-12-03 spec changes. SC-009 and FR-102 use a measured u
 
 ## R11. Assignees
 
-- **Decision**: `listAssignableMembers(scope)` per mode: hosted and password → `member` ⋈ `user`; Every App → SDK `listMembers`; Cloudflare Access and local → rows of `user` (one shared workspace) **[checked in A2: other organizations can exist there, so this part is open; see T023]**. The assignee is stored without a foreign key, because an Every App member may have no `user` row yet. It is validated on write. On a successful list, people who left are cleared.
+- **Decision**: `listAssignableMembers(scope)` per mode: hosted and password → `member` ⋈ `user`; Every App → SDK `listMembers`; Cloudflare Access and local → rows of `user` without a `member` row (accounts from an earlier hosted or password setup are left out; see T023). The assignee is stored without a foreign key, because an Every App member may have no `user` row yet. It is validated on write. On a successful list, people who left are cleared.
 - **Rationale**: one function hides the per-mode difference, and validation on write keeps assignees inside the project's own people.
 - **Alternatives**: `getTeam` (refuses on Every App and exposes invitations); a foreign key to `member` (missing in two modes).
 
@@ -511,7 +511,6 @@ Items marked early are the ones to settle first. The rest are the **[verify]** m
 - The Think approval flow: a reload during approval, and the `continueLastTurn` override (R19). A short spike in B3. Fallback: no write tool and no paid-job tool in the chat; the chat links to the app, which asks for confirmation. The user is told before B3 merges.
 - Whether the configured model accepts a history that starts with an assistant message (R19).
 - The chat error body shape: how Think stores the terminal body, and that raw provider text never reaches the client (R19, T560).
-- Single-organization behaviour in Cloudflare Access mode and local mode (R11).
 - The scraper's `fan_out_queries` field: whether it exists, whether it appears without `force_web_search`, and whether Gemini's scraper has it. This is from search results only and needs one real response (R17).
 
 **Other**

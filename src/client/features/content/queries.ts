@@ -16,6 +16,7 @@ import {
   getContentVersion,
   requestIndexing,
   saveContentStep,
+  setContentRecommendationStatus,
 } from "@/serverFunctions/content";
 import type { ContentItemView } from "@/types/schemas/content";
 
@@ -155,6 +156,27 @@ export function useSaveContentStep(projectId: string, itemId: string) {
           queryKey: contentQueryKey(projectId),
         });
       }
+    },
+  });
+}
+
+export function useSetRecommendationStatus(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: {
+      recommendationId: string;
+      status: "done" | "dismissed";
+    }) => setContentRecommendationStatus({ data: { projectId, ...input } }),
+    // Also after an error: the row may already be closed.
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: contentQueryKey(projectId),
+      });
+    },
+    onError: (error) => {
+      toast.error(
+        getStandardErrorMessage(error, "Could not update the recommendation."),
+      );
     },
   });
 }

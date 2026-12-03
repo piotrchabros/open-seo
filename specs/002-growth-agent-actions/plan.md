@@ -349,7 +349,7 @@ Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-
 - **Search Console lag.** Before-values are provisional until 3 days after completion.
 - **Two grouping modes give different topics.** The mode is stored and labelled. User decisions survive both.
 
-To verify early: the Think approval flow; whether the model accepts a history starting with an assistant message; the chat error body shape; single-organization behaviour in Cloudflare Access mode; the scraper's `fan_out_queries` field.
+To verify early: the Think approval flow; whether the model accepts a history starting with an assistant message; the chat error body shape; the scraper's `fan_out_queries` field.
 
 ## Complexity Tracking
 

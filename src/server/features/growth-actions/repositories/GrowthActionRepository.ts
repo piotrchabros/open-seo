@@ -1,22 +1,11 @@
-import {
-  and,
-  asc,
-  eq,
-  exists,
-  getTableColumns,
-  inArray,
-  sql,
-  type Table,
-} from "drizzle-orm";
-import { chunk, mapValues, omit, sortBy } from "remeda";
+import { and, eq, exists, inArray, sql } from "drizzle-orm";
+import { chunk, sortBy } from "remeda";
 import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
   growthActionEvents,
-  growthActionEvidence,
   growthActions,
   growthActionSources,
-  growthActionTargets,
 } from "@/db/schema";
 import type {
   ActionActor,
@@ -27,6 +16,19 @@ import type {
   ActionEventReason,
   GrowthActionStatus,
 } from "@/types/schemas/growthActions";
+import {
+  IDS_PER_STATEMENT,
+  saveDetails,
+  STATEMENTS_PER_BATCH,
+} from "./growthActionDetailWrites";
+import {
+  getActionDetail,
+  inProject,
+  listActions,
+  listEvidence,
+  listSources,
+  listTargets,
+} from "./growthActionReads";
 import {
   atEvent,
   sourceWriteStatements,
@@ -42,87 +44,12 @@ export type NewAction = {
   reason: ActionEventReason;
 };
 
-// D1 caps a statement at 100 bound parameters. Per row: an action binds up to
-// 35 columns, a target 8 and evidence 15.
-const IDS_PER_STATEMENT = 90;
+// D1 caps a statement at 100 bound parameters. An action binds up to 35.
+const ACTIONS_PER_INSERT = 2;
 // Leaves room for every field an edit can set.
 const IDS_PER_UPDATE = 80;
-const ACTIONS_PER_INSERT = 2;
-const TARGETS_PER_INSERT = 12;
-const EVIDENCE_PER_INSERT = 6;
 
 const NEW_ACTIONS_PER_BATCH = 44;
-const STATEMENTS_PER_BATCH = 50;
-
-function inProject(projectId: string, actionId?: string) {
-  return and(
-    eq(growthActions.projectId, projectId),
-    actionId === undefined ? undefined : eq(growthActions.id, actionId),
-  );
-}
-
-// Each read covers the project, or one of its actions when `actionId` is set.
-async function listActions(projectId: string, actionId?: string) {
-  return db.select().from(growthActions).where(inProject(projectId, actionId));
-}
-
-async function listSources(projectId: string, actionId?: string) {
-  return db
-    .select(getTableColumns(growthActionSources))
-    .from(growthActionSources)
-    .innerJoin(
-      growthActions,
-      eq(growthActions.id, growthActionSources.actionId),
-    )
-    .where(inProject(projectId, actionId))
-    .orderBy(asc(growthActionSources.sourceKey));
-}
-
-async function listTargets(projectId: string, actionId?: string) {
-  return db
-    .select(getTableColumns(growthActionTargets))
-    .from(growthActionTargets)
-    .innerJoin(
-      growthActions,
-      eq(growthActions.id, growthActionTargets.actionId),
-    )
-    .where(inProject(projectId, actionId))
-    .orderBy(asc(growthActionTargets.targetKey));
-}
-
-async function listEvidence(projectId: string, actionId?: string) {
-  const { position, evidenceKey } = growthActionEvidence;
-  return db
-    .select(getTableColumns(growthActionEvidence))
-    .from(growthActionEvidence)
-    .innerJoin(
-      growthActions,
-      eq(growthActions.id, growthActionEvidence.actionId),
-    )
-    .where(inProject(projectId, actionId))
-    .orderBy(asc(position), asc(evidenceKey));
-}
-
-async function listEvents(projectId: string, actionId: string) {
-  const { createdAt, id } = growthActionEvents;
-  return db
-    .select(getTableColumns(growthActionEvents))
-    .from(growthActionEvents)
-    .innerJoin(growthActions, eq(growthActions.id, growthActionEvents.actionId))
-    .where(inProject(projectId, actionId))
-    .orderBy(asc(createdAt), asc(id));
-}
-
-async function getActionDetail(projectId: string, actionId: string) {
-  const [[action], sources, targets, evidence, events] = await Promise.all([
-    listActions(projectId, actionId),
-    listSources(projectId, actionId),
-    listTargets(projectId, actionId),
-    listEvidence(projectId, actionId),
-    listEvents(projectId, actionId),
-  ]);
-  return action ? { action, sources, targets, evidence, events } : null;
-}
 
 /** A bound value in a SELECT list, which Postgres cannot type from a column. */
 function textValue<T extends string | null>(value: T) {
@@ -390,58 +317,6 @@ async function updateFields(
     updated.push(...rows.map((row) => row.id));
   }
   return updated;
-}
-
-/** An upsert's SET for every column but the ones that identify the row. */
-function excluded(table: Table, identity: string[]) {
-  return mapValues(
-    omit(getTableColumns(table), identity),
-    (column) => sql`excluded.${sql.identifier(column.name)}`,
-  );
-}
-
-/** Upserts on the per-action keys; repeating any part of it is harmless. */
-async function saveDetails(input: {
-  targets: (typeof growthActionTargets.$inferInsert)[];
-  deleteTargetIds: string[];
-  evidence: (typeof growthActionEvidence.$inferInsert)[];
-}): Promise<void> {
-  const t = growthActionTargets;
-  const e = growthActionEvidence;
-  const deleteIds = sortBy(input.deleteTargetIds, (id) => id);
-  const targets = sortBy(input.targets, (row) => row.actionId + row.targetKey);
-  const evidence = sortBy(
-    input.evidence,
-    (row) => row.actionId + row.evidenceKey,
-  );
-  const build = [
-    ...chunk(deleteIds, IDS_PER_STATEMENT).map(
-      (ids) => (tx: Tx) => tx.delete(t).where(inArray(t.id, ids)),
-    ),
-    ...chunk(targets, TARGETS_PER_INSERT).map(
-      (rows) => (tx: Tx) =>
-        tx
-          .insert(t)
-          .values(rows)
-          .onConflictDoUpdate({
-            target: [t.actionId, t.targetKey],
-            set: excluded(t, ["id", "actionId", "targetKey"]),
-          }),
-    ),
-    ...chunk(evidence, EVIDENCE_PER_INSERT).map(
-      (rows) => (tx: Tx) =>
-        tx
-          .insert(e)
-          .values(rows)
-          .onConflictDoUpdate({
-            target: [e.actionId, e.evidenceKey],
-            set: excluded(e, ["id", "actionId", "evidenceKey"]),
-          }),
-    ),
-  ];
-  for (const part of chunk(build, STATEMENTS_PER_BATCH)) {
-    await runBatch((tx) => part.map((statement) => statement(tx)));
-  }
 }
 
 export const GrowthActionRepository = {
