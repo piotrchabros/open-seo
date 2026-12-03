@@ -88,3 +88,14 @@ export const ACTION_RETURN_REASONS = [
   "opportunity_rose",
   "reappeared",
 ] as const;
+
+export type GrowthActionType = (typeof GROWTH_ACTION_TYPES)[number];
+export type GrowthActionStatus = (typeof GROWTH_ACTION_STATUSES)[number];
+export type GrowthActionOrigin = (typeof GROWTH_ACTION_ORIGINS)[number];
+export type OpportunityLevel = (typeof OPPORTUNITY_LEVELS)[number];
+export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+export type ActionSourceKind = (typeof ACTION_SOURCE_KINDS)[number];
+export type ActionSourceState = (typeof ACTION_SOURCE_STATES)[number];
+export type ActionTargetKind = (typeof ACTION_TARGET_KINDS)[number];
+export type ActionActorKind = (typeof ACTION_ACTOR_KINDS)[number];
+export type ActionEventReason = (typeof ACTION_EVENT_REASONS)[number];

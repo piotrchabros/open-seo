@@ -23,7 +23,9 @@ export interface SlimPage {
   headerCanonicalUrl: string | null;
 }
 
-function isOkHtmlPage(page: SlimPage): boolean {
+export function isOkHtmlPage(
+  page: Pick<SlimPage, "fetchClass" | "statusCode">,
+): boolean {
   return (
     page.fetchClass === "ok" &&
     page.statusCode !== null &&
