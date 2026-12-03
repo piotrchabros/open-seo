@@ -896,6 +896,30 @@
         "destructive_justification": "Only reads actions; refreshing derived action state never deletes or overwrites user-authored data."
       }
     },
+    "run_growth_analysis": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Stores a growth analysis for the project and starts a background job that proposes actions and may spend credits, only after the caller passes the confirmed maxCostUsd.",
+        "open_world_justification": "Operates only on private OpenSEO state and private provider data and cannot change publicly visible internet state.",
+        "destructive_justification": "Adds proposed actions and refreshes their derived text; it never deletes or overwrites user-authored data."
+      }
+    },
+    "get_growth_analysis": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads a growth analysis and the history of analyses to the caller; reading only refreshes derived state and changes nothing the user authored.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads analyses; refreshing derived state never deletes or overwrites user-authored data."
+      }
+    },
     "get_action_impact": {
       "annotations": {
         "readOnlyHint": true,

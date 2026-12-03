@@ -287,7 +287,7 @@ export function newestPerHost(
 }
 
 /** `actionUrlKey` of where a page ends up after redirects and canonicals. */
-function urlKeyResolver(moves: UrlMove[]) {
+export function urlKeyResolver(moves: UrlMove[]) {
   const next = new Map<string, string>();
   for (const move of sortBy(moves, (row) => row.url)) {
     const from = actionUrlKey(move.url);
@@ -319,7 +319,7 @@ function urlKeyResolver(moves: UrlMove[]) {
 const mentionRate = (row: Tally) => row.mentions / row.answered;
 
 /** Own and best competitor mention rate; a brand without answers is unknown. */
-function promptVisibility(tallies: Tally[]): PromptVisibility {
+export function promptVisibility(tallies: Tally[]): PromptVisibility {
   const answered = tallies.filter((row) => row.answered > 0);
   // Two own rows exist only after the project's domain changed.
   const [own] = sortBy(
