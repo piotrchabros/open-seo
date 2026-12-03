@@ -10,19 +10,16 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { ERROR_CODES } from "@/shared/error-codes";
 import {
-  CONTENT_TOPIC_ORIGINS,
-  CONTENT_TOPIC_STATUSES,
+  PLAN_PLACED_BY,
   KEYWORD_SET_ASIDE_REASONS,
   KEYWORD_SOURCES,
   TOPIC_BUILD_PARTIAL_REASONS,
   TOPIC_BUILD_STATUSES,
   TOPIC_GROUPING_MODES,
   TOPIC_KEYWORD_PLACEMENTS,
-  TOPIC_REASON_KEYS,
-  TOPIC_RECOMMENDATIONS,
 } from "@/types/schemas/contentPlan";
 import { projects } from "./app.schema";
-import { growthActions } from "./growth-actions.schema";
+import { contentTopics } from "./growth-actions.schema";
 
 // Content plan: a build collects keywords and groups them into topics. Volume,
 // difficulty and intent are not stored here; they are joined from
@@ -62,58 +59,6 @@ export const contentTopicBuilds = sqliteTable(
     uniqueIndex("content_topic_builds_one_active_idx")
       .on(t.projectId)
       .where(sql`${t.status} IN ('queued', 'running')`),
-  ],
-);
-
-// Pinned, rejected, accepted, merged and edited topics are never changed by a
-// refresh.
-export const contentTopics = sqliteTable(
-  "content_topics",
-  {
-    id: text("id").primaryKey(),
-    projectId: text("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    name: text("name").notNull(),
-    origin: text("origin", { enum: CONTENT_TOPIC_ORIGINS }).notNull(),
-    intent: text("intent"),
-    status: text("status", { enum: CONTENT_TOPIC_STATUSES })
-      .notNull()
-      .default("active"),
-    // No FK: the Every App move and the Postgres copy do not guarantee that a
-    // merge target is inserted first. Topics go only with their project.
-    mergedIntoTopicId: text("merged_into_topic_id"),
-    pinned: integer("pinned", { mode: "boolean" }).notNull().default(false),
-    editedByUser: integer("edited_by_user", { mode: "boolean" })
-      .notNull()
-      .default(false),
-    recommendation: text("recommendation", {
-      enum: TOPIC_RECOMMENDATIONS,
-    }).notNull(),
-    reasonKey: text("reason_key", { enum: TOPIC_REASON_KEYS }).notNull(),
-    targetUrl: text("target_url"),
-    targetUrlKey: text("target_url_key"),
-    score: integer("score").notNull(),
-    // 0 to 1; null means missing, never shown as 0.
-    factorDemand: real("factor_demand"),
-    factorDifficulty: real("factor_difficulty"),
-    factorCompetitorGap: real("factor_competitor_gap"),
-    factorFit: real("factor_fit"),
-    factorAiVisibility: real("factor_ai_visibility"),
-    factorConfidence: real("factor_confidence"),
-    actionId: text("action_id").references(() => growthActions.id, {
-      onDelete: "set null",
-    }),
-    createdAt: text("created_at").notNull(),
-    updatedAt: text("updated_at").notNull(),
-  },
-  (t) => [
-    uniqueIndex("content_topics_action_idx").on(t.actionId),
-    index("content_topics_project_status_score_idx").on(
-      t.projectId,
-      t.status,
-      t.score,
-    ),
   ],
 );
 
@@ -209,5 +154,32 @@ export const contentKeywordFetches = sqliteTable(
         t.languageCode,
       ],
     }),
+  ],
+);
+
+// A topic accepted into the plan. The plan status is derived from the action
+// and the content item, not stored.
+export const contentPlanItems = sqliteTable(
+  "content_plan_items",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    topicId: text("topic_id")
+      .notNull()
+      .references(() => contentTopics.id, { onDelete: "cascade" }),
+    // A user id without a FK; set to null on account deletion.
+    authorUserId: text("author_user_id"),
+    // YYYY-MM-DD.
+    dueDate: text("due_date").notNull(),
+    // "user" items stay when the calendar is refilled.
+    placedBy: text("placed_by", { enum: PLAN_PLACED_BY }).notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("content_plan_items_topic_idx").on(t.topicId),
+    index("content_plan_items_project_due_idx").on(t.projectId, t.dueDate),
   ],
 );

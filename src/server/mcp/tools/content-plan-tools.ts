@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { ContentPlanService } from "@/server/features/content-plan/services/ContentPlanService";
 import { ContentTopicService } from "@/server/features/content-plan/services/ContentTopicService";
+import { mcpActor } from "@/server/mcp/action-actor";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -7,12 +9,18 @@ import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
 import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
 import {
+  contentPlanActionSchema,
+  contentPlanListSchema,
   contentTopicActionSchema,
   contentTopicListSchema,
+  type ContentPlanItem,
 } from "@/types/schemas/contentPlan";
 
-const contentPath = (projectId: string) => `/p/${projectId}/content`;
-const topicsTab = { tab: "topics" } as const;
+const contentMeta = (
+  context: Parameters<typeof buildProjectMeta>[0],
+  projectId: string,
+  tab: "topics" | "plan",
+) => buildProjectMeta(context, projectId, `/p/${projectId}/content`, { tab });
 
 // ─── build_content_topics ────────────────────────────────────────────────────
 
@@ -63,12 +71,7 @@ export const buildContentTopicsTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: BuildArgs, context) => {
-    const meta = buildProjectMeta(
-      context,
-      args.projectId,
-      contentPath(args.projectId),
-      topicsTab,
-    );
+    const meta = contentMeta(context, args.projectId, "topics");
     if (args.maxCostUsd === undefined) {
       const estimate = await ContentTopicService.estimateBuild(args.projectId);
       const credits =
@@ -156,12 +159,7 @@ export const getContentTopicsTool = {
   },
   handler: withMcpProjectAuth(async (args: GetArgs, context) => {
     const { projectId, topicId, limit, cursor, ...filters } = args;
-    const meta = buildProjectMeta(
-      context,
-      projectId,
-      contentPath(projectId),
-      topicsTab,
-    );
+    const meta = contentMeta(context, projectId, "topics");
     if (topicId) {
       const detail = await ContentTopicService.getTopic({
         projectId,
@@ -223,11 +221,89 @@ export const getContentTopicsTool = {
   }),
 };
 
+// ─── get_content_plan ────────────────────────────────────────────────────────
+
+const planInputSchema = {
+  projectId: projectIdSchema,
+  ...contentPlanListSchema.shape,
+  limit: getInputSchema.limit,
+  cursor: getInputSchema.cursor,
+} as const;
+
+type PlanArgs = z.infer<z.ZodObject<typeof planInputSchema>>;
+
+const planItemSchema = z.looseObject({
+  id: z.string(),
+  topicId: z.string(),
+  topic: z.string(),
+  dueDate: z.string(),
+  status: z.string(),
+  actionId: z.string().nullable(),
+});
+
+const planTable = (items: ContentPlanItem[]) =>
+  formatMcpTable(items, [
+    { header: "Topic ID", value: (i) => i.topicId },
+    { header: "Topic", value: (i) => i.topic, format: truncatedCell(60) },
+    { header: "Due", value: (i) => i.dueDate },
+    { header: "Placed by", value: (i) => i.placedBy },
+    { header: "Status", value: (i) => i.status },
+    { header: "Recommendation", value: (i) => i.recommendation },
+    { header: "Score", value: (i) => i.score },
+    { header: "Author", value: (i) => i.authorUserId },
+    { header: "Action ID", value: (i) => i.actionId },
+    { header: "Content item ID", value: (i) => i.contentItemId },
+    { header: "Published", value: (i) => i.publicationUrl ?? i.publishedAt },
+  ]);
+
+export const getContentPlanTool = {
+  name: "get_content_plan",
+  config: {
+    title: "Get content plan",
+    description:
+      "Read the project's content plan: the accepted content topics by due date, each with status (planned, writing, ready, published or dropped), author, score, its linked action, and the article and publication URL once they exist; plus the capacity in articles per month. placedBy is rule for a date the calendar chose and user for one set by hand. Filter by due date with from and to (YYYY-MM-DD, both inclusive) and by topic name with q. A null value means no data. Accept, move or un-accept topics with update_content_topic. Uses no credits.",
+    inputSchema: planInputSchema,
+    outputSchema: z.looseObject({
+      capacity: z.number(),
+      items: z.array(planItemSchema),
+      total: z.number(),
+      nextCursor: z.string().nullable(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: true,
+      openWorldHint: false,
+      destructiveHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: PlanArgs, context) => {
+    const { projectId, limit, cursor, ...filters } = args;
+    const plan = await ContentPlanService.getPlan({ projectId, ...filters });
+    const offset = Number(cursor ?? 0);
+    const total = plan.items.length;
+    const items = plan.items.slice(offset, offset + limit);
+    const nextCursor = offset + limit < total ? String(offset + limit) : null;
+    return mcpResponse({
+      text: `Capacity: ${plan.capacity} articles per month. Showing ${items.length} of ${total} plan items.${nextCursor ? ` Next cursor ${nextCursor}.` : ""}\n\n${items.length > 0 ? planTable(items) : "No plan items match. Accept topics with update_content_topic."}`,
+      meta: contentMeta(context, projectId, "plan"),
+      structuredContent: {
+        capacity: plan.capacity,
+        items,
+        total,
+        nextCursor,
+      },
+    });
+  }),
+};
+
 // ─── update_content_topic ────────────────────────────────────────────────────
 
 const updateInputSchema = {
   projectId: projectIdSchema,
-  action: contentTopicActionSchema,
+  action: z.discriminatedUnion("type", [
+    ...contentTopicActionSchema.options,
+    ...contentPlanActionSchema.options,
+  ]),
 } as const;
 
 type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
@@ -237,10 +313,16 @@ export const updateContentTopicTool = {
   config: {
     title: "Update content topic",
     description:
-      "Change content topics by hand; the change survives later builds. Actions: pin or unpin (keep a topic through rebuilds), reject or restore (hide a topic or bring it back), rename, merge (topicId into intoTopicId), split (move keywordIds into a new named topic) and moveKeywords (move keywordIds to topicId, or set them aside with topicId null). Keyword ids come from get_content_topics with topicId, or from its setAside list. If both topics in a merge are linked to an action, pass keepActionId, the actionId shown in the rows, to say which action stays. Merge is final and cannot be undone. To recover merged keywords, use split or moveKeywords with the ids of the keywords set aside. Returns every topic the change touched; a topic emptied by a split or move comes back with keywordCount 0. Uses no credits.",
+      "Change content topics and the content plan by hand; the change survives later builds. Topic actions: pin or unpin (keep a topic through rebuilds), reject or restore (hide a topic or bring it back), rename, merge (topicId into intoTopicId), split (move keywordIds into a new named topic) and moveKeywords (move keywordIds to topicId, or set them aside with topicId null). Keyword ids come from get_content_topics with topicId, or from its setAside list. If both topics in a merge are linked to an action, pass keepActionId, the actionId shown in the rows, to say which action stays. Merge is final and cannot be undone. To recover merged keywords, use split or moveKeywords with the ids of the keywords set aside. Returns every topic the change touched; a topic emptied by a split or moveKeywords comes back with keywordCount 0. Plan actions: accept (add topicIds to the plan; each gets exactly one action: a new open one, or the existing one, linked with its status kept, except that proposed becomes open), move (set the dueDate of an accepted topic, YYYY-MM-DD, which the calendar then keeps; optionally its authorUserId, a workspace member, or null to clear it), capacity (articles perMonth; recalculates the dates of planned items not set by hand) and unaccept (take topicId out of the plan; its due date and author are dropped, the action and a started article stay, and accepting again links the same action). Read the plan with get_content_plan. Uses no credits.",
     inputSchema: updateInputSchema,
     outputSchema: z.looseObject({
-      topics: z.array(topicRowSchema),
+      topics: z.array(topicRowSchema).optional(),
+      accepted: z.number().optional(),
+      linked: z.number().optional(),
+      item: planItemSchema.optional(),
+      capacity: z.number().optional(),
+      topicId: z.string().optional(),
+      actionId: z.string().nullable().optional(),
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -250,13 +332,64 @@ export const updateContentTopicTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: UpdateArgs, context) => {
-    const { topics } = await ContentTopicService.updateTopic(args);
-    const meta = buildProjectMeta(
-      context,
-      args.projectId,
-      contentPath(args.projectId),
-      topicsTab,
-    );
+    const { projectId, action } = args;
+    const planMeta = contentMeta(context, projectId, "plan");
+    switch (action.type) {
+      case "accept": {
+        const result = await ContentPlanService.accept({
+          projectId,
+          topicIds: action.topicIds,
+          actor: mcpActor(context.auth),
+        });
+        return mcpResponse({
+          text: `Accepted ${result.accepted} topics; ${result.linked} linked to an action that already existed. Read the due dates with get_content_plan.`,
+          meta: planMeta,
+          structuredContent: result,
+        });
+      }
+      case "move": {
+        const item = await ContentPlanService.updateItem({
+          projectId,
+          organizationId: context.auth.organizationId,
+          ref: { topicId: action.topicId },
+          dueDate: action.dueDate,
+          authorUserId: action.authorUserId,
+        });
+        return mcpResponse({
+          text: `Updated the plan item.\n\n${planTable([item])}`,
+          meta: planMeta,
+          structuredContent: { item },
+        });
+      }
+      case "capacity": {
+        const plan = await ContentPlanService.setCapacity({
+          projectId,
+          perMonth: action.perMonth,
+        });
+        return mcpResponse({
+          text: `Capacity: ${plan.capacity} articles per month. Read the new due dates with get_content_plan.`,
+          meta: planMeta,
+          structuredContent: { capacity: plan.capacity },
+        });
+      }
+      case "unaccept": {
+        const result = await ContentPlanService.unaccept({
+          projectId,
+          ref: { topicId: action.topicId },
+        });
+        return mcpResponse({
+          text: `Took topic ${result.topicId} out of the plan.${result.actionId ? ` Its action ${result.actionId} is unchanged.` : ""}`,
+          meta: planMeta,
+          structuredContent: result,
+        });
+      }
+      default:
+    }
+    const { topics } = await ContentTopicService.updateTopic({
+      projectId,
+      action,
+    });
+    const meta = contentMeta(context, projectId, "topics");
     const emptied = topics.filter((t) => t.keywordCount === 0).length;
     const table = formatMcpTable(topics, [
       { header: "ID", value: (t) => t.id },

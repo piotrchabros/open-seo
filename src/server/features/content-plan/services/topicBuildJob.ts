@@ -1,6 +1,7 @@
 import type { WorkflowStep } from "cloudflare:workers";
 import { groupBy } from "remeda";
 import { ContentTopicRepository as repo } from "@/server/features/content-plan/repositories/ContentTopicRepository";
+import { refillCalendar } from "@/server/features/content-plan/services/planRefill";
 import { staleCompetitors } from "@/server/features/content-plan/services/topicBuildPlan";
 import {
   readFanOutKeys,
@@ -135,6 +136,10 @@ export async function runTopicBuildJob(
     await pgStep(step, "match-score-save", FREE_STEP, () =>
       scoreTopics({ projectId, market, window, searchRead }),
     );
+    await pgStep(step, "refill-calendar", FREE_STEP, async () => {
+      await refillCalendar(projectId);
+      return null;
+    });
 
     await pgStep(step, "complete", FREE_STEP, async () => {
       // The reasons are listed by priority.

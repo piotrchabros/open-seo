@@ -76,6 +76,10 @@ beforeEach(() => {
       ('ev-shared', 'act-shared', 'open', 'user', 'alice', 'kept', 'now');
     INSERT INTO content_topic_builds (id, project_id, status, grouping_mode, location_code, language_code, estimated_cost_usd, cap_usd, created_by_user_id, created_at) VALUES
       ('build-shared', 'p-shared', 'completed', 'rule', 2840, 'en', 0, 0, 'alice', 'now');
+    INSERT INTO content_topics (id, project_id, name, origin, recommendation, reason_key, score, created_at, updated_at) VALUES
+      ('topic-shared', 'p-shared', 'Topic', 'user', 'new_page', 'not_scored', 0, 'now', 'now');
+    INSERT INTO content_plan_items (id, project_id, topic_id, author_user_id, due_date, placed_by, created_at, updated_at) VALUES
+      ('plan-shared', 'p-shared', 'topic-shared', 'alice', '2026-12-01', 'user', 'now', 'now');
     INSERT INTO account_deletion_requests (user_id, requested_at, delete_after) VALUES
       ('alice', '2026-11-01T00:00:00.000Z', '2026-11-15T00:00:00.000Z');
   `);
@@ -116,6 +120,9 @@ describe("account erasure", () => {
     expect(
       query("SELECT created_by_user_id FROM content_topic_builds"),
     ).toEqual([{ created_by_user_id: "gdpr-deleted-user" }]);
+    expect(query("SELECT author_user_id FROM content_plan_items")).toEqual([
+      { author_user_id: null },
+    ]);
     expect(query("SELECT * FROM account_deletion_requests")).toEqual([]);
   });
 

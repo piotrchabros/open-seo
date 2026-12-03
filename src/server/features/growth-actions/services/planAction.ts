@@ -222,6 +222,7 @@ function sourceChanges(
       auditId: verdict.auditId,
       issueType: verdict.issueType,
       citedPageId: verdict.citedPageId,
+      topicId: verdict.topicId ?? null,
       lastSeenAt:
         verdict.seenAt > source.lastSeenAt ? verdict.seenAt : source.lastSeenAt,
     });

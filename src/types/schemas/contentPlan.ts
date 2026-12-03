@@ -21,6 +21,16 @@ export const TOPIC_BUILD_PARTIAL_REASONS = [
 
 export const CONTENT_TOPIC_ORIGINS = ["build", "user", "fan_out"] as const;
 
+export const PLAN_PLACED_BY = ["rule", "user"] as const;
+
+export const PLAN_STATUSES = [
+  "planned",
+  "writing",
+  "ready",
+  "published",
+  "dropped",
+] as const;
+
 export const CONTENT_TOPIC_STATUSES = [
   "active",
   "accepted",
@@ -83,6 +93,7 @@ export type KeywordSetAsideReason = (typeof KEYWORD_SET_ASIDE_REASONS)[number];
 export type KeywordSource = (typeof KEYWORD_SOURCES)[number];
 export type TopicReasonKey = (typeof TOPIC_REASON_KEYS)[number];
 export type TopicMissing = (typeof TOPIC_MISSING)[number];
+export type PlanStatus = (typeof PLAN_STATUSES)[number];
 
 export const contentTopicListSchema = z.object({
   status: z.enum(CONTENT_TOPIC_STATUSES).optional(),
@@ -154,6 +165,35 @@ export const updateContentTopicSchema = contentProjectSchema.extend({
 
 export type ContentTopicAction = z.infer<typeof contentTopicActionSchema>;
 
+export const DEFAULT_PLAN_CAPACITY = 4;
+// Two statements per topic, and one more, in one D1 batch of 100.
+const MAX_ACCEPT_TOPICS = 40;
+
+export const contentPlanListSchema = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  q: z.string().trim().max(200).optional(),
+});
+
+/** MCP only: the app has one server function per operation. */
+export const contentPlanActionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("accept"),
+    topicIds: z.array(topicIdSchema).min(1).max(MAX_ACCEPT_TOPICS),
+  }),
+  z.object({
+    type: z.literal("move"),
+    topicId: topicIdSchema,
+    dueDate: z.iso.date(),
+    authorUserId: z.string().min(1).nullable().optional(),
+  }),
+  z.object({
+    type: z.literal("capacity"),
+    perMonth: z.number().int().min(1).max(60),
+  }),
+  z.object({ type: z.literal("unaccept"), topicId: topicIdSchema }),
+]);
+
 export type TopicBuildEstimate = {
   costUsd: number;
   /** Null on self-hosted installs, which have no credits. */
@@ -170,6 +210,28 @@ export type TopicBuildEstimate = {
 };
 
 // In the types below, null means "no data", never 0.
+export type ContentPlanItem = {
+  id: string;
+  topicId: string;
+  topic: string;
+  score: number;
+  recommendation: TopicRecommendation;
+  targetUrl: string | null;
+  authorUserId: string | null;
+  /** YYYY-MM-DD */
+  dueDate: string;
+  placedBy: (typeof PLAN_PLACED_BY)[number];
+  status: PlanStatus;
+  actionId: string | null;
+  contentItemId: string | null;
+  publicationUrl: string | null;
+  publishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ContentPlan = { capacity: number; items: ContentPlanItem[] };
+
 export type ContentTopicRow = {
   id: string;
   name: string;
@@ -204,6 +266,11 @@ export type ContentTopicRow = {
   searchTo: string | null;
   sources: { source: KeywordSource; detail: string; collectedAt: string }[];
   cannibalized: boolean;
+  /** Null unless the topic is accepted. */
+  plan: Pick<
+    ContentPlanItem,
+    "id" | "dueDate" | "status" | "contentItemId"
+  > | null;
 };
 
 type TopicKeywordPage = {

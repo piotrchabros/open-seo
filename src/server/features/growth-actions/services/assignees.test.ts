@@ -1,5 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
+  contentPlanItems,
+  contentTopics,
   growthActions,
   member,
   organization,
@@ -130,8 +132,33 @@ it("clears people who left once the member list loads, in this organization only
   listMembers.mockResolvedValue({
     members: [{ id: "colleague", name: "C", email: "c@example.com" }],
   });
+  const now = "2026-01-01T00:00:00Z";
+  await testDb.db.insert(contentTopics).values({
+    id: "topic",
+    projectId: "project",
+    name: "Topic",
+    origin: "user",
+    recommendation: "new_page",
+    reasonKey: "not_scored",
+    score: 1,
+    createdAt: now,
+    updatedAt: now,
+  });
+  await testDb.db.insert(contentPlanItems).values({
+    id: "plan-item",
+    projectId: "project",
+    topicId: "topic",
+    authorUserId: "leaver",
+    dueDate: "2026-02-01",
+    placedBy: "user",
+    createdAt: now,
+    updatedAt: now,
+  });
 
   await assign("colleague");
+
+  const [item] = await testDb.db.select().from(contentPlanItems);
+  expect(item.authorUserId).toBeNull();
 
   expect(await assignees()).toEqual({
     new: "colleague",

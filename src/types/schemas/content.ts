@@ -75,6 +75,7 @@ export type ContentVersionKind = (typeof CONTENT_VERSION_KINDS)[number];
 
 export const CONTENT_SOURCE_EXCERPT_CHARS = 4000;
 export const CONTENT_MAX_SOURCE_CHARS = 50_000;
+export const CONTENT_MAX_BRIEF_CHARS = 20_000;
 
 export const UNVERIFIED_MARK_OPEN = "<mark data-unverified>";
 export const UNVERIFIED_MARK_CLOSE = "</mark>";
@@ -148,7 +149,7 @@ export const saveContentStepSchema = z.object({
   step: z.enum(["knowledge", "style", "brief", "prompt"]),
   documentIds: z.array(z.string().min(1)).max(50).optional(),
   style: z.enum(CONTENT_STYLE_KEYS).optional(),
-  briefMarkdown: z.string().max(20_000).optional(),
+  briefMarkdown: z.string().max(CONTENT_MAX_BRIEF_CHARS).optional(),
 });
 
 // Used by generateArticle and getItem.

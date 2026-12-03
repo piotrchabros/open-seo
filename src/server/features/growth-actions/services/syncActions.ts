@@ -80,7 +80,7 @@ export async function syncDueActions(): Promise<void> {
  * stored ones. Every stored action is planned, also without a candidate, so a
  * deleted finding is noticed.
  */
-async function upsertCandidates(
+export async function upsertCandidates(
   projectId: string,
   candidates: ActionCandidate[],
   opts: UpsertOptions,

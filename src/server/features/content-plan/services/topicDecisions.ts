@@ -70,6 +70,11 @@ export async function applyTopicAction(
     const target = topicOf(action.intoTopicId);
     if (!OPEN.includes(source.status) || !OPEN.includes(target.status))
       throw conflict();
+    if (source.status === "accepted" && target.status !== "accepted")
+      throw new AppError(
+        "CONFLICT",
+        "An accepted topic can only be merged into another accepted topic. Merge the other way round, or un-accept it first.",
+      );
     const { keepActionId } = action;
     if (keepActionId) {
       if (keepActionId !== source.actionId && keepActionId !== target.actionId)

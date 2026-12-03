@@ -52,6 +52,7 @@ import {
 } from "@/server/mcp/tools/fan-out-tools";
 import {
   buildContentTopicsTool,
+  getContentPlanTool,
   getContentTopicsTool,
   updateContentTopicTool,
 } from "@/server/mcp/tools/content-plan-tools";
@@ -440,6 +441,7 @@ export function registerOpenSeoTools(
   register(updateActionTool);
   register(buildContentTopicsTool);
   register(getContentTopicsTool);
+  register(getContentPlanTool);
   register(getFanOutQueriesTool);
   register(addFanOutQueryTool);
   register(getActionImpactTool);
