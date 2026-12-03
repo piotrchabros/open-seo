@@ -1,0 +1,70 @@
+import { hintFor } from "./hints";
+import { countMatches, parseKeyphrase } from "./keyphrase";
+import { languageFor } from "./language";
+import { readabilityRules } from "./rules/readability";
+import { seoRules } from "./rules/seo";
+import { scoreGroup } from "./score";
+import { buildTextModel } from "./text";
+import type {
+  ArticleCheck,
+  ArticleCheckInput,
+  HintContext,
+  Keyphrase,
+  RuleGroup,
+  RuleOutcome,
+} from "./types";
+
+export { RULE_COLORS, RULE_IDS, SCORE_COLORS } from "./types";
+export type { ArticleCheck, ArticleCheckInput, RuleId } from "./types";
+
+/** Runs every SEO and readability rule over the article. Pure and deterministic. */
+export function checkArticle(input: ArticleCheckInput): ArticleCheck {
+  const language = languageFor(input.language);
+  const model = buildTextModel(input.markdown, language, input.projectDomain);
+  const keyphrase = parseKeyphrase(input.keyphrase, language);
+  const synonyms = input.synonyms
+    .map((s) => parseKeyphrase(s, language))
+    .filter((k): k is Keyphrase => k !== null);
+  const keyphraseCount = keyphrase
+    ? countMatches(model.sentences, keyphrase)
+    : 0;
+  const density = model.words ? (keyphraseCount / model.words) * 100 : 0;
+
+  const hintContext: HintContext = {
+    hasKeyphrase: !!keyphrase,
+    oneWordKeyphrase: keyphrase?.stems.length === 1,
+    usedTitles: input.usedKeyphrases.map((u) => u.title),
+  };
+  const group = (outcomes: RuleOutcome[]): RuleGroup => {
+    const rules = outcomes.map((o) => ({
+      ...o,
+      hint: hintFor(o, hintContext),
+    }));
+    return { score: scoreGroup(rules), rules };
+  };
+
+  return {
+    seo: group(
+      seoRules({
+        input,
+        model,
+        language,
+        keyphrase,
+        synonyms,
+        keyphraseCount,
+        density,
+      }),
+    ),
+    readability: group(readabilityRules(model, language)),
+    stats: {
+      words: model.words,
+      sentences: model.sentences.length,
+      paragraphs: model.paragraphs.length,
+      images: model.images.length,
+      internalLinks: model.links.filter((l) => l.kind === "internal").length,
+      outboundLinks: model.links.filter((l) => l.kind === "outbound").length,
+      keyphraseCount,
+      density: Math.round(density * 100) / 100,
+    },
+  };
+}
