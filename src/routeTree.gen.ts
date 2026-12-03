@@ -79,6 +79,7 @@ import { Route as AppPProjectIdTrafficRouteImport } from './routes/_app/p/$proje
 import { Route as ApiGa4OauthCallbackRouteImport } from './routes/api/ga4/oauth/callback'
 import { Route as ApiGscOauthCallbackRouteImport } from './routes/api/gsc/oauth/callback'
 import { Route as AppPProjectIdAiVisibilityIndexRouteImport } from './routes/_app/p/$projectId/ai-visibility/index'
+import { Route as AppPProjectIdAiVisibilityFanOutRouteImport } from './routes/_app/p/$projectId/ai-visibility/fan-out'
 import { Route as AppPProjectIdAiVisibilityResearchRouteImport } from './routes/_app/p/$projectId/ai-visibility/research'
 import { Route as AppPProjectIdAuditIndexRouteImport } from './routes/_app/p/$projectId/audit/index'
 import { Route as AppPProjectIdContentNewRouteImport } from './routes/_app/p/$projectId/content_.new'
@@ -461,6 +462,12 @@ const AppPProjectIdAiVisibilityIndexRoute =
     path: '/',
     getParentRoute: () => AppPProjectIdAiVisibilityRoute,
   } as any)
+const AppPProjectIdAiVisibilityFanOutRoute =
+  AppPProjectIdAiVisibilityFanOutRouteImport.update({
+    id: '/fan-out',
+    path: '/fan-out',
+    getParentRoute: () => AppPProjectIdAiVisibilityRoute,
+  } as any)
 const AppPProjectIdAiVisibilityResearchRoute =
   AppPProjectIdAiVisibilityResearchRouteImport.update({
     id: '/research',
@@ -656,6 +663,7 @@ export interface FileRoutesByFullPath {
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/p/$projectId/': typeof AppPProjectIdIndexRoute
+  '/p/$projectId/ai-visibility/fan-out': typeof AppPProjectIdAiVisibilityFanOutRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
@@ -740,6 +748,7 @@ export interface FileRoutesByTo {
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/p/$projectId': typeof AppPProjectIdIndexRoute
+  '/p/$projectId/ai-visibility/fan-out': typeof AppPProjectIdAiVisibilityFanOutRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
@@ -835,6 +844,7 @@ export interface FileRoutesById {
   '/api/ga4/oauth/callback': typeof ApiGa4OauthCallbackRoute
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/_app/p/$projectId/': typeof AppPProjectIdIndexRoute
+  '/_app/p/$projectId/ai-visibility/fan-out': typeof AppPProjectIdAiVisibilityFanOutRoute
   '/_app/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/_app/p/$projectId/content_/new': typeof AppPProjectIdContentNewRoute
   '/_app/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
@@ -928,6 +938,7 @@ export interface FileRouteTypes {
     | '/api/ga4/oauth/callback'
     | '/api/gsc/oauth/callback'
     | '/p/$projectId/'
+    | '/p/$projectId/ai-visibility/fan-out'
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/content/new'
     | '/p/$projectId/local-seo/$trackerId'
@@ -1012,6 +1023,7 @@ export interface FileRouteTypes {
     | '/api/ga4/oauth/callback'
     | '/api/gsc/oauth/callback'
     | '/p/$projectId'
+    | '/p/$projectId/ai-visibility/fan-out'
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/content/new'
     | '/p/$projectId/local-seo/$trackerId'
@@ -1106,6 +1118,7 @@ export interface FileRouteTypes {
     | '/api/ga4/oauth/callback'
     | '/api/gsc/oauth/callback'
     | '/_app/p/$projectId/'
+    | '/_app/p/$projectId/ai-visibility/fan-out'
     | '/_app/p/$projectId/ai-visibility/research'
     | '/_app/p/$projectId/content_/new'
     | '/_app/p/$projectId/local-seo/$trackerId'
@@ -1657,6 +1670,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdAiVisibilityIndexRouteImport
       parentRoute: typeof AppPProjectIdAiVisibilityRoute
     }
+    '/_app/p/$projectId/ai-visibility/fan-out': {
+      id: '/_app/p/$projectId/ai-visibility/fan-out'
+      path: '/fan-out'
+      fullPath: '/p/$projectId/ai-visibility/fan-out'
+      preLoaderRoute: typeof AppPProjectIdAiVisibilityFanOutRouteImport
+      parentRoute: typeof AppPProjectIdAiVisibilityRoute
+    }
     '/_app/p/$projectId/ai-visibility/research': {
       id: '/_app/p/$projectId/ai-visibility/research'
       path: '/research'
@@ -1829,6 +1849,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 )
 
 interface AppPProjectIdAiVisibilityRouteChildren {
+  AppPProjectIdAiVisibilityFanOutRoute: typeof AppPProjectIdAiVisibilityFanOutRoute
   AppPProjectIdAiVisibilityResearchRoute: typeof AppPProjectIdAiVisibilityResearchRoute
   AppPProjectIdAiVisibilityIndexRoute: typeof AppPProjectIdAiVisibilityIndexRoute
   AppPProjectIdAiVisibilityPromptsPromptIdRoute: typeof AppPProjectIdAiVisibilityPromptsPromptIdRoute
@@ -1836,6 +1857,7 @@ interface AppPProjectIdAiVisibilityRouteChildren {
 
 const AppPProjectIdAiVisibilityRouteChildren: AppPProjectIdAiVisibilityRouteChildren =
   {
+    AppPProjectIdAiVisibilityFanOutRoute: AppPProjectIdAiVisibilityFanOutRoute,
     AppPProjectIdAiVisibilityResearchRoute:
       AppPProjectIdAiVisibilityResearchRoute,
     AppPProjectIdAiVisibilityIndexRoute: AppPProjectIdAiVisibilityIndexRoute,

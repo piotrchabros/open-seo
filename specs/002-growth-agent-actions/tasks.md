@@ -1017,25 +1017,25 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 ### PR F2: page, export and add to plan
 
-- [ ] T133 [US8] (F2) Implement `src/server/features/ai-visibility/services/aiFanOut.ts` with the reads in `src/server/features/ai-visibility/repositories/aiFanOutRepository.ts`, `AI_FAN_OUT_ENGINES` in `src/shared/ai-visibility.ts`, and the schemas in `src/types/schemas/fanOut.ts`. Implements FR-402, FR-403, FR-406 and R17. Depends on T131, T106.
+- [x] T133 [US8] (F2) Implement `src/server/features/ai-visibility/services/aiFanOut.ts` with the reads in `src/server/features/ai-visibility/repositories/aiFanOutRepository.ts`, `AI_FAN_OUT_ENGINES` in `src/shared/ai-visibility.ts`, and the schemas in `src/types/schemas/fanOut.ts`. Implements FR-402, FR-403, FR-406 and R17. Depends on T131, T106.
   - Coverage X of Y is answers with at least one row ÷ answered answers, per engine. Prompt, engine and date come from joins. Google AI Overview and AI Mode start as unsupported.
-- [ ] T134 [US8] (F2) Add the query to a topic in `src/server/features/content-plan/services/ContentTopicService.ts`, and read `ai_fan_out_queries` in the `collect-stored` step of `src/server/features/content-plan/services/topicBuildJob.ts`. Implements FR-310, FR-404 and R15, R17. Depends on T133.
+- [x] T134 [US8] (F2) Add the query to a topic in `src/server/features/content-plan/services/ContentTopicService.ts`, and read `ai_fan_out_queries` in the `collect-stored` step of `src/server/features/content-plan/services/topicBuildJob.ts`. Implements FR-310, FR-404 and R15, R17. Depends on T133.
   - The query becomes one `content_topic_keywords` row with source `fan_out`, joined to a matching topic or opening a new one with origin `fan_out`. The unique index on `(project_id, keyword)` makes a second add return `alreadyAdded: true`. The calendar is not touched.
-- [ ] T135 [US8] (F2) Add tests in `src/server/features/ai-visibility/services/aiFanOut.test.ts`. Covers FR-402, FR-404, FR-406 and SC-010. Depends on T134.
+- [x] T135 [US8] (F2) Add tests in `src/server/features/ai-visibility/services/aiFanOut.test.ts`. Covers FR-402, FR-404, FR-406 and SC-010. Depends on T134.
   - One of two answers with queries gives coverage 1 of 2. An unsupported engine is labelled and never counted as 0. Two adds leave one keyword with source `fan_out`.
-- [ ] T136 [US8] (F2) Add two server functions in `src/serverFunctions/fanOut.ts`. Implements FR-004, FR-403 and FR-404. Depends on T134.
+- [x] T136 [US8] (F2) Add two server functions in `src/serverFunctions/fanOut.ts`. Implements FR-004, FR-403 and FR-404. Depends on T134.
   - **`getFanOutQueries`** (GET). Input beyond `projectId`: `engine?, promptId?, from?, to?, q?, sort?`. Output: `{ coverage[{ engine, supported, collected, answered }], rows[] }`. Errors: none extra. Cost: Free. Reads stored queries only.
     - "collected" means an answer has at least one stored query row. A missing or empty field reads "not collected" and is excluded from counts. Coverage is answers with rows out of answered answers. Engines that do not provide queries (Google AI Overview and AI Mode at the start) show `supported: false` and the label "This engine does not provide queries". The list of engines that provide them is `AI_FAN_OUT_ENGINES`.
   - **`addFanOutQuery`** (POST). Input beyond `projectId`: `query`. Output: `{ topicId, alreadyAdded }`. Errors: none extra. Cost: Free
     - Stores the query as a topic keyword with source `fan_out`, and joins it to a matching topic or opens a new one. The calendar follows only when the topic is accepted. A second add of the same query returns `alreadyAdded: true`.
     - Adding to the plan means adding a topic (FR-404).
-- [ ] T137 [US8] (F2) Build `src/client/features/ai-visibility/FanOutQueries.tsx` and the route `src/routes/_app/p/$projectId/ai-visibility/fan-out.tsx`, and link it from `src/client/navigation/items.ts`. Implements FR-004, FR-402, FR-403, FR-404 and FR-406. Depends on T136.
+- [x] T137 [US8] (F2) Build `src/client/features/ai-visibility/FanOutQueries.tsx` and the route `src/routes/_app/p/$projectId/ai-visibility/fan-out.tsx`, and link it from `src/client/navigation/items.ts`. Implements FR-004, FR-402, FR-403, FR-404 and FR-406. Depends on T136.
   - Columns: query, prompt, engine, number of answers, last date. Show coverage per engine, "not collected", "This engine does not provide queries" and the date collection started. Search, filters, CSV and Add to plan.
-- [ ] T138 [US8] (F2) Add `get_fan_out_queries` and `add_fan_out_query` in `src/server/mcp/tools/fan-out-tools.ts` and register them in `src/server/mcp/server.ts`. Implements FR-206, FR-404 and R21. Depends on T134.
+- [x] T138 [US8] (F2) Add `get_fan_out_queries` and `add_fan_out_query` in `src/server/mcp/tools/fan-out-tools.ts` and register them in `src/server/mcp/server.ts`. Implements FR-206, FR-404 and R21. Depends on T134.
   - **`get_fan_out_queries`**. Inputs beyond `projectId`: filters, paging. Output: coverage and rows. Annotations: readOnly. Billing: free. Confirmation: none.
   - **`add_fan_out_query`**. Inputs beyond `projectId`: `query`. Output: `{ topicId, alreadyAdded }`. Annotations: not read-only. Billing: free. Confirmation: none.
-- [ ] T139 [US8] (F2) Bump the patch version once in the three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json` files for the two fan-out tools (R22). Depends on T138.
-- [ ] T140 [US8] (F2) Run the free checks of the US8 section of `specs/002-growth-agent-actions/quickstart.md` and `verify-local-mcp` for both tools. Covers SC-005 and SC-010. Depends on T137, T135, T132, T139.
+- [x] T139 [US8] (F2) Bump the patch version once in the three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json` files for the two fan-out tools (R22). Depends on T138.
+- [x] T140 [US8] (F2) Run the free checks of the US8 section of `specs/002-growth-agent-actions/quickstart.md` and `verify-local-mcp` for both tools. Covers SC-005 and SC-010. Depends on T137, T135, T132, T139.
   - The object returned by `aiTrackingTaskBody` is unchanged. The comparison is not part of this check.
 
 **Checkpoint**: Stage 3 is complete. The page is announced only after one real response confirmed the field (T163).

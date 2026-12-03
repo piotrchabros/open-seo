@@ -836,6 +836,30 @@
         "destructive_justification": "Only reads topics."
       }
     },
+    "get_fan_out_queries": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads the collected fan-out queries to the caller and changes nothing.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads fan-out queries."
+      }
+    },
+    "add_fan_out_query": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Adds a collected fan-out query to a content topic of the project.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only adds a keyword to a topic; it never moves or deletes existing user-authored data."
+      }
+    },
     "update_content_topic": {
       "annotations": {
         "readOnlyHint": false,
