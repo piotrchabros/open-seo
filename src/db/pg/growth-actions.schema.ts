@@ -27,6 +27,12 @@ import {
   RECHECK_OUTCOMES,
   RECHECK_STATUSES,
 } from "@/types/schemas/growthActions";
+import {
+  CONTENT_TOPIC_ORIGINS,
+  CONTENT_TOPIC_STATUSES,
+  TOPIC_REASON_KEYS,
+  TOPIC_RECOMMENDATIONS,
+} from "@/types/schemas/contentPlan";
 import { aiObservations, aiPrompts } from "./ai-visibility.schema";
 import { projects } from "./app.schema";
 import { audits } from "./audit.schema";
@@ -45,6 +51,8 @@ export const growthSettings = pgTable("growth_settings", {
   actionsSyncedAt: text("actions_synced_at"),
   // Search Console period for the content plan: 28, 90 or 180.
   cannibalizationDays: integer("cannibalization_days").notNull().default(90),
+  // Content plan topics per month, 1 to 60; the UI shows 4 when null.
+  monthlyCapacity: integer("monthly_capacity"),
 });
 
 export const growthActions = pgTable(
@@ -127,6 +135,56 @@ export const growthActions = pgTable(
   ],
 );
 
+// Pinned, rejected, accepted, merged and edited topics are never changed by a
+// refresh.
+export const contentTopics = pgTable(
+  "content_topics",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    origin: text("origin", { enum: CONTENT_TOPIC_ORIGINS }).notNull(),
+    intent: text("intent"),
+    status: text("status", { enum: CONTENT_TOPIC_STATUSES })
+      .notNull()
+      .default("active"),
+    // No FK: the Every App move and the Postgres copy do not guarantee that a
+    // merge target is inserted first. Topics go only with their project.
+    mergedIntoTopicId: text("merged_into_topic_id"),
+    pinned: boolean("pinned").notNull().default(false),
+    editedByUser: boolean("edited_by_user").notNull().default(false),
+    recommendation: text("recommendation", {
+      enum: TOPIC_RECOMMENDATIONS,
+    }).notNull(),
+    reasonKey: text("reason_key", { enum: TOPIC_REASON_KEYS }).notNull(),
+    targetUrl: text("target_url"),
+    targetUrlKey: text("target_url_key"),
+    score: integer("score").notNull(),
+    // 0 to 1; null means missing, never shown as 0.
+    factorDemand: real("factor_demand"),
+    factorDifficulty: real("factor_difficulty"),
+    factorCompetitorGap: real("factor_competitor_gap"),
+    factorFit: real("factor_fit"),
+    factorAiVisibility: real("factor_ai_visibility"),
+    factorConfidence: real("factor_confidence"),
+    actionId: text("action_id").references(() => growthActions.id, {
+      onDelete: "set null",
+    }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("content_topics_action_idx").on(t.actionId),
+    index("content_topics_project_status_score_idx").on(
+      t.projectId,
+      t.status,
+      t.score,
+    ),
+  ],
+);
+
 export const growthActionSources = pgTable(
   "growth_action_sources",
   {
@@ -157,6 +215,10 @@ export const growthActionSources = pgTable(
     issueType: text("issue_type"),
     // For an audit source: completed_at of the newest audit evaluated for it.
     lastSeenAt: text("last_seen_at").notNull(),
+    // Set for a topic source (`topic:<id>`).
+    topicId: text("topic_id").references(() => contentTopics.id, {
+      onDelete: "set null",
+    }),
   },
   (t) => [
     uniqueIndex("growth_action_sources_project_key_idx").on(
@@ -169,6 +231,7 @@ export const growthActionSources = pgTable(
     ),
     index("growth_action_sources_schema_rec_idx").on(t.schemaRecommendationId),
     index("growth_action_sources_audit_idx").on(t.auditId),
+    index("growth_action_sources_topic_idx").on(t.topicId),
   ],
 );
 

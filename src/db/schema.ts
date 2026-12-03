@@ -263,6 +263,7 @@ export const {
   growthActionMeasurements,
   contentTopicBuilds,
   contentTopics,
+  contentPlanItems,
   contentTopicKeywords,
   contentKeywordSources,
   contentKeywordPages,

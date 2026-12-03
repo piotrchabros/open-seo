@@ -108,7 +108,7 @@ const REASONS: Record<string, string> = {
     "Ads were collected for this prompt and none were shown. This is for information only.",
 };
 
-const isLive = (status: ItemRow["status"] | null) =>
+export const isLive = (status: ItemRow["status"] | null) =>
   status === "published" || status === "tracked";
 
 const pageUrlOf = (row: ContentRow) => row.itemPublicationUrl ?? row.url;

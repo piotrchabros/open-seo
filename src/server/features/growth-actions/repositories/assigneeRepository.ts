@@ -1,6 +1,12 @@
 import { and, eq, inArray, isNotNull, notExists } from "drizzle-orm";
 import { db } from "@/db";
-import { growthActions, member, projects, user } from "@/db/schema";
+import {
+  contentPlanItems,
+  growthActions,
+  member,
+  projects,
+  user,
+} from "@/db/schema";
 
 // D1 allows 100 bound parameters per statement: the chunk plus the organization id.
 const CLEAR_CHUNK_SIZE = 90;
@@ -24,7 +30,7 @@ async function listUsersWithoutMembership() {
 }
 
 async function listAssignedUserIds(organizationId: string): Promise<string[]> {
-  const rows = await db
+  const actionRows = await db
     .selectDistinct({ userId: growthActions.assigneeUserId })
     .from(growthActions)
     .innerJoin(projects, eq(projects.id, growthActions.projectId))
@@ -34,10 +40,24 @@ async function listAssignedUserIds(organizationId: string): Promise<string[]> {
         isNotNull(growthActions.assigneeUserId),
       ),
     );
-  return rows.flatMap((row) => (row.userId ? [row.userId] : []));
+  const authorRows = await db
+    .selectDistinct({ userId: contentPlanItems.authorUserId })
+    .from(contentPlanItems)
+    .innerJoin(projects, eq(projects.id, contentPlanItems.projectId))
+    .where(
+      and(
+        eq(projects.organizationId, organizationId),
+        isNotNull(contentPlanItems.authorUserId),
+      ),
+    );
+  const ids = new Set<string>();
+  for (const { userId } of [...actionRows, ...authorRows]) {
+    if (userId) ids.add(userId);
+  }
+  return [...ids];
 }
 
-/** Nulls the assignee of these people on actions in the organization's projects. */
+/** Nulls these people on actions and plan items in the organization's projects. */
 async function clearAssignees(
   organizationId: string,
   userIds: string[],
@@ -48,16 +68,23 @@ async function clearAssignees(
     .from(projects)
     .where(eq(projects.organizationId, organizationId));
   for (let i = 0; i < userIds.length; i += CLEAR_CHUNK_SIZE) {
+    const chunk = userIds.slice(i, i + CLEAR_CHUNK_SIZE);
     await db
       .update(growthActions)
       .set({ assigneeUserId: null, updatedAt: now })
       .where(
         and(
-          inArray(
-            growthActions.assigneeUserId,
-            userIds.slice(i, i + CLEAR_CHUNK_SIZE),
-          ),
+          inArray(growthActions.assigneeUserId, chunk),
           inArray(growthActions.projectId, organizationProjects),
+        ),
+      );
+    await db
+      .update(contentPlanItems)
+      .set({ authorUserId: null, updatedAt: now })
+      .where(
+        and(
+          inArray(contentPlanItems.authorUserId, chunk),
+          inArray(contentPlanItems.projectId, organizationProjects),
         ),
       );
   }
