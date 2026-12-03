@@ -1,17 +1,17 @@
 ---
 title: "Actions"
-description: "Keep, assign and finish the work your checks found, then see what changed in your AI visibility, search clicks and rankings after each action was done."
+description: "Find, assign and finish the work that improves your visibility, then see what changed in your AI visibility, search clicks and rankings after each action was done."
 ---
 
 Actions collect what your checks found into one list of work: site audit issues, schema and content recommendations, and cited pages that name your competitors but not you. You keep the ones worth doing, assign them, do the work, and later compare the numbers from before and after.
 
-Open **Actions** in the sidebar, under Overview. The page has four tabs: **Review**, **Tasks**, **Issues** and **Impact**.
+Open **Actions** in the sidebar, under Overview. The page has five tabs: **Review**, **Tasks**, **Issues**, **Analysis** and **Impact**.
 
 ## Before you start
 
 Run at least one check, or the list stays empty. The empty page offers **Run a site audit**, **Check schema markup** and **Track prompts**.
 
-Reading and organizing actions needs no API key and spends no credits. A few steps do cost something, and each one says so below. Writing an article or a message draft with a model needs an OpenRouter key on self-hosted installs.
+Reading and organizing actions needs no API key and spends no credits. A few steps do cost something, and each one says so below. Writing an article or a message draft with a model needs an OpenRouter key on self-hosted installs. An [analysis](#analysis) uses no credits and needs no model key. The [AI Agent](#ai-agent) uses credits on hosted OpenSEO and needs a model key on self-hosted installs.
 
 Actions come from several places, for example:
 
@@ -21,8 +21,9 @@ Actions come from several places, for example:
 - Topics you accept in the [content studio](/docs/content-studio#plan) get a Content or Optimize action.
 - Pages that AI answers cite, found to name a competitor but not you, become Outreach actions.
 - Statements in AI answers that a [brand analysis](/docs/brand-analysis) found to contradict your own information become Facts actions, one per prompt and contradicted section.
+- A growth [analysis](#analysis) you start can propose more, such as prompts where AI answers name a competitor and not you, or pages that lost search clicks.
 
-You can also create actions yourself. The same problem on the same target is always one action, even when several sources report it. The list refreshes when you open it and once a day, and refreshing never spends credits.
+You can also create actions yourself. The same problem on the same target is always one action, even when several sources report it. The list refreshes when you open it and once a day, and refreshing never spends credits. Findings that only an analysis reports change when you run the next one.
 
 ## Review
 
@@ -30,7 +31,7 @@ New findings arrive as proposals in **Review**, grouped by theme with the best o
 
 To go through many at once, search or filter the list, then use **Keep all** or **Dismiss all** at the top. They act on the filtered list only, and dismissing asks you to confirm first. Each theme has the same pair of buttons.
 
-Keeping an action moves it to your task list as Open. Dismissing it hides it. A dismissed action comes back to Review if the problem it described was solved and then returns, or if its opportunity rises a level.
+Keeping an action moves it to your task list as Open. Dismissing it hides it. A dismissed action comes back to Review if the problem it described was solved and then returns, or if its opportunity rises a level. A dismissed action that only an analysis reported returns only when its opportunity rises a level.
 
 ## Tasks
 
@@ -50,6 +51,47 @@ Select **Create action** to add your own: a title, a type, and optionally a reas
 
 **Issues** shows what your newest completed audit found for each host: the issue, its severity, how many pages it affects and which action covers it. Expand a row to see the first 100 affected pages, or open the full audit.
 
+## Analysis
+
+An analysis looks across the data your project already has and proposes what to work on next.
+
+1. Open the **Analysis** tab and select **Start analysis**.
+2. Read the confirmation. It shows the cost, the data it will use, and the sources that are not set up with what each would add.
+3. Select **Start analysis** again. You can leave the page while it runs.
+
+Analyses are free and don't ask for a spending limit. Titles, reasons and the summary are standard English text from fixed rules, even if you have a model key. An analysis starts no checks and buys no data. It reads your saved results, plus Search Console and Google Analytics if you connected them.
+
+It proposes work when it finds one of these:
+
+| Data           | Proposes an action when                                                                                                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI visibility  | Over 28 days, a tracked competitor is mentioned in at least 2 answers to a prompt and you are in none, or your visibility or citation rate fell 20 points or more from the 28 days before |
+| Search Console | A page averages position 4 to 20 with at least 50 impressions, lost at least 10 clicks and 30% of its clicks, or fell 5 or more positions                                                 |
+| Rank tracking  | A keyword fell 5 or more positions compared with a check at least a week older, in a tracker for your own domain                                                                          |
+| AI readiness   | A checked page fails a readiness check                                                                                                                                                    |
+| AI traffic     | AI bots got 4xx or 5xx errors at least 3 times on a page in 28 days                                                                                                                       |
+| Content topics | A topic you haven't decided on calls for a new or better page                                                                                                                             |
+
+Search Console periods are 28 days and end three days ago, because its data arrives late. Google Analytics proposes nothing itself. How often a page brings key events affects its rank. Findings from site audits, schema, indexing, cited pages and brand analysis are already in your list, and the analysis ranks them with the rest.
+
+### Read the result
+
+From top to bottom, the result shows:
+
+- A summary of how much data was used and where to start.
+- Top steps, the best three of all your proposed, open and in-progress actions. They can include work you already kept.
+- A table that ranks the actions and marks each one New, Returned or Already listed. Expand a row for its evidence.
+- A **Data used and missing** list of all 12 sources, each marked Used, No data, Not set up or Could not be read.
+- **Past analyses**, which lists the newest 200. You can't delete one.
+
+An analysis adds at most 10 new or returned proposals. Proposals from earlier analyses that still wait in Review count toward the 10. Keep or dismiss them in **Review** as usual. Running it again on the same data adds no duplicates.
+
+**Small sample** means fewer than 10 AI answers or fewer than 100 search impressions. OpenSEO still proposes the action but ranks it lower. If the project has no data at all, the analysis suggests what to connect or run first.
+
+### If a run stops early
+
+Only one analysis runs per project at a time. **Partial** means a data source could not be read. The rest of the result is usable, and **Run again** starts a new one. **Interrupted** means the run stopped. Select **Resume** to continue it, or **Start a new analysis**.
+
 ## Next steps
 
 Open an action and its **Next step** panel offers the one thing to do next. Proposals have none until you keep them, and Other actions have none at all. What the step does depends on the type.
@@ -65,6 +107,8 @@ Open an action and its **Next step** panel offers the one thing to do next. Prop
 | Outreach  | A message you copy and send                                                       | Template is free, a model draft is paid                                                      |
 
 Starting a Content, Optimize or Indexing step moves an Open action to In progress. Without a model key the article buttons are disabled, with a link to set one up.
+
+Technical and Schema actions that come only from an analysis have no **Re-check**. Follow the steps, then mark the action done.
 
 ### Technical re-check
 
@@ -105,7 +149,9 @@ OpenSEO closes actions that solve themselves, but only when the data shows the p
 - A proposal whose problem is gone becomes **No longer applies**.
 - An action you kept becomes Done, labelled "Resolved automatically", when the work shows up: the article was published, the URL was submitted or indexed, the revision was published, or a later check finds your brand on the cited page.
 - A kept action is not completed just because a source stopped reporting it. It shows "No longer reported" and waits for you. An audit only counts as proof when it read the whole site, so an audit that stopped early or hit blocked or failing pages proves nothing.
-- A Done or Measured action returns to Open if its problem was truly solved and then found again.
+- A Done or Measured action returns to Open if its problem was truly solved and then found again. Actions that only an analysis reported stay done, apart from suggestions to connect or run a data source.
+- If a later analysis read the source in full and no longer finds the problem, the proposal becomes **No longer applies** and a kept action shows "No longer reported".
+- A kept action that only an analysis reported doesn't complete itself. Mark it done when the work is finished. Suggestions to connect or run a data source are the exception: they close when a later analysis finds that source set up.
 - Dismissing or finishing a content or schema action here updates the matching recommendation, and the other way round.
 - If no answer cites an Outreach page for 90 days, an unkept proposal is withdrawn. A kept one stays.
 
@@ -133,13 +179,39 @@ Reading the numbers:
 - A page checkpoint due while Search Console is not connected closes for good, and connecting later does not reopen it. Other Search Console failures retry daily for a week.
 - The change shown is the change after the action, over equal periods. Other changes, such as seasonality, a core update or another page edit, can move the same numbers, so the figure doesn't prove that the action caused the change.
 
+## AI Agent
+
+The AI Agent is a chat inside OpenSEO that works on the current project. Open **AI Agent** in the sidebar, under Overview. It can read your data and actions, look up keywords, competitors and backlinks, read web pages, and add or change actions once you approve.
+
+To talk through an analysis, open a completed or partial one and select **Discuss in AI Agent**. A new chat opens with the summary, up to 20 ranked actions, and the data used and missing. Opening it costs nothing, and each click starts another chat.
+
+### Approve or decline
+
+The chat shows a card before it adds or changes an action, runs an action's next step, or starts or schedules a larger check such as a site audit, rank check, AI visibility check or brand analysis. The card says what will happen and what it costs. Nothing runs until you select **Approve**. **Decline** cancels the request.
+
+- OpenSEO works out the effect and cost on the card. The model doesn't write them.
+- Some work has no estimate up front. The card then explains how it is billed.
+- One approval covers the one request on the card. If that request turns on a schedule, its checks repeat and cost until you pause them.
+- You can't send a message while a card waits.
+- If an approved request is cut off, check whether it ran before you ask again.
+
+Some things run without a card. Lookups such as keyword data, search results, backlinks and Maps rank grids run right away and use credits. The chat can also update project context, save and remove keywords, remove or pin tracked keywords, change a prompt's rating, and dismiss schema recommendations.
+
+### What it can't do
+
+It can't save or share [reports](/docs/reports), write or optimize articles, build content topics, or read the content plan or Impact. Use those pages, or [connect your own assistant](/docs/mcp).
+
+### Cost and history
+
+On hosted OpenSEO every reply uses credits for the model, on top of any lookups. On self-hosted installs your own providers bill you. Chats belong to one project, and only you see yours. **Archive chat** hides a chat and keeps its messages, and you can't bring it back.
+
 ## Use it from an AI assistant
 
-Your assistant can list and read actions, create and update them, run a next step and read Impact. See [MCP tools](/docs/mcp-tools). It can save an Outreach draft you wrote together, but it cannot run the paid model draft or the brand check.
+An assistant connected over MCP can list and read actions, create and update them, run a next step, run and read an analysis, and read Impact. See [MCP tools](/docs/mcp-tools). It can save an Outreach draft you wrote together, but it cannot run the paid model draft or the brand check.
 
 ## Self-hosting
 
-The page itself works without keys. Writing articles and model drafts need `OPENROUTER_API_KEY` and are billed to your own provider account. Model drafts are unavailable with a custom `OPENROUTER_BASE_URL`, because OpenSEO can't cap the price there. On Every App, the gateway's model access replaces the key. The checks that feed the list, such as prompt tracking and rank tracking, need their own keys. Impact for pages needs Search Console.
+The page itself works without keys. Writing articles and model drafts need `OPENROUTER_API_KEY` and are billed to your own provider account. Model drafts are unavailable with a custom `OPENROUTER_BASE_URL`, because OpenSEO can't cap the price there. The AI Agent also needs `OPENROUTER_API_KEY`, and it works with a custom base URL. On Every App, the gateway's model access replaces the key. The checks that feed the list, such as prompt tracking and rank tracking, need their own keys. Impact for pages needs Search Console.
 
 ## Related pages
 
