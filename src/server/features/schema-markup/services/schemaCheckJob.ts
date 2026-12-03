@@ -33,7 +33,7 @@ import {
   type SchemaReasonKey,
 } from "@/types/schemas/schemaMarkup";
 
-const SITE_MAX_PAGES = 50;
+export const SITE_MAX_PAGES = 50;
 const AUDIT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 export const CHECK_STOPPED_ERROR =
   "The check stopped before this page was checked.";

@@ -5,7 +5,7 @@ import { assignableMembersQueryOptions, type ActionDetail } from "./queries";
 
 const ACTOR_LABELS: Record<ActionActorKind, string> = {
   user: "Unknown member",
-  agent: "Agent",
+  agent: "AI Agent",
   mcp: "MCP client",
   analysis: "Analysis",
   system: "System",

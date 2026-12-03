@@ -11,8 +11,11 @@ export function ChatComposer({
   busy,
   onSend,
   onStop,
+  blockedHint,
 }: {
   busy: boolean;
+  /** Typing stays possible, sending does not; the hint says why. */
+  blockedHint?: string;
   onSend: (text: string) => void;
   /** Cancels the running turn; while busy the send button becomes Stop. */
   onStop: () => void;
@@ -21,7 +24,7 @@ export function ChatComposer({
 
   function submit() {
     const text = value.trim();
-    if (!text || busy) return;
+    if (!text || busy || blockedHint) return;
     onSend(text);
     setValue("");
   }
@@ -40,6 +43,9 @@ export function ChatComposer({
 
   return (
     <form onSubmit={handleSubmit}>
+      {blockedHint ? (
+        <p className="mb-2 text-xs text-muted-foreground">{blockedHint}</p>
+      ) : null}
       {/* InputGroup dims itself when it holds a disabled control. The empty
           composer disables only Send, so keep the field at full strength. */}
       <InputGroup className="items-end rounded-xl bg-card has-disabled:bg-card has-disabled:opacity-100 dark:has-disabled:bg-input/30">
@@ -48,7 +54,7 @@ export function ChatComposer({
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={handleKey}
           rows={1}
-          placeholder="Ask SAM to research, analyze, or track anything…"
+          placeholder="Ask the AI Agent to research, analyze, or track anything…"
           className="max-h-40 min-h-0 px-3 leading-relaxed"
         />
         <InputGroupAddon align="inline-end">
@@ -69,7 +75,7 @@ export function ChatComposer({
               size="icon-sm"
               className="rounded-full"
               aria-label="Send message"
-              disabled={!value.trim()}
+              disabled={!value.trim() || Boolean(blockedHint)}
             >
               <ArrowUp />
             </InputGroupButton>

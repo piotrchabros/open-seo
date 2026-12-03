@@ -5,6 +5,7 @@ import { useAgentChat } from "@cloudflare/think/react";
 import { useEffect, useRef, useState } from "react";
 import { findLast } from "remeda";
 import { toast } from "sonner";
+import { SamApprovalCard } from "@/client/features/sam/SamApprovalCard";
 import { ChatComposer } from "@/client/features/sam/ChatComposer";
 import { invalidateSamSessions } from "@/client/features/sam/samQueries";
 import {
@@ -33,7 +34,7 @@ function turnErrorMessage(error: Error | undefined): string {
   const code = getErrorCode(error);
   return code && code !== "INTERNAL_ERROR"
     ? getStandardErrorMessage(error)
-    : "SAM stopped before finishing this reply.";
+    : "The AI Agent stopped before finishing this reply.";
 }
 
 export function SamConversation({
@@ -56,6 +57,7 @@ export function SamConversation({
     clearHistory,
     status,
     stop,
+    addToolApprovalResponse,
     isRecovering,
     connectionError,
     error,
@@ -172,6 +174,13 @@ export function SamConversation({
     isBusy &&
     (lastMessage?.role !== "assistant" ||
       !messageHasVisibleContent(lastMessage));
+  // Sending while one of several parallel approvals is answered and another is
+  // not would leave a tool call without a result, so wait for all of them.
+  const awaitingApproval = messages.some((message) =>
+    message.parts.some(
+      (part) => "state" in part && part.state === "approval-requested",
+    ),
+  );
   const showSuggestions = messages.length === 0 && !isBusy;
 
   return (
@@ -198,10 +207,10 @@ export function SamConversation({
           {messages.length === 0 ? (
             <div className="space-y-2 text-sm text-foreground/80">
               <p>
-                Hey, I’m SAM — your in-app SEO agent. I can research keywords,
-                size up competitors, read your SERPs, backlinks, rank tracking
-                and Search Console, and turn it into next steps for this
-                project.
+                Hey, I’m the AI Agent — your in-app SEO agent. I can research
+                keywords, size up competitors, read your SERPs, backlinks, rank
+                tracking and Search Console, and turn it into next steps for
+                this project.
               </p>
               <p>Ask me anything, or start with one of these:</p>
             </div>
@@ -226,6 +235,29 @@ export function SamConversation({
                   ? (newText) => void editAndResend(message.id, newText)
                   : undefined
               }
+              renderApproval={(part) => {
+                const approvalId =
+                  "approval" in part ? part.approval?.id : undefined;
+                return approvalId ? (
+                  <SamApprovalCard
+                    projectId={projectId}
+                    toolName={part.type.replace(/^tool-/, "")}
+                    input={"input" in part ? part.input : undefined}
+                    onRespond={(approved) => {
+                      captureClientEvent("sam:approval_response", {
+                        session_id: sessionId,
+                        project_id: projectId,
+                        tool: part.type.replace(/^tool-/, ""),
+                        approved,
+                      });
+                      void addToolApprovalResponse({
+                        id: approvalId,
+                        approved,
+                      });
+                    }}
+                  />
+                ) : null;
+              }}
             />
           ))}
 
@@ -278,7 +310,7 @@ export function SamConversation({
             <div className="mb-2">
               <ErrorState
                 variant="inline"
-                message="Lost the connection to SAM."
+                message="Lost the connection to the AI Agent."
                 action={
                   <Button
                     variant="outline"
@@ -295,6 +327,11 @@ export function SamConversation({
           ) : null}
           <ChatComposer
             busy={isBusy}
+            blockedHint={
+              awaitingApproval
+                ? "Approve or decline the request above first."
+                : undefined
+            }
             onSend={sendText}
             onStop={() => void stop()}
           />
