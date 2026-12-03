@@ -8,7 +8,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { aiVisibilityKey } from "@/client/features/ai-visibility/shared";
 import { growthActionsQueryKey } from "@/client/features/growth-actions/queryKey";
-import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import {
+  getErrorCode,
+  getStandardErrorMessage,
+} from "@/client/lib/error-messages";
 import {
   createContentItem,
   createContentItemFromUpload,
@@ -19,7 +22,14 @@ import {
   saveContentStep,
   setContentRecommendationStatus,
 } from "@/serverFunctions/content";
+import {
+  estimateTopicBuild,
+  getContentTopic,
+  getContentTopics,
+  updateContentTopic,
+} from "@/serverFunctions/contentPlan";
 import type { ContentItemView } from "@/types/schemas/content";
+import type { ContentTopicAction } from "@/types/schemas/contentPlan";
 
 export const contentQueryKey = (projectId: string) =>
   ["content", projectId] as const;
@@ -218,6 +228,53 @@ export function useRequestIndexing(projectId: string) {
     onError: (error) => {
       toast.error(
         getStandardErrorMessage(error, "Could not request indexing."),
+      );
+    },
+  });
+}
+
+export const contentTopicsQueryOptions = (projectId: string) =>
+  queryOptions({
+    queryKey: [...contentQueryKey(projectId), "topics"],
+    queryFn: () => getContentTopics({ data: { projectId } }),
+    refetchInterval: (query) =>
+      query.state.data?.build?.status === "queued" ||
+      query.state.data?.build?.status === "running"
+        ? 5000
+        : false,
+  });
+
+export const contentTopicQueryOptions = (projectId: string, topicId: string) =>
+  queryOptions({
+    queryKey: [...contentQueryKey(projectId), "topic", topicId],
+    queryFn: () => getContentTopic({ data: { projectId, topicId } }),
+  });
+
+/** The price is checked again when the build starts, so never reuse one. */
+export const topicBuildEstimateQueryOptions = (projectId: string) =>
+  queryOptions({
+    queryKey: [...contentQueryKey(projectId), "topic-estimate"],
+    queryFn: () => estimateTopicBuild({ data: { projectId } }),
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+export function useUpdateTopic(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (action: ContentTopicAction) =>
+      updateContentTopic({ data: { projectId, action } }),
+    // Also after an error: the topic may have changed under the person.
+    onSettled: () => {
+      void queryClient.invalidateQueries({
+        queryKey: contentQueryKey(projectId),
+      });
+    },
+    onError: (error) => {
+      toast.error(
+        getErrorCode(error) === "CONFLICT"
+          ? "The topic changed or topics are being built. Reload and try again."
+          : getStandardErrorMessage(error, "Could not update the topic."),
       );
     },
   });

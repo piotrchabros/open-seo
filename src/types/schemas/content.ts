@@ -299,7 +299,10 @@ export type ContentOverview = ContentRecommendationList & {
 };
 
 export const contentSearchSchema = z.object({
-  tab: z.enum(["content", "templates"]).catch("content").default("content"),
+  tab: z
+    .enum(["content", "topics", "templates"])
+    .catch("content")
+    .default("content"),
 });
 
 export const CONTENT_WIZARD_STEPS = [

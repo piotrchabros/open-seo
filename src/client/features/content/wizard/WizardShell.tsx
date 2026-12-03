@@ -102,7 +102,7 @@ function WizardBody({
       <PageHeader
         backLink={
           <BackLink to="/p/$projectId/content" params={{ projectId }}>
-            My content
+            Library
           </BackLink>
         }
         title={item.title}

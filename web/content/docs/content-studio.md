@@ -60,14 +60,25 @@ OpenSEO doesn't post to your site. Use **Copy** or **Download** in the editor to
 
 You can request indexing from the Article step, from a row's menu in the library, or for up to 25 selected rows at once.
 
-## My content
+## Topics
 
-The **My content** tab shows how your articles are doing.
+The **Topics** tab groups your Search Console queries, saved keywords and competitor keywords into topics, one per page to write or improve. Each topic has a recommendation (new page, optimize or skip), a score and the sources behind it.
+
+- **Build topics** shows the highest possible cost first and starts only after you confirm. Keyword data from the last 30 days is not bought again.
+- **Refresh Search Console data** is free. Choose the last 28, 90 or 180 days to see where your own pages compete for the same query.
+- Open a topic to pin, reject, rename, merge or split it, to move its keywords, and to read its brief. Later builds keep your decisions. A merge is final.
+- Keywords about brands or outside your offer are set aside below the table, with the reason. You can recover them.
+
+"No data" means a value is unknown, not zero. Estimated volume and Search Console numbers are never added together.
+
+## Library
+
+The **Library** tab shows how your articles are doing.
 
 - **Progress banner:** four steps, Generate, Publish, Index and Track citations, with your current step highlighted.
 - **Chart:** articles written, published and indexed per month over the last 3, 6 or 12 months, and the indexation rate (indexed articles divided by published ones).
 - **Recommendations:** what to do next, grouped into tabs. You can search and export them as CSV.
-- **Library:** every article with its status, author, publication URL, indexing state and citation count. Filter by status or indexing state, search titles and prompts, and export as CSV.
+- **Articles:** every article with its status, author, publication URL, indexing state and citation count. Filter by status or indexing state, search titles and prompts, and export as CSV.
 
 ### Recommendations
 
