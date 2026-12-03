@@ -342,7 +342,7 @@ it("is interrupted without credits, keeps its results and pays no text twice on 
   ]);
 });
 
-it("refuses a second start while one is active and names the running analysis", async () => {
+it("refuses a second start while one is active, then replaces a run stuck for an hour", async () => {
   const { analysisId } = await start();
   vi.setSystemTime(day(20).replace("00:00", "00:02"));
   await expect(start()).rejects.toMatchObject({
@@ -350,6 +350,12 @@ it("refuses a second start while one is active and names the running analysis", 
     message: `A growth analysis is already running (${analysisId}).`,
   });
   expect(h.queue).toHaveLength(1);
+
+  // The workflow mock reports "running" for good: an hour on, the run is stuck.
+  vi.setSystemTime(day(20).replace("00:00", "01:01"));
+  expect((await start()).analysisId).not.toBe(analysisId);
+  const sql = "SELECT id FROM growth_analyses WHERE status = 'interrupted'";
+  expect((await client.execute(sql)).rows).toEqual([{ id: analysisId }]);
 });
 
 /** Every row outside the growth tables. */

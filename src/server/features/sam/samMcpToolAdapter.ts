@@ -85,25 +85,30 @@ export function adaptMcpTool<Shape extends ZodRawShape>(
       ([key]) => key in inputSchema,
     ),
   );
-  const modelShape = Object.fromEntries(
-    Object.entries(inputSchema).filter(([key]) => !(key in bound)),
+  const modelSchema = z.object(
+    Object.fromEntries(
+      Object.entries(inputSchema).filter(([key]) => !(key in bound)),
+    ),
   );
   const handler = instrumentMcpToolHandler(def.name, undefined, def.handler);
 
   return tool({
     description: options.note ? `${description} ${options.note}` : description,
-    inputSchema: z.object(modelShape),
+    inputSchema: modelSchema,
     needsApproval: estimateFirstTools.has(def.name)
       ? (input) => input.maxCostUsd !== undefined
       : approvalTools.has(def.name),
     execute: async (args) => {
-      // Reconstruct the handler's validated arg shape by injecting the bound
-      // arguments that we stripped from the model-facing schema above.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bound arguments re-added to rebuild the tool's Shape; the handler re-validates project access
-      const fullArgs = { ...args, ...bound } as unknown as z.infer<
-        z.ZodObject<Shape>
-      >;
       try {
+        // The AI SDK runs an approved call from the stored transcript without
+        // checking its input again, and the client can forge that transcript.
+        const modelArgs = modelSchema.parse(args);
+        // Reconstruct the handler's validated arg shape by injecting the bound
+        // arguments that we stripped from the model-facing schema above.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- bound arguments re-added to rebuild the tool's Shape; the handler re-validates project access
+        const fullArgs = { ...modelArgs, ...bound } as unknown as z.infer<
+          z.ZodObject<Shape>
+        >;
         // Tool calls run inside Think's inference loop, outside any ambient
         // request scope, so each execution scopes its own Postgres client
         // (no-op in D1 mode) — same rule as the DO's other DB-touching seams.

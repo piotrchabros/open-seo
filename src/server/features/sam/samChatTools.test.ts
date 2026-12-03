@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Tool } from "ai";
-import { growthActionEvents, growthActions } from "@/db/schema";
+import {
+  growthActionEvents,
+  growthActions,
+  organization,
+  projects,
+} from "@/db/schema";
 import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
 import { SAM_APPROVAL_TOOLS } from "@/types/schemas/samApprovals";
 import { buildSamMcpTools, waitingAuditStatusTool } from "./samChatTools";
@@ -209,7 +214,6 @@ const FREE = [
   "get_ai_readiness_audit",
   "get_schema_recommendations",
   "generate_schema_markup",
-  "dismiss_schema_recommendation",
   "get_brand_analysis",
   "map_links",
   "read_pages",
@@ -256,6 +260,7 @@ const APPROVAL = [
   "run_ai_readiness_audit",
   "check_schema_markup",
   "mark_schema_deployed",
+  "dismiss_schema_recommendation",
   "load_source_domain_metrics",
   "create_recommendation_from_gap",
 ];
@@ -321,5 +326,46 @@ describe("create_action", () => {
     expect(await testDb.db.select().from(growthActionEvents)).toMatchObject([
       { actorKind: "agent", actorUserId: "user" },
     ]);
+  });
+});
+
+describe("update_action", () => {
+  // An approved call runs from the stored transcript, which the client can forge.
+  it("rejects a patch that moves an action to another organization's project", async () => {
+    await testDb.seedProject();
+    await testDb.db.insert(organization).values({
+      id: "other",
+      name: "Other",
+      slug: "other",
+      createdAt: new Date(0),
+    });
+    await testDb.db
+      .insert(projects)
+      .values({ id: "other-project", organizationId: "other", name: "Other" });
+    const tools = buildTools();
+    await tools.create_action.execute?.(
+      {
+        type: "technical",
+        title: "Fix the sitemap",
+        opportunity: "high",
+        effort: "small",
+      },
+      callOptions,
+    );
+    const [action] = await testDb.db.select().from(growthActions);
+    const result: unknown = await tools.update_action.execute?.(
+      {
+        actionId: action.id,
+        patch: { title: "Moved", projectId: "other-project" },
+      },
+      callOptions,
+    );
+    expect(await testDb.db.select().from(growthActions)).toMatchObject([
+      { projectId: "project", title: "Fix the sitemap" },
+    ]);
+    expect(result).toHaveProperty(
+      "error",
+      expect.stringContaining("projectId"),
+    );
   });
 });

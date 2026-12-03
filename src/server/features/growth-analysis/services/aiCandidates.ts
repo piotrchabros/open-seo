@@ -4,10 +4,8 @@ import {
   countWindowRuns,
   getPromptBrandTallies,
 } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
-import {
-  loadAiVisibilityMetrics,
-  loadAiVisibilityMovers,
-} from "@/server/features/ai-visibility/services/aiVisibilityMetrics";
+import { loadAiVisibilityMetrics } from "@/server/features/ai-visibility/services/aiVisibilityMetrics";
+import { loadAiPromptChanges } from "@/server/features/ai-visibility/services/aiVisibilityTrend";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { clamp } from "@/server/features/growth-actions/services/auditFindings";
 import { isLive } from "@/server/features/growth-actions/services/contentFindings";
@@ -85,15 +83,18 @@ export async function readAiVisibility(
   });
   if (everRan === 0) return none("missing", null);
 
-  const [metrics, before, movers, tallies, prompts, competitors, items, keys] =
+  const { start: split, end } = aiDayWindow(current.from, current.to);
+  const [metrics, before, changes, tallies, prompts, competitors, items, keys] =
     await Promise.all([
       loadAiVisibilityMetrics({ projectId, ...current }),
       loadAiVisibilityMetrics({ projectId, ...previous }),
-      loadAiVisibilityMovers({ projectId, ...current }),
-      getPromptBrandTallies({
+      loadAiPromptChanges({
         projectId,
-        ...aiDayWindow(current.from, current.to),
+        start: aiDayWindow(previous.from, previous.to).start,
+        split,
+        end,
       }),
+      getPromptBrandTallies({ projectId, start: split, end }),
       PromptClassificationRepository.listForProject(projectId),
       ProjectContextRepository.listCompetitors(projectId),
       ContentRepository.listForRules(projectId),
@@ -228,9 +229,11 @@ export async function readAiVisibility(
     );
   }
 
-  // Drops: visibility from the movers, citation rate from the two windows.
+  // Drops: visibility from the biggest movers, citation rate from the two windows.
+  const movers = sortBy(changes, [(row) => Math.abs(row.delta), "desc"]);
   const drops: Drop[] = [
-    ...movers.movers
+    ...movers
+      .slice(0, MOVER_LIMIT)
       .filter((mover) => mover.delta <= -MIN_DROP)
       .map((mover) => ({
         promptId: mover.promptId,
@@ -287,13 +290,19 @@ export async function readAiVisibility(
   return {
     input: { ...input, status: "used", rowCount: metrics.overall.answers },
     candidates: ranked.slice(0, MAX_CANDIDATES).map((row) => row.candidate),
-    reported: ranked.map((row) => row.sourceKey),
+    // Also the live prompts that fell, but not among the biggest movers.
+    reported: [
+      ...ranked.map((row) => row.sourceKey),
+      ...movers
+        .filter(
+          ({ promptId, delta }) => delta <= -MIN_DROP && live.has(promptId),
+        )
+        .map(({ promptId }) => `signal:visibility-drop:${promptId}`),
+    ],
     judged: [
       "signal:ai-gap:",
       "signal:citation-drop:",
-      ...(movers.eligible && movers.movers.length < MOVER_LIMIT
-        ? ["signal:visibility-drop:"]
-        : []),
+      ...(before.runs > 0 ? ["signal:visibility-drop:"] : []),
     ],
   };
 }

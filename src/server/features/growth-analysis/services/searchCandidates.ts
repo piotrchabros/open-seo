@@ -299,36 +299,32 @@ export async function readSearchConsole(
     }
   }
 
-  // One click drop per page, from the five biggest losses of raw page rows.
+  // Every page over the drop threshold; one without current rows has 0 clicks.
+  const drops = new Map<string, { before: number; after: number }>();
+  for (const [urlKey, { clicks: before }] of previous) {
+    const now = current.get(urlKey);
+    const after = now?.clicks ?? 0;
+    const loss = before - after;
+    if (!now && bothFull) continue;
+    if (loss < CLICK_DROP_MIN || loss / before < CLICK_DROP_SHARE) continue;
+    drops.set(urlKey, { before, after });
+  }
+  // One proposal per page, from the five biggest losses of raw page rows.
   const { lost } = buildClickChanges(currentRows, previousRows, PAGE_ROWS);
-  const dropped = new Set<string>();
-  for (const { key } of lost) {
-    const urlKey = urlKeyOf(key);
-    const now = urlKey ? current.get(urlKey) : undefined;
-    const was = urlKey ? previous.get(urlKey) : undefined;
-    const loss = (was?.clicks ?? 0) - (now?.clicks ?? 0);
-    if (
-      !urlKey ||
-      !was ||
-      dropped.has(urlKey) ||
-      (!now && bothFull) ||
-      loss < CLICK_DROP_MIN ||
-      loss / was.clicks < CLICK_DROP_SHARE
-    ) {
-      continue;
-    }
-    dropped.add(urlKey);
-    add("click-drop", urlKey, clamp(loss / was.clicks), [
+  for (const urlKey of new Set(lost.map((row) => urlKeyOf(row.key)))) {
+    const drop = urlKey ? drops.get(urlKey) : undefined;
+    if (!urlKey || !drop) continue;
+    const { before, after } = drop;
+    add("click-drop", urlKey, clamp((before - after) / before), [
       `Win back the clicks of ${urlKey}`,
-      `${urlKey} got ${now?.clicks ?? 0} clicks in the last 28 days after ${was.clicks} in the 28 days before.`,
+      `${urlKey} got ${after} clicks in the last 28 days after ${before} in the 28 days before.`,
     ]);
   }
 
-  // A drop judged from five rows or a full read could be missed, so it stays unjudged.
+  // A full read could miss a page, so what depends on it stays unjudged.
   const judged = [
     ...(currentFull ? [] : ["signal:striking-distance:"]),
-    ...(bothFull ? [] : ["signal:position-drop:"]),
-    ...(bothFull || lost.length >= 5 ? [] : ["signal:click-drop:"]),
+    ...(bothFull ? [] : ["signal:position-drop:", "signal:click-drop:"]),
   ];
   const ranked = sortBy(
     built,
@@ -342,7 +338,10 @@ export async function readSearchConsole(
     window,
     {
       candidates: ranked.slice(0, MAX_CANDIDATES),
-      reported: ranked.map((candidate) => candidate.sources[0].sourceKey),
+      reported: [
+        ...ranked.map((candidate) => candidate.sources[0].sourceKey),
+        ...[...drops.keys()].map((urlKey) => `signal:click-drop:${urlKey}`),
+      ],
       judged,
     },
   );

@@ -39,6 +39,10 @@ type Customer = BillingCustomerContext & { projectId: string };
 const MAX_PROPOSALS = 10;
 const HISTORY_LIMIT = 200;
 
+// A frozen workflow reports "running" for good, and no cancel exists, so give
+// up well before the 12 h default. A run is far shorter than this.
+const STUCK_AFTER_MS = 60 * 60_000;
+
 const INTERRUPTED = {
   status: "interrupted",
   partialReason: null,
@@ -51,7 +55,8 @@ async function takeOverStaleRun(projectId: string) {
   if (!run?.instanceId) return;
   // A resume starts a new instance on an old row, so created_at is too early.
   const startedAt = run.startedAt ?? run.createdAt;
-  if (!(await growthJobStopped(env, run.instanceId, startedAt))) return;
+  if (!(await growthJobStopped(env, run.instanceId, startedAt, STUCK_AFTER_MS)))
+    return;
   console.warn(`[growth-analysis] ${run.id} workflow stopped; interrupting`);
   const finished = await repo.finish(projectId, run.id, run.instanceId, {
     ...INTERRUPTED,
