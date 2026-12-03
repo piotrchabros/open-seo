@@ -398,6 +398,7 @@ All provider facts in this entry are **unconfirmed**: they come from search resu
 
 ## R18. Comparability test (FR-405), gated
 
+- **Status**: approved as a spend, then dropped by the user on 2026-12-03 (T210), before any call. The method below is kept. Fan-out queries are stored under the current request settings (F1), and collection settings stay unchanged. The question may be revisited after real answers show how many queries are returned; any future run needs a new approval.
 - **Method**, in `docs/maintainers/fan-out-comparability.md` (shipped by F0): 30 tracked prompts, ChatGPT, same market. Arm A is the current request, arm B adds `force_web_search`. 5 repeats each, interleaved within 24 hours. Compare mention rate and citation rate per prompt.
 - **Pass**: for both rates, the mean B−A difference lies inside the 95% range of A-vs-A differences (bootstrap over prompts), and the 95% interval of B−A lies within ±5 points.
 - Not proven → the setting stays off. If the hard limit stops the run early, the result is also "not proven".
@@ -415,10 +416,10 @@ All provider facts in this entry are **unconfirmed**: they come from search resu
 | **Total planned** | **302** | **1.208** |
 | **Hard limit** | | **1.25** |
 
-- 302 live ChatGPT answers (a paired probe, then 300) cost about $1.21 raw at $0.004 each, the repo's live price (`AI_LIVE_RECORD_COST_USD` in `src/shared/ai-visibility.ts`). Whether forced web search costs more is **unconfirmed**; the probe checks it. The user approved the spend on 2026-12-03 (D-4). **The run has not happened.** It needs the method document, the script, a date, a project with 30 prompts, and the hard limit of $1.25 raw. It needs neither F1 nor F2. A higher spend, a price above $0.004 or a second run needs a new approval. The result covers ChatGPT only; settings of other engines stay as they are.
+- 302 live ChatGPT answers (a paired probe, then 300) cost about $1.21 raw at $0.004 each, the repo's live price (`AI_LIVE_RECORD_COST_USD` in `src/shared/ai-visibility.ts`). Whether forced web search costs more is **unconfirmed**; the probe checks it. The user approved the spend on 2026-12-03 (D-4), then dropped the run the same day (T210). **The run will not happen** without a new approval. It would need the method document, the script, a date, a project with 30 prompts, and the hard limit of $1.25 raw. It needs neither F1 nor F2. A higher spend, a price above $0.004 or a second run needs a new approval. The result covers ChatGPT only; settings of other engines stay as they are.
 - **Hard limit.** It uses the *billed* cost of each response. Before each call, the script checks `spent + cost of all calls in flight + highest price seen ≤ 1.25`. Run calls one at a time, or count every call in flight. A call with no known cost counts as charged.
 - **Key.** With a direct provider key there is no markup. Through hosted billing the same calls would cost about 1.28 times as much, so use the direct key.
-- **F0.** The method document and the script ship in their own small PR (F0), with no run and no results. Results are added only after the approved run.
+- **F0.** The method document and the script ship in their own small PR (F0), with no run and no results. There are no results, because the run was dropped (T210).
 - **Cheaper option.** The standard queue costs $0.0012 per answer, so 300 answers cost $0.36. It is also what scheduled tracking uses. It needs task polling in the script. The approval was given for the live variant, so the live variant stays unless the user prefers otherwise.
 - Even if it passes, turning the setting on is a separate change with a marked date in the trend.
 - **Rationale**: FR-405 requires evidence that a changed collection setting does not shift the rates. Without it, only queries returned under the current settings are stored.
@@ -472,7 +473,7 @@ One patch bump of all three `plugin.json` files per PR that adds tools, relative
 
 ## Spec changes and user decisions
 
-Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run is approved as a spend but has not been run; it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
+Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run was approved as a spend, then dropped by the user on 2026-12-03 (T210); it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
 
 **Spec changes**
 
@@ -496,7 +497,7 @@ Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-
 - **D-1**: Approved. Existing chat tools that start paid jobs, and `mark_schema_deployed`, require approval. (R19)
 - **D-2**: Approved. Existing MCP tools have no confirmation input and stay as they are. (R21)
 - **D-3**: Approved. Visible "SAM" becomes "AI Agent", the beta gate is dropped, the `/sam` URL is kept. (R19)
-- **D-4**: Approved as a spend of about $1.20 raw (planned total $1.208, hard limit $1.25), not run. It needs the inputs in R18 and stops at a hard limit of $1.25. It blocks no PR: F1 and F2 ship with current settings. It blocks only the comparison results and any later change to collection settings. (R18)
+- **D-4**: Approved as a spend of about $1.20 raw (planned total $1.208, hard limit $1.25), then dropped by the user on 2026-12-03 (T210), before any call. Any future run needs a new approval and the inputs in R18. It blocks no PR: F1 and F2 ship with current settings. It blocks only the comparison results and any later change to collection settings. (R18)
 - **D-5**: Open. The default analysis cap, set after measuring 2–3 projects. (R8, R20)
 
 D-5 blocks D2. Nothing else blocks a PR.
@@ -517,4 +518,4 @@ Items marked early are the ones to settle first. The rest are the **[verify]** m
 
 - The value of `ANALYSIS_CALL_MAX_USD`, by measuring real calls right after B1 (R8, T170). It is null until then.
 - The default analysis cap, from 2–3 measured projects (R8, R20, D-5).
-- The FR-405 comparison run: approved, not run; needs the inputs in R18 (R18, D-4).
+- The FR-405 comparison run: approved as a spend, then dropped by the user on 2026-12-03 (T210). Nothing to verify unless a new run is approved (R18, D-4).

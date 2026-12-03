@@ -20,7 +20,7 @@ All functions follow the pattern used in feature 001:
 - The shared enums are those of `data-model.md`: `GROWTH_ACTION_TYPES`, `GROWTH_ACTION_STATUSES`, `GROWTH_ACTION_ORIGINS`, `OPPORTUNITY_LEVELS`, `EFFORT_LEVELS`, `ACTION_SOURCE_KINDS`, `ACTION_SOURCE_STATES`, `ACTION_TARGET_KINDS`, `ACTION_ACTOR_KINDS` and `ACTION_EVENT_REASONS`.
 - The actor of a change made through a server function is always `user`, with the signed-in user's id.
 
-**Status of this contract.** Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run is approved as a spend but has not been run; it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
+**Status of this contract.** Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run was approved as a spend, then dropped by the user on 2026-12-03 (T210); it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
 
 ## Actions (`src/serverFunctions/growthActions.ts`)
 
