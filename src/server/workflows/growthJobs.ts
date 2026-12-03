@@ -82,7 +82,7 @@ export async function finishGrowthJob(
 export async function findLiveRecentGrowthJob(
   env: Pick<Env, "GROWTH_JOB_WORKFLOW">,
   projectId: string,
-  kind: GrowthJobParams["kind"],
+  kind: GrowthJobPayload["kind"],
   withinMs = 60 * 60_000,
 ): Promise<{ id: string; retryAfter: string } | null> {
   const since = new Date(Date.now() - withinMs).toISOString();
