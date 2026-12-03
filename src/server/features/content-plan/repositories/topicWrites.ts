@@ -1,50 +1,39 @@
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
-import { chunk, groupBy, sortBy, uniqueBy } from "remeda";
-import { db } from "@/db";
-import { runBatch } from "@/db/runBatch";
+import { chunk, groupBy, uniqueBy } from "remeda";
+import { DB_BATCH_SIZE, runBatch } from "@/db/runBatch";
 import {
   contentKeywordFetches,
-  contentKeywordPages,
   contentKeywordSources,
   contentTopicBuilds,
   contentTopicKeywords,
   contentTopics,
   keywordMetrics,
 } from "@/db/schema";
+import { storedIds } from "@/server/features/content-plan/repositories/topicSearchWrites";
 import type {
   KeywordSourceInput,
   Market,
   MetricInput,
-  SearchPage,
-  SearchQuery,
   TopicScoreRow,
 } from "@/server/features/content-plan/types";
+
+export { saveSearchData } from "@/server/features/content-plan/repositories/topicSearchWrites";
 
 type Tx = Parameters<Parameters<typeof runBatch>[0]>[0];
 
 const kw = contentTopicKeywords;
 const ID_LIST_SIZE = 90;
-// Rows per insert at D1's 100 parameters, by column count.
+// Keywords per CASE placement update: 3 params each plus 6 for the rest.
+const CASE_KEYWORDS = 30;
+// Inputs per `addKeywords` batch: at most 58 statements.
+const ADD_KEYWORDS_CHUNK = 300;
+// Rows per insert at D1's 100 parameters, by column count. Columns with a
+// default are bound too.
 const KEYWORD_ROWS = 7;
 const SOURCE_ROWS = 20;
-const PAGE_ROWS = 16;
 const METRIC_ROWS = 9;
-const TOPIC_ROWS = 10;
-const PAGES_PER_KEYWORD = 5;
+const TOPIC_ROWS = 8;
 const SCORE_BATCH = 50;
-
-/** Ids of the stored keywords among `keywords`. */
-async function storedIds(projectId: string, keywords: string[]) {
-  const ids = new Map<string, string>();
-  for (const part of chunk(keywords, ID_LIST_SIZE)) {
-    const rows = await db
-      .select({ id: kw.id, keyword: kw.keyword })
-      .from(kw)
-      .where(and(eq(kw.projectId, projectId), inArray(kw.keyword, part)));
-    for (const row of rows) ids.set(row.keyword, row.id);
-  }
-  return ids;
-}
 
 /** Statements that add the keywords that are not stored yet, then every source. Idempotent. */
 async function keywordStatements(
@@ -116,9 +105,10 @@ export async function addKeywords(
   inputs: KeywordSourceInput[],
   now: string,
 ): Promise<void> {
-  if (inputs.length === 0) return;
-  const statements = await keywordStatements(projectId, inputs, now);
-  await runBatch(statements);
+  // A keyword and its source stay in one batch.
+  for (const part of chunk(inputs, ADD_KEYWORDS_CHUNK)) {
+    await runBatch(await keywordStatements(projectId, part, now));
+  }
 }
 
 function costStatement(
@@ -138,71 +128,6 @@ function costStatement(
         eq(contentTopicBuilds.projectId, projectId),
       ),
     );
-}
-
-/** Replaces the Search Console values of every keyword. */
-export async function saveSearchData(
-  projectId: string,
-  input: {
-    from: string;
-    to: string;
-    now: string;
-    queries: SearchQuery[];
-    pages: SearchPage[];
-  },
-): Promise<void> {
-  const { from, to, now } = input;
-  const ids = await storedIds(projectId, [
-    ...new Set(input.pages.map((p) => p.keyword)),
-  ]);
-  const pageRows = Object.values(
-    groupBy(input.pages, (p) => p.keyword),
-  ).flatMap((group) =>
-    sortBy(group, [(p) => p.impressions, "desc"])
-      .slice(0, PAGES_PER_KEYWORD)
-      .flatMap((p) => {
-        const keywordId = ids.get(p.keyword);
-        if (!keywordId) return [];
-        const { urlKey, url, clicks, impressions, position } = p;
-        return [{ keywordId, urlKey, url, clicks, impressions, position }];
-      }),
-  );
-  await runBatch((tx) => [
-    tx
-      .update(kw)
-      .set({
-        searchClicks: null,
-        searchImpressions: null,
-        searchPosition: null,
-        searchFrom: null,
-        searchTo: null,
-      })
-      .where(eq(kw.projectId, projectId)),
-    tx
-      .delete(contentKeywordPages)
-      .where(
-        inArray(
-          contentKeywordPages.keywordId,
-          tx.select({ id: kw.id }).from(kw).where(eq(kw.projectId, projectId)),
-        ),
-      ),
-    ...input.queries.map((q) =>
-      tx
-        .update(kw)
-        .set({
-          searchClicks: q.clicks,
-          searchImpressions: q.impressions,
-          searchPosition: q.position,
-          searchFrom: from,
-          searchTo: to,
-          updatedAt: now,
-        })
-        .where(and(eq(kw.projectId, projectId), eq(kw.keyword, q.keyword))),
-    ),
-    ...chunk(pageRows, PAGE_ROWS).map((rows) =>
-      tx.insert(contentKeywordPages).values(rows),
-    ),
-  ]);
 }
 
 /** One purchase: its metrics, keywords and fetch log, and its cost, in one batch. */
@@ -321,45 +246,56 @@ export async function saveGrouping(
       inArray(kw.id, ids),
       ne(kw.placement, "user"),
     );
-  const byTopic = groupBy(input.placements, (p) => p.topicId);
   const byReason = groupBy(input.setAside, (s) => s.reason);
-  await runBatch((tx) => [
-    ...chunk(topicRows, TOPIC_ROWS).map((rows) =>
-      tx.insert(contentTopics).values(rows),
+  // One CASE update places up to CASE_KEYWORDS keywords in any topics.
+  const placeStatements = chunk(input.placements, CASE_KEYWORDS).map(
+    (part) => (tx: Tx) =>
+      tx
+        .update(kw)
+        .set({
+          topicId: sql`case ${kw.id} ${sql.join(
+            part.map((p) => sql`when ${p.keywordId} then ${p.topicId}`),
+            sql` `,
+          )} end`,
+          placement,
+          // The scoring step marks the main keyword of the topic it joins.
+          isMain: false,
+          setAsideReason: null,
+          updatedAt: now,
+        })
+        .where(movable(part.map((p) => p.keywordId))),
+  );
+  const statements: ((tx: Tx) => Promise<unknown>)[] = [
+    ...chunk(topicRows, TOPIC_ROWS).map(
+      (rows) => (tx: Tx) => tx.insert(contentTopics).values(rows),
     ),
-    ...Object.entries(byTopic).flatMap(([topicId, rows]) =>
-      chunk(rows, ID_LIST_SIZE).map((part) =>
-        tx
-          .update(kw)
-          .set({
-            topicId,
-            placement,
-            // The scoring step marks the main keyword of the topic it joins.
-            isMain: false,
-            setAsideReason: null,
-            updatedAt: now,
-          })
-          .where(movable(part.map((p) => p.keywordId))),
-      ),
-    ),
+    ...placeStatements,
     ...Object.values(byReason).flatMap((rows) =>
-      chunk(rows, ID_LIST_SIZE).map((part) =>
-        tx
-          .update(kw)
-          .set({
-            topicId: null,
-            isMain: false,
-            placement,
-            setAsideReason: part[0]?.reason ?? null,
-            updatedAt: now,
-          })
-          .where(movable(part.map((p) => p.keywordId))),
+      chunk(rows, ID_LIST_SIZE).map(
+        (part) => (tx: Tx) =>
+          tx
+            .update(kw)
+            .set({
+              topicId: null,
+              isMain: false,
+              placement,
+              setAsideReason: part[0]?.reason ?? null,
+              updatedAt: now,
+            })
+            .where(movable(part.map((p) => p.keywordId))),
       ),
     ),
-    ...(purchase
-      ? [costStatement(tx, projectId, purchase.buildId, purchase.costUsd)]
-      : []),
-  ]);
+  ];
+  // A purchase is a model grouping: at most 15 topics and 150 placements, about
+  // 24 statements, so its cost always lands in the batch with its data.
+  if (purchase) {
+    statements.push((tx) =>
+      costStatement(tx, projectId, purchase.buildId, purchase.costUsd),
+    );
+  }
+  for (const part of chunk(statements, DB_BATCH_SIZE)) {
+    await runBatch((tx) => part.map((statement) => statement(tx)));
+  }
 }
 
 /** Writes each topic's score fields and marks its main keyword. */
@@ -367,18 +303,26 @@ export async function saveScores(
   projectId: string,
   rows: TopicScoreRow[],
   now: string,
+  includeDecided = false,
 ): Promise<void> {
   for (const part of chunk(rows, SCORE_BATCH)) {
     await runBatch((tx) =>
       part.flatMap(({ mainKeywordId, id, ...fields }) => {
-        // The user may have decided on the topic during the build.
-        const undecided = and(
-          eq(contentTopics.id, id),
-          eq(contentTopics.projectId, projectId),
-          eq(contentTopics.status, "active"),
-          eq(contentTopics.pinned, false),
-          eq(contentTopics.editedByUser, false),
-        );
+        // The user may have decided on the topic during the build. A rescore
+        // after a decision passes `includeDecided`; merged topics stay out.
+        const undecided = includeDecided
+          ? and(
+              eq(contentTopics.id, id),
+              eq(contentTopics.projectId, projectId),
+              ne(contentTopics.status, "merged"),
+            )
+          : and(
+              eq(contentTopics.id, id),
+              eq(contentTopics.projectId, projectId),
+              eq(contentTopics.status, "active"),
+              eq(contentTopics.pinned, false),
+              eq(contentTopics.editedByUser, false),
+            );
         return [
           tx
             .update(contentTopics)

@@ -8,6 +8,11 @@ import { AiVisibilityRepository } from "@/server/features/ai-visibility/reposito
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
 import { buildTopicBrief } from "@/server/features/content-plan/services/topicBrief";
 import { planTopicBuild } from "@/server/features/content-plan/services/topicBuildPlan";
+import { applyTopicAction } from "@/server/features/content-plan/services/topicDecisions";
+import {
+  collectSearch,
+  scoreTopics,
+} from "@/server/features/content-plan/services/topicFreeSteps";
 import { keywordStems } from "@/server/features/content-plan/services/topicGrouping";
 import {
   cannibalizedKeywords,
@@ -19,7 +24,12 @@ import {
   toKeywordRow,
   toTopicRow,
 } from "@/server/features/content-plan/services/topicViews";
-import type { Market } from "@/server/features/content-plan/types";
+import { searchWindow } from "@/server/features/content-plan/services/topicSearchData";
+import type {
+  Market,
+  StoredKeyword,
+  StoredTopic,
+} from "@/server/features/content-plan/types";
 import { AppError } from "@/server/lib/errors";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import {
@@ -29,8 +39,10 @@ import {
 } from "@/server/workflows/growthJobs";
 import { resolveKeywordDataLanguage } from "@/shared/keyword-locations";
 import type {
+  ContentTopicAction,
   ContentTopicDetail,
   ContentTopicList,
+  ContentTopicRow,
   TopicBuildEstimate,
   TopicMissing,
   contentTopicListSchema,
@@ -61,6 +73,17 @@ async function takeOverStaleBuild(projectId: string) {
   if (finished) await finishGrowthJob(projectId, build.instanceId);
 }
 
+/** Builds, period changes and merges do not run beside a build. */
+async function requireNoActiveBuild(projectId: string) {
+  await takeOverStaleBuild(projectId);
+  const active = await repo.getActiveBuild(projectId);
+  if (active)
+    throw new AppError(
+      "CONFLICT",
+      `A topic build is already running (${active.id}).`,
+    );
+}
+
 async function estimateBuild(projectId: string): Promise<TopicBuildEstimate> {
   await takeOverStaleBuild(projectId);
   return (await planTopicBuild(await getProject(projectId))).estimate;
@@ -72,13 +95,7 @@ async function startBuild(input: {
 }): Promise<{ buildId: string }> {
   const { customer } = input;
   const { projectId, organizationId } = customer;
-  await takeOverStaleBuild(projectId);
-  const active = await repo.getActiveBuild(projectId);
-  if (active)
-    throw new AppError(
-      "CONFLICT",
-      `A topic build is already running (${active.id}).`,
-    );
+  await requireNoActiveBuild(projectId);
 
   const { estimate, window } = await planTopicBuild(
     await getProject(projectId),
@@ -166,10 +183,26 @@ async function loadPlan(projectId: string) {
   };
 }
 
+type Plan = Awaited<ReturnType<typeof loadPlan>>;
+
+function planTopicRow(
+  plan: Plan,
+  topic: StoredTopic,
+  keywords: StoredKeyword[],
+): ContentTopicRow {
+  const pages = keywords.flatMap((k) => plan.pagesByKeyword[k.id] ?? []);
+  return toTopicRow(
+    topic,
+    keywords,
+    keywords.flatMap((k) => plan.sourcesByKeyword[k.id] ?? []),
+    cannibalizedKeywords(pages).size > 0,
+  );
+}
+
 /** What the stored data lacks; read from the plan, so nothing is bought. */
 function missingOf(
-  keywords: Awaited<ReturnType<typeof loadPlan>>["keywords"],
-  sourcesByKeyword: Awaited<ReturnType<typeof loadPlan>>["sourcesByKeyword"],
+  keywords: Plan["keywords"],
+  sourcesByKeyword: Plan["sourcesByKeyword"],
   build: ContentTopicList["build"],
 ): TopicMissing[] {
   const missing: TopicMissing[] = [];
@@ -202,15 +235,7 @@ async function getTopics(
     const keywords = byTopic[topic.id] ?? [];
     // An emptied topic stays stored for its action but is not shown.
     if (keywords.length === 0 && !topic.actionId) return [];
-    const pages = keywords.flatMap((k) => plan.pagesByKeyword[k.id] ?? []);
-    return [
-      toTopicRow(
-        topic,
-        keywords,
-        keywords.flatMap((k) => plan.sourcesByKeyword[k.id] ?? []),
-        cannibalizedKeywords(pages).size > 0,
-      ),
-    ];
+    return [planTopicRow(plan, topic, keywords)];
   });
   const keywordTexts = new Map(
     Object.entries(byTopic).map(([id, ks]) => [id, ks.map((k) => k.keyword)]),
@@ -249,12 +274,7 @@ async function getTopic(input: {
   if (!topic) throw new AppError("NOT_FOUND", "Topic not found.");
   const keywords = plan.keywords.filter((k) => k.topicId === topic.id);
   const pages = keywords.flatMap((k) => plan.pagesByKeyword[k.id] ?? []);
-  const row = toTopicRow(
-    topic,
-    keywords,
-    keywords.flatMap((k) => plan.sourcesByKeyword[k.id] ?? []),
-    cannibalizedKeywords(pages).size > 0,
-  );
+  const row = planTopicRow(plan, topic, keywords);
   const keywordRows = keywords.map((k) =>
     toKeywordRow(
       k,
@@ -295,9 +315,62 @@ async function getTopic(input: {
   };
 }
 
+/** Reads Search Console again for the stored keywords and rescores the undecided topics. */
+async function refreshSearchData(input: {
+  projectId: string;
+  days: 28 | 90 | 180;
+}): Promise<{ refreshed: boolean }> {
+  const { projectId, days } = input;
+  await requireNoActiveBuild(projectId);
+  const market = await marketOf(projectId);
+  await repo.setCannibalizationDays(projectId, days);
+  const window = searchWindow(days);
+  const { state } = await collectSearch(projectId, market, window, false);
+  if (state !== "ok") return { refreshed: false };
+  await scoreTopics({ projectId, market, window, searchRead: true });
+  return { refreshed: true };
+}
+
+async function updateTopic(input: {
+  projectId: string;
+  action: ContentTopicAction;
+}): Promise<{ topics: ContentTopicRow[] }> {
+  const { projectId, action } = input;
+  // A build's grouping would move the keywords of the topics being merged.
+  if (action.type === "merge") await requireNoActiveBuild(projectId);
+  const market = await marketOf(projectId);
+  const { changed, rescore } = await applyTopicAction(
+    projectId,
+    market,
+    action,
+  );
+  if (rescore.length > 0)
+    await scoreTopics({
+      projectId,
+      market,
+      window: searchWindow(await repo.getCannibalizationDays(projectId)),
+      searchRead: false,
+      topicIds: new Set(rescore),
+    });
+  const plan = await loadPlan(projectId);
+  return {
+    topics: plan.topics
+      .filter((t) => changed.includes(t.id))
+      .map((topic) =>
+        planTopicRow(
+          plan,
+          topic,
+          plan.keywords.filter((k) => k.topicId === topic.id),
+        ),
+      ),
+  };
+}
+
 export const ContentTopicService = {
   estimateBuild,
   startBuild,
   getTopics,
   getTopic,
+  refreshSearchData,
+  updateTopic,
 };

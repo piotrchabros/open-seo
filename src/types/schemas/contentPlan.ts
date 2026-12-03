@@ -93,6 +93,44 @@ export const contentTopicListSchema = z.object({
   sort: z.enum(["score", "volume", "name"]).optional(),
 });
 
+const MAX_TOPIC_KEYWORD_IDS = 90;
+
+const topicIdSchema = z.string().min(1);
+const keywordIdsSchema = z
+  .array(z.string().min(1))
+  .min(1)
+  .max(MAX_TOPIC_KEYWORD_IDS);
+
+export const contentTopicActionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.enum(["pin", "unpin", "reject", "restore"]),
+    topicId: topicIdSchema,
+  }),
+  z.object({
+    type: z.literal("rename"),
+    topicId: topicIdSchema,
+    name: z.string().trim().min(1).max(120),
+  }),
+  z.object({
+    type: z.literal("merge"),
+    topicId: topicIdSchema,
+    intoTopicId: topicIdSchema,
+    keepActionId: z.string().min(1).optional(),
+  }),
+  z.object({
+    type: z.literal("split"),
+    keywordIds: keywordIdsSchema,
+    name: z.string().trim().min(1).max(120),
+  }),
+  z.object({
+    type: z.literal("moveKeywords"),
+    keywordIds: keywordIdsSchema,
+    topicId: topicIdSchema.nullable(),
+  }),
+]);
+
+export type ContentTopicAction = z.infer<typeof contentTopicActionSchema>;
+
 export type TopicBuildEstimate = {
   costUsd: number;
   /** Null on self-hosted installs, which have no credits. */
@@ -120,6 +158,7 @@ export type ContentTopicRow = {
   recommendation: TopicRecommendation;
   reasonKey: TopicReasonKey;
   targetUrl: string | null;
+  actionId: string | null;
   score: number;
   factors: {
     demand: number | null;

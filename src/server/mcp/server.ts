@@ -49,6 +49,7 @@ import {
 import {
   buildContentTopicsTool,
   getContentTopicsTool,
+  updateContentTopicTool,
 } from "@/server/mcp/tools/content-plan-tools";
 import {
   createActionTool,
@@ -436,6 +437,7 @@ export function registerOpenSeoTools(
   register(buildContentTopicsTool);
   register(getContentTopicsTool);
   register(getActionImpactTool);
+  register(updateContentTopicTool);
   register(runActionStepTool);
 }
 

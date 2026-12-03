@@ -6,9 +6,13 @@ import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
 import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
-import { contentTopicListSchema } from "@/types/schemas/contentPlan";
+import {
+  contentTopicActionSchema,
+  contentTopicListSchema,
+} from "@/types/schemas/contentPlan";
 
 const contentPath = (projectId: string) => `/p/${projectId}/content`;
+const topicsTab = { tab: "topics" } as const;
 
 // ─── build_content_topics ────────────────────────────────────────────────────
 
@@ -63,6 +67,7 @@ export const buildContentTopicsTool = {
       context,
       args.projectId,
       contentPath(args.projectId),
+      topicsTab,
     );
     if (args.maxCostUsd === undefined) {
       const estimate = await ContentTopicService.estimateBuild(args.projectId);
@@ -151,7 +156,12 @@ export const getContentTopicsTool = {
   },
   handler: withMcpProjectAuth(async (args: GetArgs, context) => {
     const { projectId, topicId, limit, cursor, ...filters } = args;
-    const meta = buildProjectMeta(context, projectId, contentPath(projectId));
+    const meta = buildProjectMeta(
+      context,
+      projectId,
+      contentPath(projectId),
+      topicsTab,
+    );
     if (topicId) {
       const detail = await ContentTopicService.getTopic({
         projectId,
@@ -209,6 +219,56 @@ export const getContentTopicsTool = {
         build: result.build,
         missing: result.missing,
       },
+    });
+  }),
+};
+
+// ─── update_content_topic ────────────────────────────────────────────────────
+
+const updateInputSchema = {
+  projectId: projectIdSchema,
+  action: contentTopicActionSchema,
+} as const;
+
+type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
+
+export const updateContentTopicTool = {
+  name: "update_content_topic",
+  config: {
+    title: "Update content topic",
+    description:
+      "Change content topics by hand; the change survives later builds. Actions: pin or unpin (keep a topic through rebuilds), reject or restore (hide a topic or bring it back), rename, merge (topicId into intoTopicId), split (move keywordIds into a new named topic) and moveKeywords (move keywordIds to topicId, or set them aside with topicId null). Keyword ids come from get_content_topics with topicId, or from its setAside list. If both topics in a merge are linked to an action, pass keepActionId, the actionId shown in the rows, to say which action stays. Merge is final and cannot be undone. To recover merged keywords, use split or moveKeywords with the ids of the keywords set aside. Returns every topic the change touched; a topic emptied by a split or move comes back with keywordCount 0. Uses no credits.",
+    inputSchema: updateInputSchema,
+    outputSchema: z.looseObject({
+      topics: z.array(topicRowSchema),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: UpdateArgs, context) => {
+    const { topics } = await ContentTopicService.updateTopic(args);
+    const meta = buildProjectMeta(
+      context,
+      args.projectId,
+      contentPath(args.projectId),
+      topicsTab,
+    );
+    const emptied = topics.filter((t) => t.keywordCount === 0).length;
+    const table = formatMcpTable(topics, [
+      { header: "ID", value: (t) => t.id },
+      { header: "Topic", value: (t) => t.name, format: truncatedCell(60) },
+      { header: "Recommendation", value: (t) => t.recommendation },
+      { header: "Score", value: (t) => t.score },
+      { header: "Keywords", value: (t) => t.keywordCount },
+    ]);
+    return mcpResponse({
+      text: `Updated ${topics.length} topics.${emptied > 0 ? ` ${emptied} now have 0 keywords because the change moved them out.` : ""}\n\n${table}`,
+      meta,
+      structuredContent: { topics },
     });
   }),
 };

@@ -55,7 +55,10 @@ vi.mock("@/db", () => ({
   db: h.testDb.db,
   withPgClient: <T>(fn: () => Promise<T>) => fn(),
 }));
-vi.mock("@/db/runBatch", () => ({ runBatch: h.testDb.runBatch }));
+vi.mock("@/db/runBatch", () => ({
+  runBatch: h.testDb.runBatch,
+  DB_BATCH_SIZE: 100,
+}));
 vi.mock("@/server/lib/gscClient", () => ({
   createGscClient: () => ({
     querySearchAnalytics: async (
