@@ -22,7 +22,17 @@ export async function createTestDb() {
         "",
       ),
     );
-  const db = drizzle(client);
+  // D1 rejects a statement with more than 100 bound parameters; SQLite does not.
+  const db = drizzle(client, {
+    logger: {
+      logQuery(query, params) {
+        if (params.length > 100)
+          throw new Error(
+            `D1 allows 100 bound parameters per statement, got ${params.length}: ${query.slice(0, 200)}`,
+          );
+      },
+    },
+  });
   /** Runs the production statements in order against SQLite. */
   const batch: typeof runBatch = async (build) => {
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- libsql exposes the D1 SQLite query-builder surface the repositories use
