@@ -1,10 +1,13 @@
 // When an analysis may call a signal solved: only after it measured the fix.
 import type { WorkflowStep } from "cloudflare:workers";
+import { eq } from "drizzle-orm";
 import { chunk } from "remeda";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   aiMatches,
   aiObservations,
+  contentItems,
+  contentRecommendations,
   growthActions,
   gscConnections,
   projectCompetitors,
@@ -62,7 +65,7 @@ vi.mock("@/server/lib/gscClient", () => ({
 }));
 
 const { db } = h.testDb;
-const { seedPrompt, seedAnswers, statuses, sources, userSets } =
+const { seedPrompt, seedAnswers, statuses, sources, userSets, action, syncAt } =
   growthActionTestSupport(h.testDb);
 
 const step = {
@@ -177,6 +180,50 @@ it.each<[string, () => void]>([
   // A failed read also proposes the missing setup.
   expect(await analyzeOn(21)).toMatchObject({ [KEPT]: "open" });
   expect(await states(KEPT)).not.toContain("resolved");
+});
+
+it("leaves a kept page open when its recommendation is solved and it still ranks low", async () => {
+  const article = (id: string, revisesItemId: string | null) =>
+    db.insert(contentItems).values({
+      id,
+      projectId: "project",
+      revisesItemId,
+      origin: "prompt",
+      title: id,
+      status: "published",
+      authorId: "person",
+      publicationUrl: "https://openseo.so/kept",
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
+  await article("article", null);
+  await db.insert(contentRecommendations).values({
+    id: "optimize",
+    projectId: "project",
+    type: "optimize",
+    contentItemId: "article",
+    reasonKey: "no_content",
+    priority: 100,
+    source: "visibility",
+    dedupeKey: "optimize:article",
+    createdAt: day(1),
+    updatedAt: day(1),
+  });
+  googleHas({ kept: [8, 1000] });
+  await analyzeOn(20);
+  await userSets(KEPT, "open", 20);
+
+  // A published revision closes the recommendation, not the low ranking.
+  await article("revision", "article");
+  await db
+    .update(contentRecommendations)
+    .set({ status: "done", closedByUser: false, updatedAt: day(21) })
+    .where(eq(contentRecommendations.id, "optimize"));
+
+  expect(await analyzeOn(21)).toEqual({ [KEPT]: "open" });
+  const { score } = await action(KEPT);
+  await syncAt(21.5);
+  expect(await action(KEPT)).toMatchObject({ status: "open", score });
 });
 
 const GAP = "content:prompt:prompt";

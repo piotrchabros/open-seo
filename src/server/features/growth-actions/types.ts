@@ -94,6 +94,10 @@ export type ActionCandidate = {
   evidence: CandidateEvidence[];
 };
 
+/** A finding reports the problem now: open, or closed by a person. */
+export const isReported = (candidate: ActionCandidate) =>
+  candidate.sources.some((s) => s.state === "open" || s.state === "closed");
+
 export type StoredAction = typeof growthActions.$inferSelect;
 export type StoredSource = typeof growthActionSources.$inferSelect;
 

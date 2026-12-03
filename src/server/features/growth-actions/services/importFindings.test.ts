@@ -416,12 +416,13 @@ describe("a kept content action with a linked article", () => {
     );
 
   it.each([
-    ["no source", 0, day(6)],
+    // No finding says the problem is solved, so a first signal is not a return.
+    ["no source", 0],
     // The signal lags behind, so its problem is not marked as solved.
-    ["an open signal", 1, null],
+    ["an open signal", 1],
   ])(
     "is done once it is published, with %s, and stays reopened",
-    async (_, signals, problemResolvedAt) => {
+    async (_, signals) => {
       await keep(signals);
       await syncAt(4);
       expect(await statuses()).toEqual({ [KEY]: "in_progress" });
@@ -432,7 +433,7 @@ describe("a kept content action with a linked article", () => {
         status: "done",
         doneAt: day(6),
         resolvedAutomatically: true,
-        problemResolvedAt,
+        problemResolvedAt: null,
       });
 
       vi.setSystemTime(day(7));

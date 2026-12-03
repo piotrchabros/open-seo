@@ -1,14 +1,23 @@
+/* eslint-disable max-lines -- one suite for the content service, sharing its mocks and seeding */
 import { beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
 import { eq } from "drizzle-orm";
-import { contentRecommendations, growthActionEvents } from "@/db/schema";
+import {
+  contentItems,
+  contentRecommendations,
+  growthActionEvents,
+  growthActions,
+} from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
 import { ContentRepository } from "../repositories/ContentRepository";
-import { growthActionTestSupport } from "@/server/features/growth-actions/services/growthActionTestSupport";
+import {
+  actionValues,
+  growthActionTestSupport,
+} from "@/server/features/growth-actions/services/growthActionTestSupport";
 import { ContentService } from "./ContentService";
 import { runArticleGenerationJob } from "./articleGenerationJob";
 import {
@@ -342,6 +351,35 @@ it("a published item whose URL an AI answer cites is tracked", async () => {
   });
   expect(item.citations).toBe(1);
   expect(item.status).toBe("tracked");
+});
+
+it("publishing an article again completes the action that was reopened after its first publication", async () => {
+  const { statuses } = growthActionTestSupport(testDb);
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  await testDb.db
+    .update(contentItems)
+    .set({ status: "draft", publishedAt: "2020-01-01T00:00:00.000Z" });
+  await testDb.db.insert(growthActions).values(
+    actionValues("own", {
+      status: "open",
+      origin: "user",
+      contentItemId: itemId,
+      statusChangedAt: "2021-01-01T00:00:00.000Z",
+    }),
+  );
+
+  await ContentService.updateStatus({
+    customer,
+    itemId,
+    status: "published",
+    publicationUrl: "https://openseo.so/again",
+  });
+
+  expect(await statuses()).toMatchObject({ own: "done" });
 });
 
 it("a revision replaces the optimize recommendation and keeps the original's prompt and URL", async () => {

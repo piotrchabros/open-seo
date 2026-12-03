@@ -272,6 +272,10 @@ export const growthActionTargets = sqliteTable(
     }),
     url: text("url"),
     keyword: text("keyword"),
+    // A person added it, so a finding's own targets do not replace it.
+    addedByUser: integer("added_by_user", { mode: "boolean" })
+      .notNull()
+      .default(false),
   },
   (t) => [
     uniqueIndex("growth_action_targets_action_key_idx").on(

@@ -3,7 +3,10 @@ import {
   listTopCitedPages,
   listWindowCitingAnswers,
 } from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
-import { getPromptBrandTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
+import {
+  getPromptBrandTallies,
+  listPromptAnswerEngines,
+} from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { BrandAnalysisRepository } from "@/server/features/brand-analysis/repositories/BrandAnalysisRepository";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
@@ -17,6 +20,7 @@ import { ProjectContextRepository } from "@/server/features/project-context/repo
 import { PromptClassificationRepository } from "@/server/features/prompt-intelligence/repositories/PromptClassificationRepository";
 import { normalizeUrl } from "@/server/lib/audit/url-utils";
 import { actionUrlKey } from "@/shared/action-keys";
+import { aiEngineList } from "@/shared/ai-visibility";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import { auditCandidates, auditHost, MAX_TARGETS } from "./auditFindings";
 import { brandStatementCandidates } from "./brandStatementFindings";
@@ -113,33 +117,40 @@ export async function importFindings(projectId: string): Promise<{
         !known.has(schemaSourceKey(row)),
     );
   const window = visibilityWindow(WINDOW_DAYS);
+  const answerWindow = { projectId, ...aiDayWindow(window.from, window.to) };
+  const needsVisibility = contentRows.some((row) => row.promptId !== null);
   // Newest first. Older runs did not record whether they audited statements.
   const brandRun = brandRuns.find(
     (run) => run.status === "completed" && run.consistencyAudited !== false,
   );
-  const [counts, pages, reads, moves, tallies, citations, cited, statements] =
-    await Promise.all([
-      GrowthActionImportRepository.getIssueCounts(projectId, auditIds),
-      GrowthActionImportRepository.listIssuePages(projectId, auditIds),
-      GrowthActionImportRepository.listFetchOutcomes(projectId, auditIds),
-      needsMoves
-        ? GrowthActionImportRepository.listUrlMoves(projectId, auditIds)
-        : [],
-      contentRows.some((row) => row.promptId !== null)
-        ? getPromptBrandTallies({
-            projectId,
-            ...aiDayWindow(window.from, window.to),
-          })
-        : [],
-      ContentRepository.citationCounts(
-        projectId,
-        optimizeUrlsToCheck(contentRows, { items, storedSource }),
-      ),
-      loadPageCitations(projectId, outreachUrlKeys(citedRows)),
-      brandRun
-        ? BrandAnalysisRepository.listStatements(projectId, brandRun.id)
-        : [],
-    ]);
+  const [
+    counts,
+    pages,
+    reads,
+    moves,
+    tallies,
+    engines,
+    citations,
+    cited,
+    statements,
+  ] = await Promise.all([
+    GrowthActionImportRepository.getIssueCounts(projectId, auditIds),
+    GrowthActionImportRepository.listIssuePages(projectId, auditIds),
+    GrowthActionImportRepository.listFetchOutcomes(projectId, auditIds),
+    needsMoves
+      ? GrowthActionImportRepository.listUrlMoves(projectId, auditIds)
+      : [],
+    needsVisibility ? getPromptBrandTallies(answerWindow) : [],
+    needsVisibility ? listPromptAnswerEngines(answerWindow) : [],
+    ContentRepository.citationCounts(
+      projectId,
+      optimizeUrlsToCheck(contentRows, { items, storedSource }),
+    ),
+    loadPageCitations(projectId, outreachUrlKeys(citedRows)),
+    brandRun
+      ? BrandAnalysisRepository.listStatements(projectId, brandRun.id)
+      : [],
+  ]);
 
   const keyPageKeys = new Set(
     keyPages.map((page) => actionUrlKey(page.url) ?? page.url),
@@ -151,6 +162,7 @@ export async function importFindings(projectId: string): Promise<{
     ]),
   );
   const talliesByPrompt = groupBy(tallies, (row) => row.promptId);
+  const enginesByPrompt = groupBy(engines, (row) => row.promptId);
   const shared = {
     projectId,
     dedupeKeyOf,
@@ -168,6 +180,10 @@ export async function importFindings(projectId: string): Promise<{
       priorityOf: (promptId) => priorities.get(promptId) ?? null,
       visibilityOf: (promptId) =>
         promptVisibility(talliesByPrompt[promptId] ?? []),
+      enginesOf: (promptId) =>
+        aiEngineList(
+          (enginesByPrompt[promptId] ?? []).map((row) => row.engine),
+        ) || null,
       citations,
       window,
     }),
@@ -197,6 +213,13 @@ export async function importFindings(projectId: string): Promise<{
     ...brandStatementCandidates({
       projectId,
       auditedAt: brandRun?.completedAt ?? null,
+      // The run's window end is exclusive.
+      window: brandRun
+        ? {
+            from: utcDay(Date.parse(brandRun.windowStart)),
+            to: utcDay(Date.parse(brandRun.windowEnd) - 1),
+          }
+        : null,
       statements,
       actions,
       stored: sources.filter((source) => source.kind === "brand_statement"),

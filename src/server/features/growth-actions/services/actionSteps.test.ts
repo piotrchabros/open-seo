@@ -468,6 +468,12 @@ describe("schema", () => {
         outcome: "still_detected",
         message: "The Organization markup is still missing or incomplete.",
       },
+      {
+        name: "one page redirects to another page",
+        home: () => Response.redirect("https://openseo.so/new", 301),
+        outcome: "failed",
+        message: `${HOME} could not be checked. The page redirects to https://openseo.so/new.`,
+      },
     ])("keeps the status when $name", async ({ home, outcome, message }) => {
       site = (path) => (path === "/" ? home() : marked());
       await signalAction([HOME, ABOUT]);

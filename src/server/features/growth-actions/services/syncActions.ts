@@ -3,6 +3,7 @@ import { GrowthActionRepository } from "@/server/features/growth-actions/reposit
 import type { NewAction } from "@/server/features/growth-actions/repositories/growthActionInserts";
 import { GrowthSettingsRepository } from "@/server/features/growth-actions/repositories/GrowthSettingsRepository";
 import {
+  isReported,
   SYSTEM_ACTOR,
   type ActionActor,
   type ActionCandidate,
@@ -38,6 +39,9 @@ type UpsertOptions = {
   publishedAt?: Map<string, string>;
 };
 
+/** An item published just now; its stored date keeps the first publication. */
+type Published = { itemId: string; at: string };
+
 /**
  * Brings the project's actions in line with its findings. Idempotent: a sync
  * that finds nothing new writes only the sync time.
@@ -45,9 +49,14 @@ type UpsertOptions = {
 export async function syncActions(
   projectId: string,
   actor: ActionActor,
+  published?: Published,
 ): Promise<void> {
   const now = new Date().toISOString();
   const { candidates, publishedAt } = await importFindings(projectId);
+  // Only while the item is still live: it may have been taken back meanwhile.
+  if (published && publishedAt.has(published.itemId)) {
+    publishedAt.set(published.itemId, published.at);
+  }
   await upsertCandidates(projectId, candidates, {
     origin: "imported",
     actor,
@@ -61,9 +70,10 @@ export async function syncActions(
 export async function syncActionsQuietly(
   projectId: string,
   actor: ActionActor,
+  published?: Published,
 ): Promise<void> {
   try {
-    await syncActions(projectId, actor);
+    await syncActions(projectId, actor, published);
   } catch (error) {
     console.error("growth_actions.sync_failed", projectId, error);
   }
@@ -240,10 +250,8 @@ export async function upsertCandidates(
     );
     // Baselines point at the targets of a finished action.
     const status = statusById.get(action.id) ?? action.status;
-    const reported = candidate.sources.some(
-      (source) => source.state === "open" || source.state === "closed",
-    );
-    if (!reported || status === "done" || status === "measured") continue;
+    if (!isReported(candidate) || status === "done" || status === "measured")
+      continue;
     const diff = diffTargets(
       action.id,
       targetsByAction[action.id] ?? [],

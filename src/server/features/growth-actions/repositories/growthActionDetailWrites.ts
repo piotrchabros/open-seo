@@ -5,9 +5,9 @@ import { growthActionEvidence, growthActionTargets } from "@/db/schema";
 import type { Tx } from "./growthActionSourceWrites";
 
 // D1 caps a statement at 100 bound parameters. Per row: a target binds up to
-// 8 columns and evidence 15.
+// 9 columns and evidence 15.
 export const IDS_PER_STATEMENT = 90;
-const TARGETS_PER_INSERT = 12;
+const TARGETS_PER_INSERT = 11;
 const EVIDENCE_PER_INSERT = 6;
 
 export const STATEMENTS_PER_BATCH = 50;

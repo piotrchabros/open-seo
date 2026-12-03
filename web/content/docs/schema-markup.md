@@ -39,7 +39,7 @@ Recommendations are raised when:
 - A page other than the home page has no BreadcrumbList markup (priority 2).
 - Existing BreadcrumbList, FAQPage, or Article markup has critical problems (priority 4).
 
-A page re-check also reads your home page, so site-wide markup you put only on the home page still resolves its recommendation.
+A page re-check also reads your home page, so site-wide markup you put only on the home page still resolves its recommendation. Markup on a page that the checked URL redirects to doesn't count for that URL.
 
 The check validates the markup it finds against a list of required and recommended properties for these types: Organization, LocalBusiness, WebSite, WebPage, BreadcrumbList, FAQPage, HowTo, Article, BlogPosting, NewsArticle, Product, and Service. A page is **OK** even when only recommended properties are missing. Other types are listed in the results but not validated.
 

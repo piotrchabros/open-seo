@@ -160,6 +160,8 @@ type ContentInput = StateInput & {
   /** 1 to 5. */
   priorityOf: (promptId: string) => number | null;
   visibilityOf: (promptId: string) => PromptVisibility;
+  /** The engines behind `visibilityOf`'s own answers; null without any. */
+  enginesOf: (promptId: string) => string | null;
   /** Citations per url of `optimizeUrlsToCheck`. */
   citations: Map<string, number>;
   window: { from: string; to: string };
@@ -278,8 +280,8 @@ function visibilityEvidence(
     provenance: own === null ? "missing" : "measured",
     fromDate: input.window.from,
     observedAt: `${input.window.to}T00:00:00.000Z`,
-    sampleSize: answers,
-    engines: null,
+    sampleSize: own === null ? null : answers,
+    engines: input.enginesOf(promptId),
     href: `/p/${input.projectId}/ai-visibility/prompts/${promptId}`,
   };
 }

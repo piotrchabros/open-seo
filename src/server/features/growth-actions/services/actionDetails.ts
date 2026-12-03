@@ -11,8 +11,8 @@ type StoredEvidence = typeof growthActionEvidence.$inferSelect;
 
 /**
  * `replace` makes the stored set equal the wanted one, except that the
- * snapshot of a removed prompt stays. Otherwise missing targets are only added.
- * Both stay within the cap.
+ * snapshot of a removed prompt and what a person added stay. Otherwise missing
+ * targets are only added. Both stay within the cap.
  */
 export function diffTargets(
   actionId: string,
@@ -21,16 +21,21 @@ export function diffTargets(
   replace: boolean,
 ): { targets: StoredTarget[]; deleteTargetIds: string[] } {
   const storedByKey = new Map(stored.map((row) => [row.targetKey, row]));
-  const toRow = (target: CandidateTarget): StoredTarget => ({
-    id: storedByKey.get(target.targetKey)?.id ?? crypto.randomUUID(),
-    actionId,
-    kind: target.kind,
-    targetKey: target.targetKey,
-    label: target.label,
-    promptId: target.promptId,
-    url: target.url,
-    keyword: target.keyword,
-  });
+  const toRow = (target: CandidateTarget): StoredTarget => {
+    const old = storedByKey.get(target.targetKey);
+    return {
+      id: old?.id ?? crypto.randomUUID(),
+      actionId,
+      kind: target.kind,
+      targetKey: target.targetKey,
+      label: target.label,
+      promptId: target.promptId,
+      url: target.url,
+      keyword: target.keyword,
+      // The upsert overwrites every column, so the stored flag is carried.
+      addedByUser: old?.addedByUser ?? false,
+    };
+  };
   if (!replace) {
     const room = Math.max(0, MAX_TARGETS - stored.length);
     const missing = wanted.filter((t) => !storedByKey.has(t.targetKey));
@@ -42,8 +47,8 @@ export function diffTargets(
     stored
       .filter(
         (row) =>
-          row.kind === "prompt" &&
-          row.promptId === null &&
+          (row.addedByUser ||
+            (row.kind === "prompt" && row.promptId === null)) &&
           !wantedKeys.has(row.targetKey),
       )
       .map((row) => row.id),
