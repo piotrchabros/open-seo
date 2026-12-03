@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { SchemaMarkupService } from "@/server/features/schema-markup/services/SchemaMarkupService";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
+  generateSchemaForTypeSchema,
   schemaHistoryInputSchema,
   schemaOverviewInputSchema,
   schemaRecommendationInputSchema,
@@ -54,6 +55,17 @@ export const generateSchemaMarkup = createServerFn({ method: "POST" })
     SchemaMarkupService.generateMarkup({
       projectId: context.projectId,
       recommendationId: data.recommendationId,
+    }),
+  );
+
+export const generateSchemaForType = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(generateSchemaForTypeSchema)
+  .handler(async ({ data, context }) =>
+    SchemaMarkupService.generateForType({
+      projectId: context.projectId,
+      type: data.type,
+      url: data.url,
     }),
   );
 

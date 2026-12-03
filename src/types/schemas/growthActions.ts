@@ -242,6 +242,15 @@ export const updateGrowthActionSchema = growthActionRefSchema.extend({
   patch: growthActionPatchSchema,
 });
 
+export const submitActionIndexingSchema = growthActionRefSchema.extend({
+  urls: z.array(z.string().min(1).max(2048)).min(1).max(25),
+  confirmed: z.literal(true),
+});
+
+export const recheckGrowthActionSchema = growthActionRefSchema.extend({
+  confirmed: z.boolean().optional(),
+});
+
 export const MAX_STATUS_IDS = 500;
 
 export const changeGrowthActionStatusSchema = z.object({
