@@ -20,6 +20,7 @@ import {
   type ActionSourceState,
 } from "@/types/schemas/growthActions";
 import { ActionImpact } from "./ActionImpact";
+import { ActionNextStep } from "./ActionNextStep";
 import { EvidenceList, RankFactors } from "./ActionEvidence";
 import { ActionForm } from "./ActionForm";
 import { ActionHistory } from "./ActionHistory";
@@ -160,6 +161,7 @@ function ActionBody({
         ))}
       </div>
       <StatusButtons projectId={projectId} action={action} />
+      <ActionNextStep projectId={projectId} action={action} />
       <div className="flex flex-wrap gap-6">
         <Section title="Assignee">
           <AssigneeCell projectId={projectId} action={action} />
