@@ -20,7 +20,7 @@ Hooks in each background job were rejected because they spread wiring over five 
 
 Known limit: a problem that is resolved and returns between two syncs is not seen as a return.
 
-Not every source in the original design is imported. Today the importers cover content recommendations, schema recommendations, completed site audits, checked cited pages, accepted content topics and brand statements from brand analysis. AI visibility gaps and drops, readiness failures, bot errors and setup suggestions are not imported yet.
+Not every source in the original design is imported. Today the importers cover content recommendations, schema recommendations, completed site audits, checked cited pages, accepted content topics and brand statements from brand analysis. AI visibility gaps and drops, search and rank losses, readiness failures, bot errors and setup suggestions are not imported. A growth analysis proposes them, as described under Growth analysis.
 
 Brand statements are grouped by prompt and contradicted section, because each analysis stores its statements anew and may word them differently. Only the newest completed analysis that checked statements counts. A statement it no longer reports is withdrawn, not resolved: the analysis reads only a few sentences of each answer, which proves no correction. The evidence is marked as estimated because a model judged the contradiction.
 
@@ -42,9 +42,11 @@ A single status table for all sources would replace the sources of truth. A one-
 
 Opportunity is ranked by fixed rules, never by a model. Three factors in the range 0 to 1 are combined with fixed weights: demand, gap to the leader and business value. A missing factor takes a neutral value and lowers a confidence term, and a small sample lowers it further, so thin data ranks lower than the same values with full data. The opportunity maps to High, Medium or Low by absolute thresholds, and an effort factor adjusts the score used for ordering. Absolute thresholds mean an action's level does not change because unrelated rows changed.
 
-Search Console feeds the score only of actions backed by a content topic, through the topic's demand. Other actions do not use Search Console or Google Analytics yet. Their demand and gap come from answer data, prompt priority, audit severity and page counts, and the business factor uses prompt priority and the project's key pages. Missing factors read as neutral.
+Search Console feeds the score of actions backed by a content topic, through the topic's demand, and of page actions that a growth analysis proposes from it. Google Analytics key event rates feed the business factor of page actions in the analysis. Other actions from the import use neither. Their demand and gap come from answer data, prompt priority, audit severity and page counts, and the business factor uses prompt priority and the project's key pages. Missing factors read as neutral.
 
 A dismissed action comes back to Review only when its solved problem returns, or when its opportunity rises at least one level above what it was when dismissed. A Done or Measured action returns to Open only when a problem that was really solved is detected again. Still being detected without a prior resolution never reopens anything, and the row only shows "Still detected". Actions backed by a content topic do not return from Dismissed because of a topic's score.
+
+Actions with only analysis signals are not judged again for a solved problem once they are dismissed or finished. A finished one stays finished, and a dismissed one returns only on a higher opportunity. Setup suggestions are the exception and can return after being resolved.
 
 A person's edits to the title, theme, reason and steps, or to opportunity and effort, are kept in later refreshes, while the score, evidence and targets keep updating.
 
@@ -60,17 +62,17 @@ The people an action can be assigned to depend on how the install authenticates.
 
 ### Untrusted text and paid runs
 
-Pages, answers and competitor text are untrusted. Where a model is used, it returns only structured text fields, receives no tools, and is told that everything it reads is data. Numbers shown in the app come from stored evidence, never from model text. An agent with tools was rejected as an injection risk and as not repeatable.
+Pages, answers and competitor text are untrusted. For topic grouping and outreach drafts, a model returns only structured text fields, receives no tools, and is told that everything it reads is data. Numbers on actions, topics and analysis results come from stored evidence, never from model text. An agent with tools was rejected for these tasks as an injection risk and as not repeatable. The AI Agent chat does have tools. A person drives it, and approval guards the listed ones, as described under AI Agent.
 
-Every paid run shows an estimate first. The person confirms an upper limit, the run checks the limit before each purchase, and a run that reaches the limit or runs out of credits stops and keeps the partial result. If the price has risen since the estimate was shown, the new price is shown and nothing starts. Paid steps run once and are never retried, since a lost reply may have been charged. Free steps retry normally.
+Every paid background run shows an estimate first. The person confirms an upper limit, the run checks the limit before each purchase, and a run that reaches the limit or runs out of credits stops and keeps the partial result. If the price has risen since the estimate was shown, the new price is shown and nothing starts. Paid steps run once and are never retried, since a lost reply may have been charged. Free steps retry normally. Lookups made from the chat are covered under AI Agent.
 
 ### Agent confirmation
 
-Free status changes over MCP need no confirmation. A step that is externally visible or may spend money previews its effect when called without `confirm: true`, and acts only when called again with it. Paid runs also take a cost limit. Bulk keep in the app is not treated as a confirmation. MCP elicitation was rejected because many clients do not support it. The older tools keep their existing contract so agents already using them do not break.
+Free status changes over MCP need no confirmation. A step that is externally visible or may spend money previews its effect when called without `confirm: true`, and acts only when called again with it. Paid runs also take a cost limit. In the app's own chat, the person's approval of a call takes the place of `confirm`. Bulk keep in the app is not treated as a confirmation. MCP elicitation was rejected because many clients do not support it. The older tools keep their existing contract so agents already using them do not break.
 
 ## Actions page
 
-The page has four tabs: Review for proposals, Tasks for kept work, Issues for audit findings and Impact for results. Reading it is free and needs no model key.
+The page has five tabs: Review for proposals, Tasks for kept work, Issues for audit findings, Analysis for ranked proposals and Impact for results. Reading it is free and needs no model key.
 
 Review groups proposals by theme, best opportunity first, with search and filters, keep and dismiss per item, per theme and for the filtered list, and an evidence panel per item that shows the factors behind the rank. Keeping acts at once. Dismissing a group or everything asks first.
 
@@ -98,6 +100,8 @@ Each type has one next step.
 A technical re-check fetches the affected pages and runs the same page checks the audit runs, without a crawl. It is allowed only for an explicit list of issue types that one page can decide, and only up to 50 pages. It is not offered when the audit rendered JavaScript. If no page reports the problem, the action is done. If some do, the status is unchanged and the count is shown. If a page cannot be read, nothing is proven: the status is unchanged and the reason is shown. Redirects and script-built pages count as unreadable. For error pages, a redirect to a working page counts as fixed. If the audit changes while the re-check runs, the re-check fails. Other issue types point the person to a new site audit, whose sync decides.
 
 A schema re-check asks first, because a page that needs JavaScript rendering may use rendering credits on hosted installs.
+
+Technical and schema actions with only analysis signals have no re-check. The person follows the steps and marks them done.
 
 A full audit per re-check would be slow, and trusting the person's word would remove the point of the check.
 
@@ -138,6 +142,30 @@ The page says what it shows: the change after the action, over equal periods bef
 
 A single fixed window was rejected because a tracker that runs monthly would rarely have data in it. Computing the before values later would lose them if the data was pruned or disconnected.
 
+## Growth analysis
+
+A growth analysis is started by a person in the app or by an agent over MCP. It reads twelve sources, each on its own, so one failure makes the run partial and loses only that source. Search Console and Google Analytics are read live, the rest from stored data. It starts no checks and buys nothing. The confirmed estimate is the run's limit. No separate limit is asked for.
+
+Rules select and rank the proposals and write their text. A run adds at most ten new or returned proposals, and analysis proposals still waiting in Review count toward the ten, so repeating it on unchanged data adds nothing. The top steps are the best three of all active actions, including imported and kept ones. A small sample lowers the score and is labelled, but does not hide the proposal. With no data at all, the analysis proposes what to set up.
+
+Signals use the same action keys as the import, so a signal and an imported finding of one problem share an action. When both exist the import decides, because two judges would make the rating flip and return dismissed work on unchanged data. A signal that a later full read no longer finds is withdrawn, never resolved. A failed or cut-off read withdraws nothing. Setup suggestions resolve once the source exists.
+
+A project has one active run at a time. A run that stops becomes interrupted and can be resumed. Past results keep a snapshot of each proposal's title, rank and score, while its status and evidence are live.
+
+Letting a model choose the proposals lost for the same reasons as letting one rank them, given under Scoring and returns.
+
+## AI Agent
+
+The AI Agent is a chat in the Overview navigation. It uses the same tool definitions as MCP and is bound to one project. Chats are private to the person who made them.
+
+Tools that write an action, start or schedule paid work, or are visible outside the project are on one list by name, and a call to one waits for approval. Two of them, the growth analysis and source domain metrics, ask only when a cost limit is passed, because without one they only return an estimate. The server computes the effect and cost on the approval card, never the model. One approval covers one call with its exact arguments, and nothing is remembered for later calls. Declining runs nothing. An approved call that is cut off is never re-run, and the chat is told that it may or may not have run.
+
+An analysis can be opened as a new chat, built from its stored result with no model call. Text from quoted sites is escaped so it cannot add links.
+
+Letting the model decide that the person had confirmed was rejected because the server cannot enforce it. A separate agent or chat table would duplicate the existing one.
+
+Known limits: lookups that cost little each run without approval, and so do some writes, such as project context, saved keywords and dismissing a schema recommendation. Reports, article writing, content topics and plan, and impact are not available in the chat.
+
 ## Content topics
 
 Topics group keywords into things worth writing about. The inputs are Search Console queries, saved keywords, Prompt Research keywords, competitor keywords and collected fan-out queries. Keyword data, difficulty and intent come from the keyword metrics cache the app already has, and Search Console values are stored on the topic's keywords. Both are shown with their own date and are never added together. A model only groups keywords. It never supplies volume, difficulty or position, and every number is shown from stored data or as "no data".
@@ -176,4 +204,4 @@ The field has not yet been confirmed against a real answer, so fan-out queries a
 
 ## Not shipped yet
 
-Two parts of the original design have not shipped: the AI Agent chat inside the main navigation with approval before paid or visible tools run, and a schedule for the growth analysis. The analysis itself runs from the Actions page and over MCP, and proposes actions from stored answers and tracked data. It writes its text from fixed rules, because no model call starts until the cost of one call is measured.
+Two parts of the original design have not shipped: a schedule for the growth analysis, and analysis text written by a model. Until a bound for one model call is set, every analysis uses text from fixed rules.

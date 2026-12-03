@@ -46,6 +46,8 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Add your own growth action (`create_action`), and change the status, text, rating, due date or assignee of one or more actions (`update_action`). Free, no credits. On an outreach action you can also save the draft message; OpenSEO never sends it. Marking schema work done records it as deployed and awaiting a re-check, and starts no check.
 - Run the next step of a growth action (`run_action_step`): submit its pages for indexing, or re-check whether a technical or schema problem is fixed. Submitting and schema re-checks show the effect first and only run when you pass `confirm: true`. It's free, except that on hosted OpenSEO a schema re-check may use credits when a page needs JavaScript rendering.
 - Read what changed in AI visibility, AI citation rate, Search Console clicks, impressions and position, and tracked rank 2, 4 and 8 weeks after an action was done (`get_action_impact`, free, no credits). The change doesn't prove that the action caused it.
+- Run a [growth analysis](/docs/actions#analysis) of the project's data (`run_growth_analysis`, free, no credits). Without `maxCostUsd` it returns the estimate and the missing sources and starts nothing. To start, the agent passes a `maxCostUsd` that covers the estimate, which is currently 0. The analysis runs in the background and proposes up to 10 actions. Only one runs per project at a time, and an interrupted one can be resumed with `resumeAnalysisId`.
+- Read an analysis (`get_growth_analysis`, free, no credits): its status, summary, top steps, ranked actions, data used and missing, and past analyses. Read it again to see when a run is done.
 - List [content studio](/docs/content-studio) recommendations and articles, and read an article's status, citation count and latest Markdown (free, no credits).
 - Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
 - Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).
@@ -60,5 +62,7 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Read period metrics for [AI visibility](/docs/ai-visibility) (free, no credits).
 - Load Visits and DR for the source domains cited in your AI answers (paid). It returns the estimate first and only runs when you pass `maxCostUsd`.
 - Tracker settings also include tracking ads and assessing brand mentions.
+
+The [AI Agent](/docs/actions#ai-agent) chat inside OpenSEO has many of these tools, but not all. It asks for your approval before it changes actions or starts larger jobs.
 
 To connect an agent, see [Set up OpenSEO MCP](/docs/mcp).
