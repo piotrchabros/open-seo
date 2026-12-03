@@ -2,13 +2,18 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
+import { eq } from "drizzle-orm";
+import { contentRecommendations } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
 import { ContentRepository } from "../repositories/ContentRepository";
 import { ContentService } from "./ContentService";
 import { runArticleGenerationJob } from "./articleGenerationJob";
-import { refreshRecommendations } from "./contentRecommendations";
+import {
+  addGapRecommendation,
+  refreshRecommendations,
+} from "./contentRecommendations";
 
 const { testDb, createWorkflow, getWorkflow, generateText } = await vi.hoisted(
   async () => {
@@ -143,6 +148,42 @@ it("a write recommendation for a high-priority prompt closes once an item exists
   expect(await writeRows()).toEqual([promptId]);
 
   await ContentService.createItem({ customer, origin: "prompt", promptId });
+  expect(await writeRows()).toEqual([]);
+});
+
+const closeByUser = (dedupeKey: string) =>
+  testDb.db
+    .update(contentRecommendations)
+    .set({ status: "done", closedByUser: true })
+    .where(eq(contentRecommendations.dedupeKey, dedupeKey));
+
+it("a recommendation a person closed stays closed over a refresh and reopens once the problem has gone and come back", async () => {
+  await refreshRecommendations("project");
+  await closeByUser(`write:${promptId}`);
+  await refreshRecommendations("project");
+  expect(await writeRows()).toEqual([]);
+
+  // The prompt drops out of the candidates, then qualifies again.
+  const setPriority = (priority: number) =>
+    PromptIntelligenceService.overrideClassification({
+      projectId: "project",
+      promptId,
+      priority,
+    });
+  await setPriority(1);
+  await refreshRecommendations("project");
+  await setPriority(4);
+  await refreshRecommendations("project");
+  expect(await writeRows()).toEqual([promptId]);
+});
+
+it("a brand-gap recommendation a person closed stays closed and cannot be re-added", async () => {
+  await addGapRecommendation("project", { promptId, gapPct: 50 });
+  await closeByUser(`write:${promptId}`);
+
+  await expect(
+    addGapRecommendation("project", { promptId, gapPct: 50 }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
   expect(await writeRows()).toEqual([]);
 });
 

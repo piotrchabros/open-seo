@@ -70,6 +70,10 @@ beforeEach(() => {
       ('p-shared', 'org-shared', 'Shared project');
     INSERT INTO reports (id, project_id, title, summary, html, created_by, created_by_user_id, size_bytes, share_token) VALUES
       ('r-shared', 'p-shared', 'Report', '', '', 'user', 'alice', 0, 'token');
+    INSERT INTO growth_actions (id, project_id, dedupe_key, type, origin, status, title, theme, reason, steps, opportunity, effort, assignee_user_id, created_by_user_id, last_event_id, created_at, updated_at) VALUES
+      ('act-shared', 'p-shared', 'k', 'content', 'user', 'open', 't', 't', 'r', '[]', 'high', 'small', 'alice', 'alice', 'ev-shared', 'now', 'now');
+    INSERT INTO growth_action_events (id, action_id, to_status, actor_kind, actor_user_id, reason, created_at) VALUES
+      ('ev-shared', 'act-shared', 'open', 'user', 'alice', 'kept', 'now');
     INSERT INTO account_deletion_requests (user_id, requested_at, delete_after) VALUES
       ('alice', '2026-11-01T00:00:00.000Z', '2026-11-15T00:00:00.000Z');
   `);
@@ -99,6 +103,14 @@ describe("account erasure", () => {
     expect(
       query("SELECT created_by_user_id, share_token FROM reports"),
     ).toEqual([{ created_by_user_id: "gdpr-deleted-user", share_token: null }]);
+    expect(
+      query("SELECT assignee_user_id, created_by_user_id FROM growth_actions"),
+    ).toEqual([
+      { assignee_user_id: null, created_by_user_id: "gdpr-deleted-user" },
+    ]);
+    expect(query("SELECT actor_user_id FROM growth_action_events")).toEqual([
+      { actor_user_id: "gdpr-deleted-user" },
+    ]);
     expect(query("SELECT * FROM account_deletion_requests")).toEqual([]);
   });
 

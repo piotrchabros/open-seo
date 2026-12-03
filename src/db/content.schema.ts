@@ -151,6 +151,10 @@ export const contentRecommendations = sqliteTable(
     status: text("status", { enum: CONTENT_RECOMMENDATION_STATUSES })
       .notNull()
       .default("open"),
+    // True when a person dismissed or completed the row; a refresh keeps it closed.
+    closedByUser: integer("closed_by_user", { mode: "boolean" })
+      .notNull()
+      .default(false),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

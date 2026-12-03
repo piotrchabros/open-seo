@@ -1,5 +1,6 @@
 import {
   type AnyPgColumn,
+  boolean,
   index,
   integer,
   pgTable,
@@ -151,6 +152,8 @@ export const contentRecommendations = pgTable(
     status: text("status", { enum: CONTENT_RECOMMENDATION_STATUSES })
       .notNull()
       .default("open"),
+    // True when a person dismissed or completed the row; a refresh keeps it closed.
+    closedByUser: boolean("closed_by_user").notNull().default(false),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

@@ -136,7 +136,7 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
 
 **CRITICAL**: US1 needs T004 to T010. Every later story except the startable-at-once PRs (F0, F1, B0) needs US1.
 
-- [ ] T004 (A1) Create the first six tables in `src/db/growth-actions.schema.ts` and `src/db/pg/growth-actions.schema.ts`, and add `closed_by_user` to `content_recommendations` in `src/db/content.schema.ts` and `src/db/pg/content.schema.ts`. Register them as the schema rule says, extend `src/db/schema-parity.test.ts` and generate the migration pair in `drizzle/sqlite/` and `drizzle/pg/`. Implements FR-001, FR-201, FR-203, FR-207, FR-211 and R3, R10. Depends on T001.
+- [x] T004 (A1) Create the first six tables in `src/db/growth-actions.schema.ts` and `src/db/pg/growth-actions.schema.ts`, and add `closed_by_user` to `content_recommendations` in `src/db/content.schema.ts` and `src/db/pg/content.schema.ts`. Register them as the schema rule says, extend `src/db/schema-parity.test.ts` and generate the migration pair in `drizzle/sqlite/` and `drizzle/pg/`. Implements FR-001, FR-201, FR-203, FR-207, FR-211 and R3, R10. Depends on T001.
   - **`growth_settings`** (A1 columns only; later PRs add theirs)
     - `project_id`: text PK, FK c to projects. 1:1
     - `actions_synced_at`: text null. oldest-first ordering for the daily sync
@@ -235,13 +235,13 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
   - **`content_recommendations.closed_by_user`**: "boolean, not null, default false". "True when a person dismissed or completed the row. A refresh keeps such a row closed unless the problem has vanished and returned."
   - `growth_actions.last_event_id` has no foreign key, because one to `growth_action_events` would form a cycle.
   - `pnpm vitest run src/db/schema-parity.test.ts src/db/sqliteMigrations.test.ts` passes.
-- [ ] T005 (A1) Make `upsertRecommendations` and `upsertGapRecommendation` in `src/server/features/content/repositories/ContentRepository.ts`, and `addGapRecommendation` in `src/server/features/content/services/contentRecommendations.ts`, respect `closed_by_user`, with a test through `refreshRecommendations` in `src/server/features/content/services/ContentService.test.ts`. Implements FR-210, FR-212 and R4. Depends on T004.
+- [x] T005 (A1) Make `upsertRecommendations` and `upsertGapRecommendation` in `src/server/features/content/repositories/ContentRepository.ts`, and `addGapRecommendation` in `src/server/features/content/services/contentRecommendations.ts`, respect `closed_by_user`, with a test through `refreshRecommendations` in `src/server/features/content/services/ContentService.test.ts`. Implements FR-210, FR-212 and R4. Depends on T004.
   - A candidate row keeps its status if it is `dismissed` or `closed_by_user`; otherwise it becomes `open`.
   - A non-candidate row that is open, dismissed or closed by a user becomes `done` with `closed_by_user=false`. Brand-gap rows stay exempt from this staleness rule.
   - The statement that closes `write` rows once an item exists also clears `closed_by_user`.
   - `upsertGapRecommendation` writes only when the existing row is not `dismissed` and not `closed_by_user` (`setWhere` on the conflict update). When nothing is returned, `addGapRecommendation` throws `CONFLICT`: "This recommendation was dismissed or completed. Reopen it in Actions." Test: a brand-gap row closed by a person stays closed and the call is refused.
   - Test: a row a person closed stays closed over a refresh, and it reopens after the problem vanished in one refresh and returned in the next.
-- [ ] T006 [P] (A1) In the "recommend" step of `src/server/features/schema-markup/services/schemaCheckJob.ts`, move a dismissed recommendation whose targets now pass to `resolved`, so a later failure creates a new row with the same action key. Add one test in `src/server/features/schema-markup/services/SchemaMarkupService.test.ts`. Implements FR-107, FR-210 and R4. Depends on nothing.
+- [x] T006 [P] (A1) In the "recommend" step of `src/server/features/schema-markup/services/schemaCheckJob.ts`, move a dismissed recommendation whose targets now pass to `resolved`, so a later failure creates a new row with the same action key. Add one test in `src/server/features/schema-markup/services/SchemaMarkupService.test.ts`. Implements FR-107, FR-210 and R4. Depends on nothing.
   - A dismissed recommendation that still fails stays in `blocked`. One whose page was not checked stays as it is.
 - [ ] T007 (A1) Implement `importFindings(projectId): Promise<ActionCandidate[]>` in `src/server/features/growth-actions/services/importFindings.ts` with its reads in `src/server/features/growth-actions/repositories/growthActionImportRepository.ts`. Implements FR-104, FR-204, FR-207, FR-212, FR-213, FR-214, SC-003 and R1, R4, R5, R6. Depends on T004, T002, T003.
   - `type ActionCandidate = { dedupeKey; type; theme; title; reason; steps; effort; factors; smallSample; contentItemId?; sources: CandidateSource[]; targets: CandidateTarget[]; evidence: CandidateEvidence[] }`. Every candidate has at least one evidence row.
@@ -373,7 +373,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 - [ ] T023 [US1] (A2) Implement `listAssignableMembers(scope)` in `src/server/features/growth-actions/services/assignees.ts` and validate `assignee_user_id` on every write. Implements FR-001, FR-203 and R11. Depends on T020.
   - Hosted and password mode: `member` joined with `user`. Every App: the SDK's `listMembers`, called as in `src/server/features/every-app-transfer/EveryAppTransferReceiver.ts`. Cloudflare Access and local mode: rows of `user`. Verify in code that no other organization can exist in those two modes; if one can, stop and report.
   - When the list loads successfully, clear assignees who left. When it fails, clear nothing. Test: a user of another organization is refused as assignee.
-- [ ] T024 [US1] (A1) Extend `src/server/account-deletion/AccountDeletionRepository.ts` and `AccountDeletionRepository.test.ts`: `growth_actions.assignee_user_id` becomes null, `growth_actions.created_by_user_id` and `growth_action_events.actor_user_id` become `DELETED_USER_ID`. Implements FR-207 and R23. Depends on T004.
+- [x] T024 [US1] (A1) Extend `src/server/account-deletion/AccountDeletionRepository.ts` and `AccountDeletionRepository.test.ts`: `growth_actions.assignee_user_id` becomes null, `growth_actions.created_by_user_id` and `growth_action_events.actor_user_id` become `DELETED_USER_ID`. Implements FR-207 and R23. Depends on T004.
 - [ ] T025 [US1] (A2) Check the Every App move in `src/server/features/every-app-transfer/EveryAppTransferReceiver.test.ts`: one action with an assignee and an event moves, and both user ids are remapped. No new table enters `EXCLUDED_TABLES` in `protocol.ts`. Implements FR-002 and R23. Depends on T018.
 - [ ] T026 [US1] (A2) US9 base: implement `src/server/features/growth-actions/repositories/ImpactRepository.ts` and the prompt and keyword before-values in `src/server/features/growth-actions/services/impactCapture.ts`. Implements FR-220 and R13. Depends on T018, T019.
   - For 2, 4 and 8 weeks write one `pending` measurement per target and metric. *Before* is the N×7 UTC days ending on the completion day, *after* the N×7 days starting the next day.
@@ -1219,3 +1219,9 @@ O-1 to O-11 were resolved on 2026-12-03 and are written into the tasks and the d
 - Treat every page, answer, statement and keyword as untrusted data.
 - Avoid count-then-act admission, ORM chain mocks, exports made only for tests, relations stored in JSON, and any paid call without a confirmed estimate.
 - If small friction in the repository costs you time, log it with the `papercuts` skill.
+
+---
+
+## Phase 14: Follow-ups
+
+- [ ] T200 [US1] (A2) Read every dismissed and open row in the "recommend" step of `src/server/features/schema-markup/services/schemaCheckJob.ts`. `SchemaMarkupRepository.listRecommendations` returns only the 200 newest rows, so in a large project an older dismissed recommendation can be raised again and T006 cannot resolve it.
