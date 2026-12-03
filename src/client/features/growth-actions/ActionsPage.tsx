@@ -20,9 +20,11 @@ import {
 } from "@/types/schemas/growthActions";
 import { ActionForm } from "./ActionForm";
 import { ActionSheet } from "./ActionSheet";
+import { ImpactTable } from "./ImpactTable";
 import { IssuesTable } from "./IssuesTable";
 import {
   growthActionsQueryOptions,
+  growthImpactQueryOptions,
   growthIssuesQueryOptions,
   type ActionList,
 } from "./queries";
@@ -88,6 +90,11 @@ export function ActionsPage({
     enabled: tab === "issues",
   });
 
+  const impactQuery = useQuery({
+    ...growthImpactQueryOptions(projectId),
+    enabled: tab === "impact",
+  });
+
   // Every list carries the counts of all actions. The newest answer is kept, so
   // a tab that is loading or cached does not change them. Placeholder data has
   // no update time and is skipped.
@@ -137,6 +144,9 @@ export function ActionsPage({
           </TabsTrigger>
           <TabsTrigger value="issues" className="px-3">
             Issues
+          </TabsTrigger>
+          <TabsTrigger value="impact" className="px-3">
+            Impact
           </TabsTrigger>
         </TabsList>
         <TabsContent value="review">
@@ -189,6 +199,26 @@ export function ActionsPage({
                 search={search}
                 onSearchChange={onSearchChange}
               />
+            )}
+          </QueryState>
+        </TabsContent>
+        <TabsContent value="impact">
+          <QueryState
+            query={impactQuery}
+            errorFallback="Could not load the impact."
+          >
+            {(data) => (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  The change after the action, over equal periods before and
+                  after it was done. Other changes can affect these values too.
+                </p>
+                <ImpactTable
+                  data={data.rows}
+                  search={search}
+                  onSearchChange={onSearchChange}
+                />
+              </div>
             )}
           </QueryState>
         </TabsContent>

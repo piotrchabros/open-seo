@@ -34,6 +34,10 @@ import {
 import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
 import { bareDomain } from "@/shared/rank-tracking";
 import type { IMPACT_METRICS } from "@/types/schemas/growthActions";
+import {
+  awaitsMeasuredStatus,
+  hasDueMeasurement,
+} from "./ImpactComparisonRepository";
 import { atEvent, type Tx } from "./growthActionSourceWrites";
 
 /** What a capture knows about one target, metric and checkpoint. */
@@ -59,8 +63,6 @@ const SEARCH_METRICS: (typeof IMPACT_METRICS)[number][] = [
   "gsc_impressions",
   "gsc_position",
 ];
-// The last checkpoint is due 8 weeks and 4 days after the completion.
-const SEARCH_RETRY_DAYS = 60;
 // D1 caps a statement at 100 bound parameters; a measurement binds 14.
 const MEASUREMENTS_PER_INSERT = 6;
 
@@ -191,8 +193,9 @@ async function listSearchPending(projectId: string) {
 }
 
 /**
- * Projects with a baseline to repair or Search Console values to fetch, latest
- * completion first. Without a connection there is nothing to fetch.
+ * Projects with a baseline to repair, Search Console values to fetch, a
+ * measurement that came due or a done action to mark measured, latest
+ * completion first. Fetching needs a connection; the rest does not.
  */
 async function listDueProjects(limit: number) {
   const b = growthActionBaselines;
@@ -234,6 +237,8 @@ async function listDueProjects(limit: number) {
                 ),
             ),
           ),
+          hasDueMeasurement(new Date().toISOString()),
+          awaitsMeasuredStatus(),
         ),
       ),
     )
@@ -251,12 +256,9 @@ function hasNoMeasurement() {
   );
 }
 
+// Pending rows bound the retries: they close once the search grace has passed.
 function awaitsSearchValues() {
-  const oldest = new Date(Date.now() - SEARCH_RETRY_DAYS * 86_400_000);
-  return and(
-    isNull(growthActionBaselines.searchFinalizedAt),
-    gte(growthActionBaselines.doneAt, oldest.toISOString()),
-  );
+  return isNull(growthActionBaselines.searchFinalizedAt);
 }
 
 function isPendingSearchRow() {

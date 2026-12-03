@@ -16,6 +16,7 @@ import {
   createGrowthAction,
   getGrowthAction,
   getGrowthActions,
+  getGrowthImpact,
   getGrowthIssuePages,
   getGrowthIssues,
   listAssignableMembers,
@@ -35,6 +36,9 @@ export type ActionList = Awaited<ReturnType<typeof getGrowthActions>>;
 export type ActionRow = ActionList["actions"][number];
 export type ActionDetail = Awaited<ReturnType<typeof getGrowthAction>>;
 export type IssueList = Awaited<ReturnType<typeof getGrowthIssues>>;
+export type ImpactRow = Awaited<
+  ReturnType<typeof getGrowthImpact>
+>["rows"][number];
 
 // Findings also change outside this page, so these go stale quickly.
 const STALE_TIME_MS = 10_000;
@@ -89,6 +93,16 @@ export const growthIssuePagesQueryOptions = (
     ],
     queryFn: () =>
       getGrowthIssuePages({ data: { projectId, auditId, issueType } }),
+  });
+
+export const growthImpactQueryOptions = (
+  projectId: string,
+  actionId?: string,
+) =>
+  queryOptions({
+    queryKey: [...growthActionsQueryKey(projectId), "impact", actionId ?? null],
+    queryFn: () => getGrowthImpact({ data: { projectId, actionId } }),
+    staleTime: STALE_TIME_MS,
   });
 
 // Outside the actions key, so an edit does not reload the members.

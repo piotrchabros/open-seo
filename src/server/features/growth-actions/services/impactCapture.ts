@@ -23,6 +23,10 @@ type Target = Awaited<
 >[number]["target"];
 type Checkpoint = Awaited<ReturnType<typeof loadCheckpoints>>[number];
 type Measured = Pick<BeforeValue, "metric" | "beforeValue" | "beforeSample">;
+export type Tally = Checkpoint["tallies"][number];
+export type RankCheck = Awaited<
+  ReturnType<typeof ImpactRepository.listRankChecks>
+>[number];
 
 const addDays = (day: string, delta: number) =>
   new Date(Date.parse(day) + delta * DAY_MS).toISOString().slice(0, 10);
@@ -30,6 +34,34 @@ const addDays = (day: string, delta: number) =>
 /** One decimal, as in the AI visibility metrics. Null without a sample. */
 const ratio = (part: number, whole: number) =>
   whole > 0 ? Math.round((part / whole) * 10) / 10 : null;
+
+export function promptSums(rows: Tally[]) {
+  return {
+    answers: sumBy(rows, (row) => row.answered),
+    mentions: sumBy(rows, (row) => row.mentions),
+    citations: sumBy(rows, (row) => row.citations),
+  };
+}
+
+export function promptValue(
+  sums: ReturnType<typeof promptSums>,
+  metric: "ai_visibility" | "ai_citation_rate",
+) {
+  const part = metric === "ai_visibility" ? sums.mentions : sums.citations;
+  return ratio(part * 100, sums.answers);
+}
+
+/** Checks that did not find the site count in the sample, not in the value. */
+export function rankFigures(checks: RankCheck[]) {
+  const positions = checks.flatMap((check) => check.position ?? []);
+  return {
+    value: ratio(
+      sumBy(positions, (position) => position),
+      positions.length,
+    ),
+    sample: checks.length,
+  };
+}
 
 /**
  * Writes the measurements of every baseline that has none, and returns how many
@@ -150,43 +182,29 @@ async function targetValues(
 function measure(
   target: Target,
   { window, tallies }: Checkpoint,
-  checks: Awaited<ReturnType<typeof ImpactRepository.listRankChecks>>,
+  checks: RankCheck[],
 ): Measured[] {
   switch (target.kind) {
     case "prompt": {
-      const rows = tallies.filter((row) => row.promptId === target.promptId);
-      const answers = sumBy(rows, (row) => row.answered);
-      const mentions = sumBy(rows, (row) => row.mentions);
-      const citations = sumBy(rows, (row) => row.citations);
+      const sums = promptSums(
+        tallies.filter((row) => row.promptId === target.promptId),
+      );
       // The answers of a deleted prompt are unknown, not zero.
-      const beforeSample = target.promptId === null ? null : answers;
-      return [
-        {
-          metric: "ai_visibility",
-          beforeValue: ratio(mentions * 100, answers),
-          beforeSample,
-        },
-        {
-          metric: "ai_citation_rate",
-          beforeValue: ratio(citations * 100, answers),
-          beforeSample,
-        },
-      ];
+      const beforeSample = target.promptId === null ? null : sums.answers;
+      return (["ai_visibility", "ai_citation_rate"] as const).map((metric) => ({
+        metric,
+        beforeValue: promptValue(sums, metric),
+        beforeSample,
+      }));
     }
     case "keyword": {
-      const inWindow = checks.filter(
-        (check) => check.startedAt.slice(0, 10) >= window.beforeFrom,
+      const { value, sample } = rankFigures(
+        checks.filter(
+          (check) => check.startedAt.slice(0, 10) >= window.beforeFrom,
+        ),
       );
-      const positions = inWindow.flatMap((check) => check.position ?? []);
       return [
-        {
-          metric: "rank_position",
-          beforeValue: ratio(
-            sumBy(positions, (position) => position),
-            positions.length,
-          ),
-          beforeSample: inWindow.length,
-        },
+        { metric: "rank_position", beforeValue: value, beforeSample: sample },
       ];
     }
     case "page":
