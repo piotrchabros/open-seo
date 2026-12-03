@@ -117,16 +117,23 @@ export async function nextStepFor(
   switch (type) {
     case "content":
     case "optimize":
-      if (action.contentItemId) return step("Continue in the linked content.");
+      if (action.contentItemId) {
+        return step(
+          `Continue in the linked content. If it has no text yet, call ${type === "content" ? "generate_article" : "optimize_content"} with this action's id as actionId; this uses credits.`,
+        );
+      }
       return type === "content"
-        ? step("Write the article. This uses credits.", {
-            tool: "generate_article",
-            requiresConfirmation: true,
-          })
-        : step("Rewrite the page. This uses credits.", {
-            tool: "optimize_content",
-            requiresConfirmation: true,
-          });
+        ? step(
+            "Write the article with generate_article and this action's id as actionId. This uses credits.",
+            {
+              tool: "generate_article",
+              requiresConfirmation: true,
+            },
+          )
+        : step(
+            "Rewrite the page with optimize_content and this action's id as actionId. This uses credits.",
+            { tool: "optimize_content", requiresConfirmation: true },
+          );
     case "indexing":
       return indexingStep(input, step);
     case "facts":

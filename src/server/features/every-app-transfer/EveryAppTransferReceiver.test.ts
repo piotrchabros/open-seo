@@ -240,6 +240,72 @@ it("remaps the people on a moved growth action and its event", async () => {
   ]);
 });
 
+it("moves a topic merged into a later topic", async () => {
+  const send = await startMove();
+  await send({
+    command: "rows",
+    table: "projects",
+    columns: ["id", "organization_id", "name"],
+    rows: [["acme", "delegated-old-admin", "Acme"]],
+  });
+  // merged_into_topic_id has no FK: the sender sends in rowid order, so the
+  // target can arrive after the topic that points at it.
+  await send({
+    command: "rows",
+    table: "content_topics",
+    columns: [
+      "id",
+      "project_id",
+      "name",
+      "origin",
+      "status",
+      "merged_into_topic_id",
+      "recommendation",
+      "reason_key",
+      "score",
+      "created_at",
+      "updated_at",
+    ],
+    rows: [
+      [
+        "early",
+        "acme",
+        "Early",
+        "user",
+        "merged",
+        "late",
+        "new_page",
+        "not_scored",
+        0,
+        "2026-01-01",
+        "2026-01-01",
+      ],
+      [
+        "late",
+        "acme",
+        "Late",
+        "user",
+        "active",
+        null,
+        "new_page",
+        "not_scored",
+        0,
+        "2026-01-01",
+        "2026-01-01",
+      ],
+    ],
+  });
+
+  expect(
+    await rows(
+      "SELECT id, merged_into_topic_id FROM content_topics ORDER BY id",
+    ),
+  ).toEqual([
+    { id: "early", merged_into_topic_id: "late" },
+    { id: "late", merged_into_topic_id: null },
+  ]);
+});
+
 it("renames a moved Default project beside this workspace's own", async () => {
   const send = await startMove();
   const response = await send({

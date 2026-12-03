@@ -38,7 +38,7 @@ export const runActionStepTool = {
   config: {
     title: "Run action step",
     description:
-      "Run the next step of a growth action, as named by get_action's nextStep.step. submit_indexing submits all page URLs of an indexing action, which makes them visible to search engines. recheck checks whether the problem of a technical or schema action is fixed. Without confirm: true, submit_indexing and a schema recheck only return the effect and the URLs, and do nothing: show them to the user and call again with confirm: true once they agree. A technical recheck runs at once, because it only reads the user's own pages. A recheck runs in the background: read its result with get_action, in recheck. Content is not started here; use the tool that nextStep names. Uses no credits, except that a schema recheck may use rendering credits when the page needs JavaScript.",
+      "Run the next step of a growth action, as named by get_action's nextStep.step. submit_indexing submits all page URLs of an indexing action, which makes them visible to search engines. recheck checks whether the problem of a technical or schema action is fixed. Without confirm: true, submit_indexing and a schema recheck only return the effect and the URLs, and do nothing: show them to the user and call again with confirm: true once they agree. A technical recheck runs at once, because it only reads the user's own pages. A recheck runs in the background: read its result with get_action, in recheck. Content is not started here; use the tool that nextStep names, with this actionId. Uses no credits, except that a schema recheck may use rendering credits when the page needs JavaScript.",
     inputSchema,
     outputSchema: z.looseObject({
       actionId: z.string(),

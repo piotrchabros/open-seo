@@ -28,6 +28,7 @@ import { changeStatus } from "./changeStatus";
 import { createAction, updateAction } from "./editActions";
 import { getIssuePages, getIssues } from "./growthIssues";
 import { nextStepFor } from "./nextStep";
+import { generateActionContent } from "./generateActionContent";
 import { generateOutreachDraft, outreachDraftEstimate } from "./outreachDraft";
 import { syncActions } from "./syncActions";
 
@@ -239,6 +240,7 @@ export const GrowthActionService = {
   startActionContent,
   submitActionIndexing,
   recheckAction,
+  generateActionContent,
   generateOutreachDraft,
   listAssignableMembers,
   getIssues,
