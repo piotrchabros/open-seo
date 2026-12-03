@@ -45,4 +45,7 @@ export const actionKeyTechnical = (issueType: string, host: string) =>
 
 export const actionKeyOutreach = (urlKey: string) => `outreach:${urlKey}`;
 
+export const actionKeyFacts = (promptId: string, conflictsWith: string) =>
+  `facts:${promptId}:${conflictsWith}`;
+
 export const actionKeyUser = (id: string) => `user:${id}`;

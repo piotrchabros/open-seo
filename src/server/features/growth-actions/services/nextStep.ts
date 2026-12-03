@@ -1,7 +1,11 @@
 import { sortBy } from "remeda";
 import type { growthActionTargets } from "@/db/schema";
+import { BrandAnalysisRepository } from "@/server/features/brand-analysis/repositories/BrandAnalysisRepository";
+import { sectionLabels } from "@/server/features/brand-analysis/services/sectionLabels";
+import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { listWindowAnswers } from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
+import { CUSTOM_SECTION_KEY_PREFIX } from "@/types/schemas/projectContext";
 import type {
   StoredAction,
   StoredSource,
@@ -56,6 +60,8 @@ type NextStepDetails =
         markdown: string;
       } | null;
       sources: { url: string; domain: string; title: string | null }[];
+      /** Set when the action comes from a statement in a brand analysis. */
+      conflictsWith: { label: string; content: string | null } | null;
       note: string;
     }
   | OutreachDetails;
@@ -244,9 +250,28 @@ async function factsStep(
         statement,
         answer: answer?.answer ?? null,
         sources: answer?.sources ?? [],
+        conflictsWith: null,
         note: text,
       },
     });
+  const statementId = input.sources.find(
+    (source) => source.kind === "brand_statement" && source.brandStatementId,
+  )?.brandStatementId;
+  const fromStatement = statementId
+    ? await statementFacts(projectId, statementId)
+    : null;
+  if (fromStatement) {
+    return step(
+      "Correct the statement at its sources, then mark the action done.",
+      {
+        details: {
+          kind: "facts",
+          ...fromStatement,
+          note: "The answer below states this, and it conflicts with the section named.",
+        },
+      },
+    );
+  }
   if (promptIds.length === 0) return note("Link a prompt to show an answer.");
 
   const found = await Promise.all(
@@ -262,6 +287,56 @@ async function factsStep(
         newest,
       )
     : note("No stored answer names your brand.");
+}
+
+type FactsDetails = Extract<NextStepDetails, { kind: "facts" }>;
+
+/** The stored statement, its own answer and the section it conflicts with. */
+async function statementFacts(
+  projectId: string,
+  statementId: string,
+): Promise<Pick<
+  FactsDetails,
+  "statement" | "answer" | "sources" | "conflictsWith"
+> | null> {
+  const stored = await BrandAnalysisRepository.getStatement(
+    projectId,
+    statementId,
+  );
+  if (!stored) return null;
+  const [[answer], { sources }, labelFor, context] = await Promise.all([
+    BrandAnalysisRepository.getAnswers(projectId, [stored.observationId]),
+    AiVisibilityRepository.getEvidence([stored.observationId]),
+    sectionLabels(projectId, [stored.conflictsWith]),
+    ProjectContextService.getProjectContext(projectId),
+  ]);
+  const content =
+    context.sections.find((section) => section.key === stored.conflictsWith)
+      ?.content ??
+    context.customSections.find(
+      ({ slug }) =>
+        `${CUSTOM_SECTION_KEY_PREFIX}${slug}` === stored.conflictsWith,
+    )?.content ??
+    null;
+  return {
+    statement: { title: stored.statement, reason: stored.explanation },
+    answer:
+      answer?.answerMarkdown != null
+        ? {
+            observationId: answer.observationId,
+            promptId: answer.promptId,
+            prompt: answer.prompt,
+            engine: answer.engine,
+            answeredAt: answer.collectedAt,
+            markdown: answer.answerMarkdown.slice(0, ANSWER_LIMIT),
+          }
+        : null,
+    sources: sources.map(({ url, domain, title }) => ({ url, domain, title })),
+    conflictsWith: {
+      label: labelFor(stored.conflictsWith),
+      content,
+    },
+  };
 }
 
 type FactsAnswer = {

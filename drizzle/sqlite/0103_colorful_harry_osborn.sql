@@ -1,0 +1,2 @@
+ALTER TABLE `growth_action_sources` ADD `brand_statement_id` text REFERENCES brand_analysis_statements(id) ON DELETE set null;--> statement-breakpoint
+CREATE INDEX `growth_action_sources_brand_statement_idx` ON `growth_action_sources` (`brand_statement_id`);

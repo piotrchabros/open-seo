@@ -35,6 +35,7 @@ import {
 import { aiObservations, aiPrompts } from "./ai-visibility.schema";
 import { projects } from "./app.schema";
 import { audits } from "./audit.schema";
+import { brandAnalysisStatements } from "./brand-analysis.schema";
 import { citedPages } from "./cited-pages.schema";
 import { contentItems, contentRecommendations } from "./content.schema";
 import { schemaRecommendations } from "./schema-markup.schema";
@@ -231,6 +232,11 @@ export const growthActionSources = sqliteTable(
     topicId: text("topic_id").references(() => contentTopics.id, {
       onDelete: "set null",
     }),
+    // Set for a brand statement source.
+    brandStatementId: text("brand_statement_id").references(
+      () => brandAnalysisStatements.id,
+      { onDelete: "set null" },
+    ),
   },
   (t) => [
     uniqueIndex("growth_action_sources_project_key_idx").on(
@@ -245,6 +251,7 @@ export const growthActionSources = sqliteTable(
     index("growth_action_sources_audit_idx").on(t.auditId),
     index("growth_action_sources_cited_page_idx").on(t.citedPageId),
     index("growth_action_sources_topic_idx").on(t.topicId),
+    index("growth_action_sources_brand_statement_idx").on(t.brandStatementId),
   ],
 );
 

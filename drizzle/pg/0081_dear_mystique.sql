@@ -1,0 +1,3 @@
+ALTER TABLE "growth_action_sources" ADD COLUMN "brand_statement_id" text;--> statement-breakpoint
+ALTER TABLE "growth_action_sources" ADD CONSTRAINT "growth_action_sources_brand_statement_id_brand_analysis_statements_id_fk" FOREIGN KEY ("brand_statement_id") REFERENCES "public"."brand_analysis_statements"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "growth_action_sources_brand_statement_idx" ON "growth_action_sources" USING btree ("brand_statement_id");
