@@ -2,6 +2,7 @@ import { isOrganizationType } from "@/server/lib/readiness/checks";
 import {
   SCHEMA_GENERATABLE_TYPES,
   type SchemaGeneratableType,
+  type SchemaHistoryPage,
 } from "@/types/schemas/schemaMarkup";
 
 type SchemaRule = { required: string[]; recommended: string[] };
@@ -72,15 +73,25 @@ export function ruleFor(type: string): SchemaRule | undefined {
   return undefined;
 }
 
-export function matchesType(
-  expected: SchemaGeneratableType,
-  found: string,
-): boolean {
+function matchesType(expected: SchemaGeneratableType, found: string): boolean {
   if (expected === "Organization") return isOrganizationType(found);
   if (expected === "Article") {
     return ["Article", "BlogPosting", "NewsArticle"].includes(found);
   }
   return expected === found;
+}
+
+/** The page has a node of this type and none of its required properties are missing. */
+export function pagePassesType(
+  page: Pick<SchemaHistoryPage, "types" | "issues">,
+  type: SchemaGeneratableType,
+): boolean {
+  return (
+    page.types.some((t) => matchesType(type, t)) &&
+    !page.issues.some(
+      (i) => i.severity === "critical" && matchesType(type, i.type),
+    )
+  );
 }
 
 export function recommendationTypeFor(

@@ -1,9 +1,23 @@
 import type { WorkflowStep } from "cloudflare:workers";
-import { beforeEach, expect, it, vi } from "vitest";
-import { growthJobs } from "@/db/schema";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  growthActions,
+  growthActionSources,
+  growthActionTargets,
+  growthJobs,
+  projects,
+} from "@/db/schema";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
+import type {
+  ReadinessCheck,
+  ReadinessOutcome,
+} from "@/types/schemas/readiness";
 import { runActionRecheckJob, settleRecheck } from "./actionRecheckJob";
-import { day, growthActionTestSupport } from "./growthActionTestSupport";
+import {
+  actionValues,
+  day,
+  growthActionTestSupport,
+} from "./growthActionTestSupport";
 
 const { testDb, instanceStatus } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
@@ -31,11 +45,14 @@ const { exec, audit, action, moves, syncAt, userSets } =
   growthActionTestSupport(testDb);
 
 const KEY = "technical:missing-title:openseo.so";
-const html = (head: string) =>
-  new Response(
-    `<html><head>${head}</head><body><h1>Bikes</h1><p>We sell bikes.</p></body></html>`,
-    { headers: { "content-type": "text/html" } },
-  );
+const html = (head: string, body = "<h1>Bikes</h1><p>We sell bikes.</p>") =>
+  new Response(`<html><head>${head}</head><body>${body}</body></html>`, {
+    headers: { "content-type": "text/html" },
+  });
+const shell = () =>
+  html("", `<div id="root"></div><script src="/a.js"></script>`);
+const unread = (reason: string) =>
+  `https://www.openseo.so/b could not be checked. ${reason}`;
 const titled = () => html("<title>Bikes</title>");
 const untitled = () => html("");
 
@@ -145,11 +162,7 @@ it.each([
   {
     name: "a page that needs JavaScript",
     pages: {
-      "/page-2": () =>
-        new Response(
-          `<html><head><title>App</title></head><body><div id="root"></div><script src="/a.js"></script></body></html>`,
-          { headers: { "content-type": "text/html" } },
-        ),
+      "/page-2": shell,
     },
     outcome: "failed",
     message:
@@ -187,8 +200,7 @@ it("fails when the audit behind the action is deleted before the job starts", as
   expect(await action(KEY)).toMatchObject({
     status: "open",
     recheckOutcome: "failed",
-    recheckMessage:
-      "This issue can no longer be re-checked. Run a new site audit.",
+    recheckMessage: "This issue can no longer be re-checked.",
   });
 });
 
@@ -250,4 +262,184 @@ it("keeps a live re-check, and clears a dead one so that a new one can start", a
   });
   expect(await testDb.db.select().from(growthJobs)).toEqual([]);
   expect(await claim(actionId, "second")).toBe(true);
+});
+
+describe("with only a readiness signal", () => {
+  const NA = "The check does not apply to what the page shows now.";
+  const LISTED = "<h1>Bikes</h1><p>We sell bikes.</p><ul><li>Red</li></ul>";
+  const HOW_TO = `<script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"HowTo","step":[{"@type":"HowToStep"}]}</script>`;
+  const listed = () => html("", LISTED);
+  const marked = () => html(HOW_TO, "<h1>How to ride</h1><ol></ol>");
+
+  /** A finished readiness audit: what one check said about each URL. */
+  async function readiness(
+    n: number,
+    check: ReadinessCheck,
+    outcomes: Record<string, ReadinessOutcome>,
+  ) {
+    await exec(`INSERT INTO readiness_audits
+      (id, project_id, status, url_count, created_by, created_at, completed_at)
+      VALUES ('r${n}', 'project', 'completed', 1, 'user', '${day(n)}', '${day(n)}')`);
+    for (const [url, outcome] of Object.entries(outcomes)) {
+      await exec(`INSERT INTO readiness_results (id, audit_id, url, status)
+        VALUES ('${n}:${url}', 'r${n}', '${url}', 'checked');
+        INSERT INTO readiness_checks (result_id, "check", outcome)
+        VALUES ('${n}:${url}', '${check}', '${outcome}')`);
+    }
+  }
+
+  /** A kept action the analysis raised for one check. */
+  async function signalAction(check: ReadinessCheck) {
+    await testDb.db.insert(growthActions).values(
+      actionValues("own", {
+        type: "technical",
+        origin: "analysis",
+        status: "open",
+      }),
+    );
+    await testDb.db.insert(growthActionSources).values({
+      id: "signal",
+      projectId: "project",
+      actionId: "own",
+      kind: "analysis_signal",
+      state: "open",
+      sourceKey: `signal:readiness:${check}:openseo.so`,
+      label: check,
+      lastSeenAt: day(1),
+    });
+    vi.setSystemTime(day(4));
+  }
+  const TWO_FAIL = {
+    "https://openseo.so/a": "fail",
+    "https://www.openseo.so/b": "fail",
+  } as const;
+
+  it("completes the action when every failing page of the host passes", async () => {
+    await readiness(1, "structure", {
+      ...TWO_FAIL,
+      "https://openseo.so/passes": "pass",
+      "https://other.example/fails": "fail",
+    });
+    await signalAction("structure");
+    answers = { "/a": listed, "/b": listed };
+    await recheck("own");
+    await syncAt(5);
+
+    expect(await moves("own")).toEqual(["done:recheck_passed"]);
+    expect(await action("own")).toMatchObject({
+      status: "done",
+      problemResolvedAt: day(4),
+      recheckOutcome: "resolved",
+    });
+  });
+
+  it.each<{
+    name: string;
+    check?: ReadinessCheck;
+    passing?: () => Response;
+    b: () => Response;
+    outcome?: string;
+    message: string;
+  }>([
+    {
+      name: "a page still fails",
+      b: titled,
+      outcome: "still_detected",
+      message: "Still detected on 1 page.",
+    },
+    {
+      name: "the check no longer applies to a page",
+      check: "howto",
+      passing: marked,
+      b: listed,
+      message: unread(NA),
+    },
+    {
+      name: "a page needs JavaScript",
+      b: shell,
+      message: unread("The page needs JavaScript to show its content."),
+    },
+    {
+      name: "a page redirects to another page",
+      b: () => new Response(null, { status: 301, headers: { location: "/a" } }),
+      message: unread("The page now redirects to another page."),
+    },
+    {
+      name: "a page is too large to read in full",
+      b: () => html("", LISTED + " ".repeat(1024 * 1024)),
+      message: unread("The page is too large to read in full."),
+    },
+  ])(
+    "leaves the status alone when $name",
+    async ({ check = "structure", passing = listed, b, ...expected }) => {
+      await readiness(1, check, TWO_FAIL);
+      await signalAction(check);
+      answers = { "/a": passing, "/b": b };
+      await recheck("own");
+
+      expect(await action("own")).toMatchObject({
+        status: "open",
+        problemResolvedAt: null,
+        recheckOutcome: expected.outcome ?? "failed",
+        recheckMessage: expected.message,
+      });
+    },
+  );
+
+  it("judges the style in the project's language", async () => {
+    await testDb.db.update(projects).set({ languageCode: "de" });
+    await readiness(1, "style", { "https://www.openseo.so/b": "fail" });
+    await signalAction("style");
+    answers["/b"] = () => html("", `<p>${"We sell bikes. ".repeat(20)}</p>`);
+    await recheck("own");
+
+    expect(await action("own")).toMatchObject({
+      recheckOutcome: "failed",
+      recheckMessage: unread(NA),
+    });
+  });
+
+  it("does not resolve past a page of the action that has no verdict any more", async () => {
+    await readiness(1, "howto", TWO_FAIL);
+    await readiness(2, "howto", { "https://www.openseo.so/b": "na" });
+    await signalAction("howto");
+    await testDb.db.insert(growthActionTargets).values({
+      id: "b",
+      actionId: "own",
+      kind: "page",
+      targetKey: "openseo.so/b",
+      label: "b",
+      url: "https://www.openseo.so/b",
+    });
+    answers = { "/a": marked, "/b": listed };
+    await recheck("own");
+
+    expect(await action("own")).toMatchObject({
+      status: "open",
+      recheckOutcome: "failed",
+      recheckMessage: unread(NA),
+    });
+  });
+
+  it("does not resolve over a readiness check that finished during the re-check", async () => {
+    await readiness(1, "structure", TWO_FAIL);
+    await signalAction("structure");
+    answers = {
+      "/a": listed,
+      "/b": async () => {
+        // The same pages again, so only its date tells the two apart.
+        await readiness(4, "structure", TWO_FAIL);
+        return listed();
+      },
+    };
+    await recheck("own");
+
+    expect(await action("own")).toMatchObject({
+      status: "open",
+      problemResolvedAt: null,
+      recheckOutcome: "failed",
+      recheckMessage: "The findings changed during the re-check. Try again.",
+    });
+  });
 });

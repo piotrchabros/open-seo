@@ -620,7 +620,7 @@ Follows FR-210: the schema "deployed, awaiting re-check" step and the content di
 
 ### Re-check (`growth_actions.recheck_status`, A4)
 
-`queued` to `running` to cleared, with `recheck_outcome` set to `resolved`, `still_detected` or `failed`. A failed re-check leaves the action status unchanged and stores the reason in `recheck_message`. A dead re-check is cleared on read with outcome `failed`, by stale takeover on `recheck_id` and `recheck_started_at`.
+`queued` to `running` to cleared, with `recheck_outcome` set to `resolved`, `still_detected` or `failed`. A failed re-check leaves the action status unchanged and stores the reason in `recheck_message`. A page that could not be read, redirected, needs JavaScript, was cut off or where the check does not apply fails it. A dead re-check is cleared on read with outcome `failed`, by stale takeover on `recheck_id` and `recheck_started_at`.
 
 ### Analysis (`growth_analyses.status`)
 

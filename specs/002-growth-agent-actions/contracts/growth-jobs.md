@@ -24,9 +24,9 @@ This feature adds 5 new kinds to `GrowthJobPayload`, handled by `GrowthJobWorkfl
 Re-checks a Technical action's issue on the affected pages (R7).
 
 - **Parameters**: `actionId`.
-- **Applies to**: issue types that `runPageReporters` can decide from one page alone. Deep-page, multipage and link-graph types are excluded. At most 50 affected pages. Anything else gets a "run a new site audit" step instead, and the sync after that audit decides.
+- **Applies to**: issue types that `runPageReporters` can decide from one page alone. Deep-page, multipage and link-graph types are excluded. At most 50 affected pages. Anything else gets a "run a new site audit" step instead, and the sync after that audit decides. Readiness signals are also covered, 1 to 50 pages, except `crawl`, bot errors and a cut-off readiness list.
 - **Steps**: read the affected pages, fetch each with `fetchReadinessPage` (SSRF-safe, every redirect hop revalidated), build the page record with the shared `buildCrawledPage` helper, run `runPageReporters`, then write the outcome.
-- **Outcome**: no page reports the issue, so the action becomes `done` (`recheck_passed`). Some pages still report it, so the status is unchanged and the action shows "still detected on N pages". Any page unreadable, so the status is unchanged and the reason is shown. A failed re-check never changes the status.
+- **Outcome**: no page reports the issue, so the action becomes `done` (`recheck_passed`). Some pages still report it, so the status is unchanged and the action shows "still detected on N pages". Any page unreadable (unreachable, redirected, needs JavaScript, cut off, or the check does not apply), so the status is unchanged and the reason is shown. A cut-off page is readable for `broken-page` and server errors. A failed re-check never changes the status.
 - **Admission and billing**: free, no customer, no admission check. Pages are never rendered, so no rendering credits are used.
 - **Idempotency**: the action holds `recheck_status` (`queued` or `running`), `recheck_id` and `recheck_started_at`. A second re-check while one is live is refused. `subjectId` is a fresh UUID per attempt.
 - **Stale takeover**: on read, `growthJobStopped(env, recheck_id, recheck_started_at)` clears a dead re-check with outcome `failed`, and the action keeps its status.

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- every step an action can run is covered in this one spec, matching actionSteps.ts */
 import type { WorkflowStep } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -10,8 +11,10 @@ import {
   growthActionTargets,
   growthSettings,
   projectContextSections,
+  schemaChecks,
 } from "@/db/schema";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
+import { JS_SHELL_ERROR } from "@/server/lib/readiness/renderShell";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
 import type { GrowthActionType } from "@/types/schemas/growthActions";
 import { GrowthActionService } from "./GrowthActionService";
@@ -93,18 +96,20 @@ async function openAction(type: GrowthActionType, urls: string[] = []) {
 }
 
 const fetchMock = vi.fn<(input: string | URL | Request) => Promise<Response>>();
-/** What every page of the site answers. */
-let site: () => Response;
+/** What a page of the site answers. */
+let site: (path: string) => Response;
 
 beforeEach(async () => {
   await testDb.seedProject();
   vi.setSystemTime(day(4));
   site = () => new Response("", { status: 404 });
   fetchMock.mockImplementation(async (input) => {
-    const { hostname } = new URL(input instanceof Request ? input.url : input);
+    const { hostname, pathname } = new URL(
+      input instanceof Request ? input.url : input,
+    );
     if (hostname === "cloudflare-dns.com")
       return Response.json({ Status: 0, Answer: [] });
-    return hostname === "www.bing.com" ? new Response("") : site();
+    return hostname === "www.bing.com" ? new Response("") : site(pathname);
   });
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -234,7 +239,107 @@ describe("technical", () => {
     });
     expect(nextStep?.effect).toContain("run a new site audit");
   });
+
+  describe("with only an analysis signal", () => {
+    /** A kept action, and one check that fails on `failing` pages and passes on others. */
+    async function signalAction(signal: string, failing = 0, passing = 0) {
+      await openAction("technical");
+      await testDb.db.insert(growthActionSources).values({
+        id: "signal",
+        projectId: "project",
+        actionId: "own",
+        kind: "analysis_signal",
+        state: "open",
+        sourceKey: `signal:${signal}:openseo.so`,
+        label: signal,
+        lastSeenAt: day(3),
+      });
+      await exec(`INSERT INTO readiness_audits (id, project_id, status, url_count, created_by, created_at, completed_at)
+        VALUES ('r1', 'project', 'completed', 1, 'user', '${day(1)}', '${day(1)}');
+        WITH RECURSIVE pages(n) AS
+          (SELECT 1 UNION ALL SELECT n + 1 FROM pages WHERE n < ${failing + passing})
+        INSERT INTO readiness_results (id, audit_id, url, status)
+        SELECT n, 'r1', 'https://openseo.so/' || n, 'checked' FROM pages;
+        INSERT INTO readiness_checks (result_id, "check", outcome)
+        SELECT id, '${signal.split(":")[1]}', iif(CAST(id AS INTEGER) <= ${failing}, 'fail', 'pass')
+        FROM readiness_results`);
+    }
+    const recheck = () =>
+      GrowthActionService.recheckAction({ customer, actionId: "own" });
+
+    it("offers a free re-check of the pages that fail the readiness check", async () => {
+      await signalAction("readiness:structure", 50, 449);
+      expect((await getAction("own")).nextStep).toMatchObject({
+        step: "recheck",
+        requiresConfirmation: false,
+        details: {
+          issueType: "readiness-structure",
+          totalUrls: 50,
+          howToFix: "steps",
+          canRecheck: true,
+        },
+      });
+      expect(await recheck()).toEqual({ started: true });
+    });
+
+    const RUN_AGAIN =
+      "Fix it, run a new AI readiness check, then run the growth analysis again.";
+    it.each([
+      {
+        name: "more than 50 failing pages",
+        signal: "readiness:structure",
+        failing: 51,
+        passing: 0,
+        effect: RUN_AGAIN,
+      },
+      {
+        name: "a list of results that is cut off",
+        signal: "readiness:structure",
+        failing: 1,
+        passing: 499,
+        effect: RUN_AGAIN,
+      },
+      {
+        name: "the crawl check",
+        signal: "readiness:crawl",
+        failing: 1,
+        passing: 0,
+        effect: "Fix it, then mark the action done.",
+      },
+      {
+        name: "errors AI bots get",
+        signal: "bot-errors:4xx",
+        failing: 1,
+        passing: 0,
+        effect:
+          "Follow the steps, then check AI traffic and mark the action done.",
+      },
+    ])(
+      "offers no re-check for $name",
+      async ({ signal, failing, passing, effect }) => {
+        await signalAction(signal, failing, passing);
+        expect((await getAction("own")).nextStep).toMatchObject({
+          tool: null,
+          step: null,
+          details: null,
+          effect,
+        });
+        await expect(recheck()).rejects.toThrow(
+          "A page check cannot confirm this issue.",
+        );
+      },
+    );
+  });
 });
+
+const html = (head: string, body = "<h1>Home</h1><p>We build SEO tools.</p>") =>
+  new Response(
+    `<html><head><title>Home</title>${head}</head><body>${body}</body></html>`,
+    { headers: { "content-type": "text/html" } },
+  );
+const marked = () =>
+  html(`<script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Organization","name":"OpenSEO"}</script>`);
 
 describe("schema", () => {
   const KEY = "schema:Organization:site:openseo.so";
@@ -242,6 +347,12 @@ describe("schema", () => {
     do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
   } as unknown as WorkflowStep;
+
+  async function runQueuedCheck() {
+    const params = createWorkflow.mock.lastCall?.[0].params;
+    if (params?.kind !== "schemaCheck") throw new Error("no check queued");
+    await runSchemaCheckJob(params, step);
+  }
 
   /** Re-checks an open Organization action and runs the check to its end. */
   async function recheck() {
@@ -260,20 +371,12 @@ describe("schema", () => {
       actionId,
       confirmed: true,
     });
-    const params = createWorkflow.mock.lastCall?.[0].params;
-    if (params?.kind !== "schemaCheck") throw new Error("no check queued");
-    await runSchemaCheckJob(params, step);
+    await runQueuedCheck();
     return getAction(actionId);
   }
 
   it("completes the action when the check finds the markup", async () => {
-    site = () =>
-      new Response(
-        `<html><head><title>Home</title><script type="application/ld+json">
-          {"@context":"https://schema.org","@type":"Organization","name":"OpenSEO"}</script></head>
-          <body><h1>Home</h1><p>We build SEO tools.</p></body></html>`,
-        { headers: { "content-type": "text/html" } },
-      );
+    site = marked;
     expect(await recheck()).toMatchObject({
       status: "done",
       recheck: { status: null, outcome: "resolved" },
@@ -289,6 +392,147 @@ describe("schema", () => {
         message:
           "https://openseo.so/ could not be checked. The page returned HTTP 404.",
       },
+    });
+  });
+
+  describe("with only an analysis signal", () => {
+    const HOME = "https://openseo.so/";
+    const ABOUT = "https://openseo.so/about";
+
+    /** A kept Organization action that only the readiness signal reports. */
+    async function signalAction(urls: string[]) {
+      await openAction("schema", urls);
+      await testDb.db.update(growthActions).set({ dedupeKey: KEY });
+      await testDb.db.insert(growthActionSources).values({
+        id: "signal",
+        projectId: "project",
+        actionId: "own",
+        kind: "analysis_signal",
+        state: "open",
+        sourceKey: "signal:readiness-schema:Organization:openseo.so",
+        label: "Organization",
+        lastSeenAt: day(3),
+      });
+    }
+    const recheckSignal = (confirmed?: boolean) =>
+      GrowthActionService.recheckAction({
+        customer,
+        actionId: "own",
+        confirmed,
+      });
+
+    it("completes the action once the confirmed check finds the markup on every page", async () => {
+      site = marked;
+      await signalAction([HOME, ABOUT]);
+      expect((await getAction("own")).nextStep).toMatchObject({
+        step: "recheck",
+        requiresConfirmation: true,
+        details: {
+          recommendationId: null,
+          schemaType: "Organization",
+          url: ABOUT,
+        },
+      });
+
+      await expect(recheckSignal()).rejects.toThrow("Confirm the re-check");
+      expect(createWorkflow).not.toHaveBeenCalled();
+
+      await recheckSignal(true);
+      await runQueuedCheck();
+      expect(await getAction("own")).toMatchObject({
+        status: "done",
+        recheck: { status: null, outcome: "resolved" },
+      });
+      await syncAt(5);
+      expect(await moves(KEY)).toEqual(["done:recheck_passed"]);
+      expect((await action(KEY)).problemResolvedAt).toBe(day(4));
+    });
+
+    it.each([
+      {
+        name: "one page is missing",
+        home: () => new Response("", { status: 404 }),
+        outcome: "failed",
+        message: `${HOME} could not be checked. The page returned HTTP 404.`,
+      },
+      {
+        name: "one page needs JavaScript",
+        home: () =>
+          html("", `<div id="root"></div><script src="/a.js"></script>`),
+        outcome: "failed",
+        message: `${HOME} could not be checked. ${JS_SHELL_ERROR}`,
+      },
+      {
+        name: "one page has no markup",
+        home: () => html(""),
+        outcome: "still_detected",
+        message: "The Organization markup is still missing or incomplete.",
+      },
+    ])("keeps the status when $name", async ({ home, outcome, message }) => {
+      site = (path) => (path === "/" ? home() : marked());
+      await signalAction([HOME, ABOUT]);
+      await recheckSignal(true);
+      await runQueuedCheck();
+
+      expect(await getAction("own")).toMatchObject({
+        status: "open",
+        recheck: { status: null, outcome, message },
+      });
+      expect((await action(KEY)).problemResolvedAt).toBeNull();
+    });
+
+    it.each([
+      {
+        name: "an analysis added a page that was not read",
+        change: () =>
+          testDb.db.insert(growthActionTargets).values({
+            id: "new",
+            actionId: "own",
+            kind: "page",
+            targetKey: "new",
+            label: "new",
+            url: "https://openseo.so/team/about",
+          }),
+        message: "https://openseo.so/team/about could not be checked.",
+      },
+      {
+        name: "the problem was reported again after the check started",
+        change: () =>
+          testDb.db.update(growthActionSources).set({ lastSeenAt: day(5) }),
+        message:
+          "The problem was reported again during the re-check. Try again.",
+      },
+      {
+        name: "the check stopped after it read the pages",
+        change: () => testDb.db.update(schemaChecks).set({ status: "failed" }),
+        message: "The check stopped before it finished. Try again.",
+      },
+    ])("keeps the status when $name", async ({ change, message }) => {
+      site = marked;
+      await signalAction([HOME, ABOUT]);
+      await recheckSignal(true);
+      await runQueuedCheck();
+      await change();
+
+      expect(await getAction("own")).toMatchObject({
+        status: "open",
+        recheck: { status: null, outcome: "failed", message },
+      });
+    });
+
+    it("offers a new readiness check when one check cannot read every page", async () => {
+      await signalAction([ABOUT, "https://openseo.so/team/about"]);
+
+      const { nextStep } = await getAction("own");
+      expect(nextStep).toMatchObject({
+        tool: null,
+        step: null,
+        details: { schemaType: "Organization" },
+      });
+      expect(nextStep?.effect).toContain("run a new AI readiness check");
+      await expect(recheckSignal(true)).rejects.toMatchObject({
+        code: "VALIDATION_ERROR",
+      });
     });
   });
 });

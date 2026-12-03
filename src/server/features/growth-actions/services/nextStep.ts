@@ -10,6 +10,7 @@ import type {
   StoredAction,
   StoredSource,
 } from "@/server/features/growth-actions/types";
+import { schemaTypeOfKey } from "@/shared/action-keys";
 import { getIssueDescriptor } from "@/shared/audit-issues";
 import type {
   GrowthActionStatus,
@@ -21,19 +22,22 @@ import type {
 } from "@/types/schemas/schemaMarkup";
 import { readOutreachDetails, type OutreachDetails } from "./outreachStep";
 import { readRecheckScope } from "./recheckPages";
-import { readSchemaTarget } from "./schemaRecheck";
+import { readSchemaTarget, readSignalSchemaTarget } from "./schemaRecheck";
 
 type StoredTarget = typeof growthActionTargets.$inferSelect;
 
 const MAX_LISTED_URLS = 50;
 const ANSWER_LIMIT = 24_000;
+const RUN_READINESS_AGAIN =
+  "Fix it, run a new AI readiness check, then run the growth analysis again.";
 const ACTIVE_STATUSES: GrowthActionStatus[] = ["open", "in_progress"];
 const SETTLED_STATUSES: GrowthActionStatus[] = ["done", "measured"];
 
 type NextStepDetails =
   | {
       kind: "technical";
-      auditId: string;
+      /** Absent when no site audit found the issue. */
+      auditId?: string;
       issueType: string;
       urls: string[];
       totalUrls: number;
@@ -154,21 +158,33 @@ async function technicalStep(
   step: MakeStep,
   active: boolean,
 ): Promise<ActionNextStep | null> {
-  const scope = await readRecheckScope(input.projectId, input.sources);
+  const { action, sources, targets } = input;
+  const scope = await readRecheckScope(input.projectId, sources, targets);
   if (!scope) {
-    return active
-      ? step(
-          "Follow the steps, then run a new site audit or mark the action done.",
-        )
-      : null;
+    if (!active) return null;
+    // Bots can be blocked where a plain fetch is not, so it proves nothing.
+    return step(
+      sources.some((row) => row.sourceKey.startsWith("signal:bot-errors:"))
+        ? "Follow the steps, then check AI traffic and mark the action done."
+        : "Follow the steps, then run a new site audit or mark the action done.",
+    );
+  }
+  if (!scope.canRecheck && scope.auditId === null) {
+    if (!active) return null;
+    // Without details, which would send the user to the site audit.
+    return step(
+      scope.issueType === "readiness-crawl"
+        ? "Fix it, then mark the action done."
+        : RUN_READINESS_AGAIN,
+    );
   }
   const details: NextStepDetails = {
     kind: "technical",
-    auditId: scope.auditId,
+    auditId: scope.auditId ?? undefined,
     issueType: scope.issueType,
     urls: scope.urls.slice(0, MAX_LISTED_URLS),
     totalUrls: scope.urls.length,
-    howToFix: getIssueDescriptor(scope.issueType)?.howToFix ?? "",
+    howToFix: getIssueDescriptor(scope.issueType)?.howToFix ?? action.steps,
     canRecheck: scope.canRecheck,
   };
   if (!scope.canRecheck) {
@@ -190,7 +206,9 @@ async function schemaStep(
   step: MakeStep,
   active: boolean,
 ): Promise<ActionNextStep | null> {
-  const target = await readSchemaTarget(input.projectId, input.sources);
+  const { action, sources, targets } = input;
+  const rec = await readSchemaTarget(input.projectId, sources);
+  const target = rec ?? readSignalSchemaTarget(action, targets);
   if (target) {
     return step(
       "Check the page again for the deployed markup. This may use rendering credits when the page needs JavaScript.",
@@ -200,8 +218,8 @@ async function schemaStep(
         requiresConfirmation: true,
         details: {
           kind: "schema",
-          recommendationId: target.id,
-          stage: target.stage,
+          recommendationId: rec?.id ?? null,
+          stage: rec?.stage ?? null,
           schemaType: target.schemaType,
           url: target.url,
         },
@@ -210,14 +228,16 @@ async function schemaStep(
   }
   if (!active) return null;
   return step(
-    "Generate the markup in Schema, add it to the page, then mark this action done by hand.",
+    sources.some((source) => source.kind === "analysis_signal")
+      ? RUN_READINESS_AGAIN
+      : "Generate the markup in Schema, add it to the page, then mark this action done by hand.",
     {
       details: {
         kind: "schema",
         recommendationId: null,
         stage: null,
-        schemaType: null,
-        url: pageTargetUrls(input.targets)[0] ?? null,
+        schemaType: schemaTypeOfKey(action.dedupeKey),
+        url: pageTargetUrls(targets)[0] ?? null,
       },
     },
   );

@@ -18,7 +18,7 @@ import { listPageItems } from "./actionPageItems";
 import { settleRecheck } from "./actionRecheckJob";
 import { changeStatus } from "./changeStatus";
 import { readRecheckScope } from "./recheckPages";
-import { readSchemaTarget } from "./schemaRecheck";
+import { readSchemaTarget, readSignalSchemaTarget } from "./schemaRecheck";
 
 type Customer = BillingCustomerContext & { projectId: string };
 type Detail = Awaited<ReturnType<typeof readDetail>>;
@@ -244,7 +244,7 @@ export async function recheckAction(input: {
   const { customer, actionId } = input;
   const { projectId, organizationId } = customer;
   await settleRecheck(projectId, actionId);
-  const { action, sources } = await readDetail(projectId, actionId);
+  const { action, sources, targets } = await readDetail(projectId, actionId);
   if (action.type !== "technical" && action.type !== "schema")
     throw new AppError(
       "VALIDATION_ERROR",
@@ -259,11 +259,11 @@ export async function recheckAction(input: {
   const recheckId = crypto.randomUUID();
   let start: () => Promise<unknown>;
   if (action.type === "technical") {
-    const scope = await readRecheckScope(projectId, sources);
+    const scope = await readRecheckScope(projectId, sources, targets);
     if (!scope?.canRecheck)
       throw new AppError(
         "VALIDATION_ERROR",
-        "A page check cannot confirm this issue. Run a new site audit.",
+        "A page check cannot confirm this issue.",
       );
     start = () =>
       startGrowthJob(env, {
@@ -274,11 +274,13 @@ export async function recheckAction(input: {
         actionId,
       });
   } else {
-    const target = await readSchemaTarget(projectId, sources);
+    const target =
+      (await readSchemaTarget(projectId, sources)) ??
+      readSignalSchemaTarget(action, targets);
     if (!target)
       throw new AppError(
         "VALIDATION_ERROR",
-        "This action has no schema recommendation to check.",
+        "A page check cannot confirm this action.",
       );
     if (!input.confirmed)
       throw new AppError(

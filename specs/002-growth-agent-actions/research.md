@@ -225,8 +225,9 @@ The reason is stored and shown. The rule sits on the action, so it covers every 
   - No page reports it → `done` (`recheck_passed`).
   - Some do → unchanged, "still detected on N pages".
   - Any page unreadable → unchanged, the reason is shown.
-- Other issue types, or more than 50 pages: the step offers a new site audit, whose completion sync decides.
-- **Schema re-check**: confirm first, because a JavaScript page may use rendering credits on hosted, then `SchemaMarkupService.startCheck(page)`. `resolved` completes the action. A failed check leaves the action as it was.
+- **Readiness signals**: an action with only `signal:readiness:<check>:<host>` sources is re-checked free over the failing pages of the latest readiness results, plus action pages the last check could not judge. 1 to 50 pages, no rendering, with `checkReadinessHtml`. A shell page, a redirect, a page that does not apply any more or a page cut off at the size limit is unreadable and fails the re-check with the reason. The cut-off rule also covers site-audit re-checks, except `broken-page` and server errors.
+- No re-check: `crawl`, bot errors, more than 50 pages, a cut-off readiness list, several schema pages. Other issue types, or more than 50 pages: the step offers a new site audit, whose completion sync decides.
+- **Schema re-check**: confirm first, because a JavaScript page may use rendering credits on hosted, then `SchemaMarkupService.startCheck(page)`. `resolved` completes the action. Without a recommendation, a signal-only action uses the page and schema type of its target and the same page check. A failed check leaves the action as it was.
 - **Takeover**: on read, `growthJobStopped(env, recheck_id, recheck_started_at)` clears a dead re-check with outcome `failed`.
 - **Rationale**: re-checking with the same page reporters the audit uses gives the same answer as an audit, without a full crawl. The schema re-check can cost rendering credits, which is why it asks first.
 - **Alternatives**: a full audit per re-check (slow); trusting the user (FR-216).

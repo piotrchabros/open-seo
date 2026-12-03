@@ -1301,14 +1301,15 @@ Where a task names two ways out, take the one that follows spec.md. "Record" mea
   - Done: solved needs a measured healthy target, drops and bot errors stay withdrawn, see T450.
 - [x] T426 Complete a kept Content action when its linked content item is published or tracked, whatever its sources are, in `src/server/features/growth-actions/services/planAction.ts` and `importFindings.ts`, per FR-211, FR-212 (partial)
   - Done: a kept Content action completes when its linked article is published, whatever its sources are.
-- [ ] T427 Offer the existing readiness or schema check as the re-check of Technical and Schema actions that have only analysis signals, and name the right check in the hint, in `src/server/features/growth-actions/services/nextStep.ts` and `actionSteps.ts`; a check that uses credits keeps its confirmation, per FR-216, US2/AC3 (contradicts)
+- [x] T427 Offer the existing readiness or schema check as the re-check of Technical and Schema actions that have only analysis signals, and name the right check in the hint, in `src/server/features/growth-actions/services/nextStep.ts` and `actionSteps.ts`; a check that uses credits keeps its confirmation, per FR-216, US2/AC3 (contradicts)
+  - Done: readiness and schema re-checks as built; no re-check for `crawl`, bot errors, more than 50 pages, a cut-off readiness list or several schema pages.
 - [x] T428 Use the GA4 rates for ranking drops in `src/server/features/growth-analysis/services/rankCandidates.ts`, and keep known factors over empty ones in `mergeByKey` of `src/server/features/growth-actions/services/importFindings.ts`, per FR-110, FR-111 (partial)
   - Done: ranking drops use the GA4 rates, and `mergeByKey` keeps known factors over empty ones.
 - [x] T429 Fill `engines` for evidence from tracked answers, and give sample size, engines and period in the message that opens an analysis conversation, in `src/server/features/growth-analysis/services/aiCandidates.ts` and `analysisConversation.ts`, per FR-116, US5/AC6 (partial)
   - Done: tracked-answer evidence has `engines`, and the opening message gives sample, engines and period; imported Content evidence is T452.
 - [x] T430 Map redirects and canonicals with the shared resolver before building the key of a user-created action and of a content topic, in `src/server/features/growth-actions/services/editActions.ts` and `src/server/features/content-plan/services/topicSearchData.ts`, per FR-204, SC-007 (partial)
   - Done: user-created actions are keyed after redirects and canonicals, and so are content topics.
-- [ ] T431 Return the schema type of a signal-only Schema action in `nextStep.details.schemaType`, in `src/server/features/growth-actions/services/nextStep.ts`, per FR-215, US2/AC4 (partial)
+- [x] T431 Return the schema type of a signal-only Schema action in `nextStep.details.schemaType`, in `src/server/features/growth-actions/services/nextStep.ts`, per FR-215, US2/AC4 (partial)
 - [x] T432 Add CSV export of all filtered proposals and a sort control to `src/client/features/growth-actions/ReviewList.tsx`, with the FR-221 order as default, per FR-004 (partial)
 - [x] T433 Give branded prompts their own reason instead of "n=0" and "fewer than 3 answers" in the baseline and Impact, in `src/server/features/growth-actions/services/impactCapture.ts`, per FR-005, FR-220 (partial)
   - Done: branded prompts get the reason `branded_prompt` in the baseline and Impact.
