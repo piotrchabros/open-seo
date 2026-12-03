@@ -26,11 +26,13 @@ import {
 import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
 import {
   checkSchemaMarkupTool,
+  dismissSchemaRecommendationTool,
   markSchemaDeployedTool,
 } from "@/server/mcp/tools/schema-markup-tools";
 import { estimateRenderingCredits } from "@/shared/audit-rendering";
 import { creditsForProviderUsd } from "@/shared/billing";
 import type { SamToolApproval } from "@/types/schemas/samApprovals";
+import { SCHEMA_OPEN_STAGES } from "@/types/schemas/schemaMarkup";
 import {
   creditCost,
   FREE,
@@ -103,6 +105,8 @@ export async function describeToolApproval(
       return describeSchemaCheck(args);
     case "mark_schema_deployed":
       return describeSchemaDeployed(args);
+    case "dismiss_schema_recommendation":
+      return describeSchemaDismissed(args);
     case "load_source_domain_metrics":
       return describeSourceMetrics(args);
     case "create_recommendation_from_gap": {
@@ -336,13 +340,10 @@ async function describeSchemaCheck(
   };
 }
 
-async function describeSchemaDeployed(
-  args: ApprovalArgs,
-): Promise<SamToolApproval> {
-  const { projectId, recommendationId } = parseInput(
-    markSchemaDeployedTool,
-    args,
-  );
+async function getSchemaRecommendation(
+  projectId: string,
+  recommendationId: string,
+) {
   const rec = await SchemaMarkupRepository.getRecommendation(
     projectId,
     recommendationId,
@@ -352,6 +353,17 @@ async function describeSchemaDeployed(
       "NOT_FOUND",
       "Schema recommendation not found in this project.",
     );
+  return rec;
+}
+
+async function describeSchemaDeployed(
+  args: ApprovalArgs,
+): Promise<SamToolApproval> {
+  const { projectId, recommendationId } = parseInput(
+    markSchemaDeployedTool,
+    args,
+  );
+  const rec = await getSchemaRecommendation(projectId, recommendationId);
   return {
     ...FREE,
     ...(await renderingCost(PAGE_CHECK_RENDERS)),
@@ -361,5 +373,23 @@ async function describeSchemaDeployed(
       rec.stage === "deploy"
         ? null
         : "Only a recommendation in the deploy stage can be marked deployed.",
+  };
+}
+
+async function describeSchemaDismissed(
+  args: ApprovalArgs,
+): Promise<SamToolApproval> {
+  const { projectId, recommendationId } = parseInput(
+    dismissSchemaRecommendationTool,
+    args,
+  );
+  const rec = await getSchemaRecommendation(projectId, recommendationId);
+  return {
+    ...FREE,
+    effect: `Dismisses the ${rec.schemaType} recommendation and its action.`,
+    items: [rec.pageUrl ?? rec.sourceRootUrl],
+    blocked: SCHEMA_OPEN_STAGES.some((stage) => stage === rec.stage)
+      ? null
+      : "Only an open recommendation can be dismissed.",
   };
 }

@@ -164,7 +164,7 @@ An analysis can be opened as a new chat, built from its stored result with no mo
 
 Letting the model decide that the person had confirmed was rejected because the server cannot enforce it. A separate agent or chat table would duplicate the existing one.
 
-Known limits: lookups that cost little each run without approval, and so do some writes, such as project context, saved keywords and dismissing a schema recommendation. Reports, article writing, content topics and plan, and impact are not available in the chat.
+Known limits: lookups that cost little each run without approval, and so do some writes, such as project context and saved keywords. Reports, article writing, content topics and plan, and impact are not available in the chat.
 
 ## Content topics
 

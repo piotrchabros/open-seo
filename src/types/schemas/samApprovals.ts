@@ -23,6 +23,7 @@ export const SAM_APPROVAL_TOOLS = [
   "run_ai_readiness_audit",
   "check_schema_markup",
   "mark_schema_deployed",
+  "dismiss_schema_recommendation",
   "load_source_domain_metrics",
   "create_recommendation_from_gap",
 ] as const;

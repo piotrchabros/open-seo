@@ -187,7 +187,7 @@ To talk through an analysis, open a completed or partial one and select **Discus
 
 ### Approve or decline
 
-The chat shows a card before it adds or changes an action, runs an action's next step, or starts or schedules a larger check such as a site audit, rank check, AI visibility check or brand analysis. The card says what will happen and what it costs. Nothing runs until you select **Approve**. **Decline** cancels the request.
+The chat shows a card before it adds or changes an action, dismisses a schema recommendation, runs an action's next step, or starts or schedules a larger check such as a site audit, rank check, AI visibility check or brand analysis. The card says what will happen and what it costs. Nothing runs until you select **Approve**. **Decline** cancels the request.
 
 - OpenSEO works out the effect and cost on the card. The model doesn't write them.
 - Some work has no estimate up front. The card then explains how it is billed.
@@ -195,7 +195,7 @@ The chat shows a card before it adds or changes an action, runs an action's next
 - You can't send a message while a card waits.
 - If an approved request is cut off, check whether it ran before you ask again.
 
-Some things run without a card. Lookups such as keyword data, search results, backlinks and Maps rank grids run right away and use credits. The chat can also update project context, save and remove keywords, remove or pin tracked keywords, change a prompt's rating, and dismiss schema recommendations.
+Some things run without a card. Lookups such as keyword data, search results, backlinks and Maps rank grids run right away and use credits. The chat can also update project context, save and remove keywords, remove or pin tracked keywords, and change a prompt's rating.
 
 ### What it can't do
 
