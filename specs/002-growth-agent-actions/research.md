@@ -158,7 +158,7 @@ Already-dismissed schema recommendations are imported once as `dismissed` action
 ## R5. Audit issues as actions
 
 - **Decision**: use the newest `completed` audit per start host (`status='completed'`, ordered by `completed_at`; not `getLatestAuditForProject`, which returns running audits). One action per issue type and host, with the page count from a grouped query like `getIssueTypePageCountsForAudit`. Page lists are read live from `audit_issues`. Up to 25 pages are also saved as targets for impact and for evidence that survives deletion.
-- An issue missing from a newer audit counts as resolved only if that audit is complete, is for the same host, has no crawl-stop issue and has empty `excludePaths`. Otherwise nothing changes.
+- An issue missing from a newer audit counts as resolved only if that audit is complete, is for the same host, has no crawl-stop issue and has empty `excludePaths`. The audit must also have read the site: at least one readable page, no page that was blocked, rate limited, failed to fetch or answered 5xx, and no `javascript-rendering-suspected` issue. Otherwise nothing changes.
 - For each audit source, ignore an audit whose `completed_at` is earlier than the source's `last_seen_at`. So deleting the newest audit revives nothing, and one host never hides another. An audit that proves nothing about a missing issue does not move `last_seen_at`. A detection counts only if the audit finished after `done_at` and after `problem_resolved_at`, when set.
 - **Rationale**: `audit_issues` has no status and the audit worker must stay lean, so the action layer reads the audit data as it is and decides resolution conservatively.
 - **Alternatives**: one action per page (FR-214); copying issue rows (stale duplicates).
