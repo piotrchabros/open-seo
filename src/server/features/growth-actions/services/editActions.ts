@@ -178,7 +178,10 @@ export async function createAction(
   return { actionId: id, alreadyExists: false };
 }
 
-/** Last write wins; text and rating edits freeze those fields against import. */
+/**
+ * Last write wins; text and rating edits freeze those fields against import. A
+ * patch with a draft applies to outreach actions only.
+ */
 export async function updateAction(input: {
   projectId: string;
   organizationId: string;
@@ -199,18 +202,35 @@ export async function updateAction(input: {
   );
   const ratingEdited =
     patch.opportunity !== undefined || patch.effort !== undefined;
+  const draftEdited = patch.draftMarkdown !== undefined;
   const updated = new Set(
-    await GrowthActionRepository.updateFields(projectId, ids, {
-      ...patch,
-      ...(textEdited && { textEditedAt: now }),
-      ...(ratingEdited && { ratingEditedAt: now }),
-      updatedAt: now,
-    }),
+    await GrowthActionRepository.updateFields(
+      projectId,
+      ids,
+      {
+        ...patch,
+        ...(textEdited && { textEditedAt: now }),
+        ...(ratingEdited && { ratingEditedAt: now }),
+        ...(draftEdited && { draftUpdatedAt: now }),
+        updatedAt: now,
+      },
+      draftEdited ? "outreach" : undefined,
+    ),
+  );
+  const missed = ids.filter((id) => !updated.has(id));
+  // Only a draft leaves out actions that exist.
+  const existing = new Set(
+    draftEdited && missed.length > 0
+      ? (await GrowthActionRepository.listActions(projectId)).map((a) => a.id)
+      : [],
   );
   return {
     changed: updated.size,
-    skipped: ids
-      .filter((id) => !updated.has(id))
-      .map((actionId) => ({ actionId, reason: "Action not found." })),
+    skipped: missed.map((actionId) => ({
+      actionId,
+      reason: existing.has(actionId)
+        ? "Only an outreach action has a draft."
+        : "Action not found.",
+    })),
   };
 }

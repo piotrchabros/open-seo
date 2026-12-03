@@ -1,17 +1,22 @@
 import { createServerFn } from "@tanstack/react-start";
+import { CitedPageService } from "@/server/features/growth-actions/services/CitedPageService";
 import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
 import { ImpactService } from "@/server/features/growth-actions/services/ImpactService";
 import { AppError } from "@/server/lib/errors";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   changeGrowthActionStatusSchema,
+  checkCitedPagesSchema,
+  citedPagesSchema,
   createGrowthActionSchema,
+  generateOutreachDraftSchema,
   growthActionRefSchema,
   growthActionViewSchema,
   growthImpactSchema,
   growthIssuePagesSchema,
   growthProjectSchema,
   recheckGrowthActionSchema,
+  setCitedPageClassSchema,
   submitActionIndexingSchema,
   updateGrowthActionSchema,
 } from "@/types/schemas/growthActions";
@@ -29,13 +34,12 @@ export const getGrowthActions = createServerFn({ method: "GET" })
 export const getGrowthAction = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
   .validator(growthActionRefSchema)
-  .handler(async ({ data, context }) => ({
-    ...(await GrowthActionService.getAction({
+  .handler(async ({ data, context }) =>
+    GrowthActionService.getAction({
       projectId: context.projectId,
       actionId: data.actionId,
-    })),
-    outreachDraftEstimate: null,
-  }));
+    }),
+  );
 
 export const getGrowthIssues = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
@@ -88,13 +92,10 @@ export const updateGrowthAction = createServerFn({ method: "POST" })
     if (skipped.length > 0) {
       throw new AppError("NOT_FOUND", skipped[0].reason);
     }
-    return {
-      ...(await GrowthActionService.readAction({
-        projectId,
-        actionId: data.actionId,
-      })),
-      outreachDraftEstimate: null,
-    };
+    return GrowthActionService.readAction({
+      projectId,
+      actionId: data.actionId,
+    });
   });
 
 export const changeGrowthActionStatus = createServerFn({ method: "POST" })
@@ -166,5 +167,46 @@ export const recheckGrowthAction = createServerFn({ method: "POST" })
       },
       actionId: data.actionId,
       confirmed: data.confirmed,
+    }),
+  );
+
+export const getCitedPages = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(citedPagesSchema)
+  .handler(async ({ data, context }) =>
+    CitedPageService.listCitedPages({ ...data, projectId: context.projectId }),
+  );
+
+export const setCitedPageClass = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(setCitedPageClassSchema)
+  .handler(async ({ data, context }) =>
+    CitedPageService.setClass({ ...data, projectId: context.projectId }),
+  );
+
+export const checkCitedPages = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(checkCitedPagesSchema)
+  .handler(async ({ data, context }) =>
+    CitedPageService.startCheck({
+      projectId: context.projectId,
+      organizationId: context.organizationId,
+      pageIds: data.citedPageIds,
+    }),
+  );
+
+export const generateOutreachDraft = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(generateOutreachDraftSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.generateOutreachDraft({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      actionId: data.actionId,
+      maxCostUsd: data.maxCostUsd,
     }),
   );

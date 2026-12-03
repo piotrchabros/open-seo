@@ -119,6 +119,21 @@ async function listPages(projectId: string) {
   }));
 }
 
+/** Sets a user's class; the check and its competitors stay. Undefined when the page is not in the project. */
+async function setClass(
+  projectId: string,
+  id: string,
+  pageClass: CitedPageClass,
+  now: string,
+) {
+  const [row] = await db
+    .update(c)
+    .set({ class: pageClass, classSource: "user", updatedAt: now })
+    .where(and(eq(c.id, id), eq(c.projectId, projectId)))
+    .returning();
+  return row;
+}
+
 /** Writes one check. An unreadable page keeps its earlier competitors. */
 async function saveCheck(input: {
   projectId: string;
@@ -183,4 +198,9 @@ async function saveCheck(input: {
   ]);
 }
 
-export const CitedPageRepository = { upsertClassified, listPages, saveCheck };
+export const CitedPageRepository = {
+  upsertClassified,
+  listPages,
+  setClass,
+  saveCheck,
+};

@@ -274,6 +274,69 @@ export async function listTopCitedPages(input: {
     .limit(input.limit);
 }
 
+/** Answered observations citing the page, newest first; the page is matched by the same key expression as listTopCitedPages. */
+export async function listCitingAnswers(input: {
+  projectId: string;
+  start: string;
+  end: string;
+  url: string;
+  limit: number;
+}): Promise<
+  {
+    observationId: string;
+    promptId: string;
+    prompt: string;
+    engine: AiEngine;
+    answeredAt: string;
+  }[]
+> {
+  // pageKey's replace() in JS: rtrim(replace(...)) drops every trailing slash.
+  const key = input.url
+    .replaceAll("https://", "")
+    .replaceAll("http://", "")
+    .replaceAll("www.", "")
+    .replace(/\/+$/, "");
+  const rows = await db
+    .select({
+      observationId: aiObservations.id,
+      promptId: aiObservations.promptId,
+      prompt: aiPrompts.text,
+      engine: aiObservations.engine,
+      collectedAt: aiObservations.collectedAt,
+      runCreatedAt: aiRuns.createdAt,
+    })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .where(
+      and(
+        ...filters({ ...input, branded: "all", competitorGap: false }),
+        answered,
+        exists(
+          db
+            .select({ id: aiSources.id })
+            .from(aiSources)
+            .where(
+              and(
+                eq(aiSources.observationId, aiObservations.id),
+                eq(pageKey, key),
+                notGoogleRedirect,
+              ),
+            ),
+        ),
+      ),
+    )
+    .orderBy(desc(aiRuns.createdAt), desc(aiObservations.id))
+    .limit(input.limit);
+  return rows.map((row) => ({
+    observationId: row.observationId,
+    promptId: row.promptId,
+    prompt: row.prompt,
+    engine: row.engine,
+    answeredAt: row.collectedAt ?? row.runCreatedAt,
+  }));
+}
+
 /** Brand domains matched in the window's answers, for source ownership. */
 export async function listWindowBrandDomains(
   input: AiResultsWindow,

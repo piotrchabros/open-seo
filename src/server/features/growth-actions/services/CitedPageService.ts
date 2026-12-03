@@ -5,12 +5,16 @@ import { listTopCitedPages } from "@/server/features/ai-visibility/repositories/
 import { CitedPageRepository } from "@/server/features/growth-actions/repositories/CitedPageRepository";
 import { classifyCitedPage } from "@/server/features/growth-actions/services/citedPageClassification";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
-import { describeError } from "@/server/lib/errors";
+import { AppError, describeError } from "@/server/lib/errors";
 import {
   findLiveRecentGrowthJob,
   startGrowthJob,
 } from "@/server/workflows/growthJobs";
 import { actionUrlKey } from "@/shared/action-keys";
+import type {
+  CitedPageCheckStatus,
+  CitedPageClass,
+} from "@/types/schemas/growthActions";
 
 const DAY_MS = 86_400_000;
 const SCOPE_DAYS = 90;
@@ -136,6 +140,84 @@ async function startCheck(input: {
   return { started: true };
 }
 
+/** What the cited pages list sends to the app. */
+type CitedPageRow = {
+  id: string;
+  url: string;
+  domain: string;
+  title: string | null;
+  class: CitedPageClass;
+  classSource: "rule" | "user";
+  checkStatus: CitedPageCheckStatus;
+  brandPresent: boolean | null;
+  checkError: string | null;
+  checkedAt: string | null;
+  answers: number;
+  competitors: { domain: string; name: string }[];
+};
+
+/** The stored in-scope pages that match the filters, most cited first. */
+async function listCitedPages(input: {
+  projectId: string;
+  class?: CitedPageClass;
+  checkStatus?: CitedPageCheckStatus;
+  q?: string;
+}): Promise<{ pages: CitedPageRow[]; checking: boolean }> {
+  const { projectId } = input;
+  const [scope, stored, live] = await Promise.all([
+    scopePages(projectId),
+    CitedPageRepository.listPages(projectId),
+    findLiveRecentGrowthJob(env, projectId, "citedPageCheck"),
+  ]);
+  const byKey = new Map(stored.map((page) => [page.urlKey, page]));
+  const needle = input.q?.toLowerCase();
+  const pages: CitedPageRow[] = [];
+  for (const row of scope) {
+    const page = byKey.get(row.urlKey);
+    if (!page) continue;
+    if (input.class && page.class !== input.class) continue;
+    if (input.checkStatus && page.checkStatus !== input.checkStatus) continue;
+    if (
+      needle &&
+      !`${page.url} ${page.title ?? ""}`.toLowerCase().includes(needle)
+    ) {
+      continue;
+    }
+    const checked = page.checkStatus === "checked";
+    pages.push({
+      id: page.id,
+      url: page.url,
+      domain: page.domain,
+      title: page.title,
+      class: page.class,
+      classSource: page.classSource,
+      checkStatus: page.checkStatus,
+      brandPresent: checked ? page.brandPresent : null,
+      checkError: page.checkError,
+      checkedAt: page.checkedAt,
+      answers: row.answers,
+      competitors: checked ? page.competitors : [],
+    });
+  }
+  return { pages, checking: live !== null };
+}
+
+/** Sets a user's class on one page of the project. */
+async function setClass(input: {
+  projectId: string;
+  citedPageId: string;
+  class: CitedPageClass;
+}) {
+  const row = await CitedPageRepository.setClass(
+    input.projectId,
+    input.citedPageId,
+    input.class,
+    new Date().toISOString(),
+  );
+  if (!row) throw new AppError("NOT_FOUND", "Cited page not found.");
+  return row;
+}
+
 /** The AI visibility workflow's last step; a failure is logged, never thrown. */
 async function refreshCitedPagesAfterAiRun(runId: string): Promise<null> {
   try {
@@ -158,6 +240,8 @@ async function refreshCitedPagesAfterAiRun(runId: string): Promise<null> {
 export const CitedPageService = {
   classifyProject,
   startCheck,
+  listCitedPages,
+  setClass,
   selectDuePages,
   refreshCitedPagesAfterAiRun,
 };

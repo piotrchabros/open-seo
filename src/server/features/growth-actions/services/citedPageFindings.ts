@@ -29,7 +29,7 @@ type PageCitations = {
 type CitingPrompt = { id: string; text: string; priority: number | null };
 
 const STEPS =
-  '1. Open the page and look for your brand by hand, also behind filters and "load more" buttons.\n2. Find the author, the editor or the form for adding a company.\n3. Ask them to add your brand, and give the facts their readers need to compare it with the companies already listed.\n4. Check the page again after it was updated.';
+  '1. Open the page and look for your brand by hand, also behind filters and "load more" buttons.\n2. Find the author, the editor or the form for adding a company.\n3. Ask them to add your brand, and give the facts their readers need to compare it with the companies already listed.\n4. When they have updated the page, check it again in Prompt Tracking, under Citations, Brand check.';
 
 /** What the last check says. Null when it says nothing about the brand. */
 function checkedState(row: CitedPageRow): ActionSourceState | null {
