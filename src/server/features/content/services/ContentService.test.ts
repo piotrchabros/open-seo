@@ -3,11 +3,12 @@ import type { WorkflowStep } from "cloudflare:workers";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { configuration } from "@/server/features/ai-visibility/services/aiVisibilityTestFixtures";
 import { eq } from "drizzle-orm";
-import { contentRecommendations } from "@/db/schema";
+import { contentRecommendations, growthActionEvents } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
 import { ContentRepository } from "../repositories/ContentRepository";
+import { growthActionTestSupport } from "@/server/features/growth-actions/services/growthActionTestSupport";
 import { ContentService } from "./ContentService";
 import { runArticleGenerationJob } from "./articleGenerationJob";
 import {
@@ -176,6 +177,45 @@ it("a recommendation a person closed stays closed over a refresh and reopens onc
   await refreshRecommendations("project");
   expect(await writeRows()).toEqual([promptId]);
 });
+
+it.each([
+  { status: "done", moved: "done:source_closed" },
+  { status: "dismissed", moved: "dismissed:source_closed" },
+] as const)(
+  "a person closing a recommendation as $status closes its action as that person",
+  async ({ status, moved }) => {
+    const { moves, statuses } = growthActionTestSupport(testDb);
+    await refreshRecommendations("project");
+    const [rec] = (
+      await ContentService.listRecommendations({ projectId: "project" })
+    ).recommendations;
+    const actor = { kind: "user", userId: "user", label: null } as const;
+
+    await ContentService.setRecommendationStatus({
+      projectId: "project",
+      recommendationId: rec.id,
+      status,
+      actor,
+    });
+
+    const key = `content:prompt:${promptId}`;
+    expect((await statuses())[key]).toBe(status);
+    expect(await moves(key)).toEqual([moved]);
+    const events = await testDb.db.select().from(growthActionEvents);
+    expect(events.at(-1)).toMatchObject({
+      actorKind: "user",
+      actorUserId: "user",
+    });
+    await expect(
+      ContentService.setRecommendationStatus({
+        projectId: "project",
+        recommendationId: rec.id,
+        status,
+        actor,
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  },
+);
 
 it("a brand-gap recommendation a person closed stays closed and cannot be re-added", async () => {
   await addGapRecommendation("project", { promptId, gapPct: 50 });

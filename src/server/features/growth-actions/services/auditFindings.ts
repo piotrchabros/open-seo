@@ -106,7 +106,7 @@ function effortOf(issueType: string): EffortLevel {
 }
 
 /** The most severe row of a type wins; its pages are summed over rows. */
-function foldCounts(rows: CountRow[]) {
+export function foldCounts(rows: CountRow[]) {
   const byType = new Map<string, { severity: IssueSeverity; pages: number }>();
   for (const row of rows) {
     if (!isSeverity(row.severity)) continue;

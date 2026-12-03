@@ -196,6 +196,21 @@ export const GrowthActionImportRepository = {
     return rows.flat();
   },
 
+  /** Every distinct page of one audit with the issue, in url order. */
+  listAffectedPages(projectId: string, auditId: string, issueType: string) {
+    return db
+      .selectDistinct({ pageUrl: auditIssues.pageUrl })
+      .from(auditIssues)
+      .innerJoin(audits, eq(audits.id, auditIssues.auditId))
+      .where(
+        and(
+          inProjectAudits(projectId, [auditId]),
+          eq(auditIssues.issueType, issueType),
+        ),
+      )
+      .orderBy(asc(auditIssues.pageUrl));
+  },
+
   /** The distinct fetch outcomes of each audit's crawled pages. */
   async listFetchOutcomes(projectId: string, auditIds: string[]) {
     const rows = await Promise.all(

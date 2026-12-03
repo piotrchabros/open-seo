@@ -24,7 +24,10 @@ import {
 } from "@/server/billing/subscription";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { saveTracker } from "@/server/features/ai-visibility/services/aiVisibilitySetup";
-import { SYSTEM_ACTOR } from "@/server/features/growth-actions/types";
+import {
+  SYSTEM_ACTOR,
+  type ActionActor,
+} from "@/server/features/growth-actions/types";
 import { syncActionsQuietly } from "@/server/features/growth-actions/services/syncActions";
 import { GscService } from "@/server/features/gsc/services/GscService";
 import { IndexNowService } from "@/server/features/indexnow/services/IndexNowService";
@@ -262,6 +265,24 @@ async function listRecommendations(
       : open,
     counts,
   };
+}
+
+async function setRecommendationStatus(input: {
+  projectId: string;
+  recommendationId: string;
+  status: "done" | "dismissed";
+  actor: ActionActor;
+}) {
+  const closed = await repo.closeRecommendation(
+    input.projectId,
+    input.recommendationId,
+    input.status,
+    new Date().toISOString(),
+  );
+  if (!closed)
+    throw new AppError("NOT_FOUND", "This recommendation is no longer open.");
+  await syncActionsQuietly(input.projectId, input.actor);
+  return { ok: true };
 }
 
 /** Optional and best-effort: a failure only means no proposal is shown. */
@@ -964,6 +985,7 @@ export const ContentService = {
   getOverview,
   listLibrary,
   listRecommendations,
+  setRecommendationStatus,
   createItem,
   createItemFromFile,
   saveStep,

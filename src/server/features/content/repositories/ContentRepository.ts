@@ -581,6 +581,27 @@ async function listRecommendations(
     );
 }
 
+/** Closes an open recommendation as a person; false when it is not open. */
+async function closeRecommendation(
+  projectId: string,
+  recommendationId: string,
+  status: "done" | "dismissed",
+  now: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(contentRecommendations)
+    .set({ status, closedByUser: true, updatedAt: now })
+    .where(
+      and(
+        eq(contentRecommendations.id, recommendationId),
+        eq(contentRecommendations.projectId, projectId),
+        eq(contentRecommendations.status, "open"),
+      ),
+    )
+    .returning({ id: contentRecommendations.id });
+  return rows.length > 0;
+}
+
 /**
  * Writes the candidate set: new keys are inserted, known keys are refreshed
  * (a dismissed row or one a person closed keeps its status, a brand-gap row
@@ -854,6 +875,7 @@ export const ContentRepository = {
   replaceSources,
   listSources,
   listRecommendations,
+  closeRecommendation,
   upsertRecommendations,
   upsertGapRecommendation,
   listForRules,

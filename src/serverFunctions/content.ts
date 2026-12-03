@@ -10,6 +10,7 @@ import {
   requestIndexingSchema,
   saveContentStepSchema,
   saveContentVersionSchema,
+  setContentRecommendationStatusSchema,
   updateContentStatusSchema,
 } from "@/types/schemas/content";
 
@@ -120,5 +121,18 @@ export const requestIndexing = createServerFn({ method: "POST" })
     ContentService.requestIndexing({
       customer: customerOf(context),
       itemIds: data.itemIds,
+    }),
+  );
+
+export const setContentRecommendationStatus = createServerFn({
+  method: "POST",
+})
+  .middleware(requireProjectContext)
+  .validator(setContentRecommendationStatusSchema)
+  .handler(async ({ data, context }) =>
+    ContentService.setRecommendationStatus({
+      ...data,
+      projectId: context.projectId,
+      actor: { kind: "user", userId: context.userId, label: null },
     }),
   );

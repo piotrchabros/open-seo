@@ -6,7 +6,6 @@ import {
   isSourceRemoved,
   SYSTEM_ACTOR,
   type StoredAction,
-  type StoredSource,
 } from "@/server/features/growth-actions/types";
 import { AppError } from "@/server/lib/errors";
 import {
@@ -18,8 +17,11 @@ import {
 } from "@/types/schemas/growthActions";
 import type { z } from "zod";
 import { nextStepFor } from "./actionSteps";
+import { toEvidence, toFactors, toRow } from "./actionViews";
+import { listAssignableMembers } from "./assignees";
 import { changeStatus } from "./changeStatus";
 import { createAction, updateAction } from "./editActions";
+import { getIssuePages, getIssues } from "./growthIssues";
 import { syncActions } from "./syncActions";
 
 const REVIEW_STATUSES: GrowthActionStatus[] = ["proposed"];
@@ -29,8 +31,6 @@ const TASK_STATUSES: GrowthActionStatus[] = [
   "done",
   "measured",
 ];
-
-type SourceNote = "No longer reported" | "Removed" | null;
 
 // Ranks put high opportunity and small effort first.
 const opportunityRank = (action: StoredAction) =>
@@ -73,65 +73,8 @@ function sortReview(actions: StoredAction[]): StoredAction[] {
   ).flatMap((group) => group.rows);
 }
 
-function sourceNoteFor(
-  action: StoredAction,
-  sources: StoredSource[],
-): SourceNote {
-  if (action.status !== "open" && action.status !== "in_progress") return null;
-  if (sources.length === 0) return null;
-  const live = sources.filter((source) => !isSourceRemoved(source));
-  if (live.length === 0) return "Removed";
-  const reporting = live.some(
-    (source) => source.state === "open" || source.state === "closed",
-  );
-  const withdrawn = live.some((source) => source.state === "withdrawn");
-  return !reporting && withdrawn ? "No longer reported" : null;
-}
-
-/** The finding came back after the action was finished. */
-function isStillDetected(
-  action: StoredAction,
-  sources: StoredSource[],
-): boolean {
-  return (
-    (action.status === "done" || action.status === "measured") &&
-    sources.some((source) => source.state === "open") &&
-    action.detectedAt !== null &&
-    action.doneAt !== null &&
-    action.detectedAt > action.doneAt &&
-    action.problemResolvedAt === null
-  );
-}
-
-function toRow(action: StoredAction, sources: StoredSource[]) {
-  return {
-    id: action.id,
-    type: action.type,
-    origin: action.origin,
-    status: action.status,
-    title: action.title,
-    theme: action.theme,
-    reason: action.reason,
-    opportunity: action.opportunity,
-    effort: action.effort,
-    systemOpportunity: action.systemOpportunity,
-    score: action.score,
-    smallSample: action.smallSample,
-    assigneeUserId: action.assigneeUserId,
-    dueDate: action.dueDate,
-    contentItemId: action.contentItemId,
-    detectedAt: action.detectedAt,
-    doneAt: action.doneAt,
-    resolvedAutomatically: action.resolvedAutomatically,
-    returnReason: action.returnReason,
-    stillDetected: isStillDetected(action, sources),
-    sourceNote: sourceNoteFor(action, sources),
-    createdAt: action.createdAt,
-    updatedAt: action.updatedAt,
-  };
-}
-
-async function listActions(input: z.infer<typeof growthActionListSchema>) {
+/** Syncs, then reads the actions the filters match, in the view's order. */
+async function readList(input: z.infer<typeof growthActionListSchema>) {
   const { projectId } = input;
   await syncActions(projectId, SYSTEM_ACTOR);
   const [all, sources, syncedAt] = await Promise.all([
@@ -164,9 +107,17 @@ async function listActions(input: z.infer<typeof growthActionListSchema>) {
         )),
   );
 
-  const sourcesByAction = groupBy(sources, (source) => source.actionId);
-  const ordered =
-    input.view === "review" ? sortReview(matching) : sortTasks(matching);
+  return {
+    ordered:
+      input.view === "review" ? sortReview(matching) : sortTasks(matching),
+    sourcesByAction: groupBy(sources, (source) => source.actionId),
+    counts,
+    syncedAt,
+  };
+}
+
+async function listActions(input: z.infer<typeof growthActionListSchema>) {
+  const { ordered, sourcesByAction, counts, syncedAt } = await readList(input);
   return {
     actions: ordered.map((action) =>
       toRow(action, sourcesByAction[action.id] ?? []),
@@ -176,9 +127,33 @@ async function listActions(input: z.infer<typeof growthActionListSchema>) {
   };
 }
 
-async function getAction(input: { projectId: string; actionId: string }) {
+/** The list the app shows: rows with their factors, and evidence in Review. */
+async function listActionsForApp(
+  input: z.infer<typeof growthActionListSchema>,
+) {
+  const { ordered, sourcesByAction, counts, syncedAt } = await readList(input);
+  const evidenceByAction = groupBy(
+    input.view === "review"
+      ? await GrowthActionRepository.listEvidence(input.projectId)
+      : [],
+    (row) => row.actionId,
+  );
+  return {
+    actions: ordered.map((action) => {
+      const sources = sourcesByAction[action.id] ?? [];
+      return {
+        ...toRow(action, sources),
+        factors: toFactors(action),
+        evidence: toEvidence(evidenceByAction[action.id] ?? [], sources),
+      };
+    }),
+    counts,
+    syncedAt,
+  };
+}
+
+async function readAction(input: { projectId: string; actionId: string }) {
   const { projectId, actionId } = input;
-  await syncActions(projectId, SYSTEM_ACTOR);
   const detail = await GrowthActionRepository.getActionDetail(
     projectId,
     actionId,
@@ -190,25 +165,17 @@ async function getAction(input: { projectId: string; actionId: string }) {
     action.status === "done" || action.status === "measured"
       ? await ImpactRepository.getBaseline(projectId, actionId)
       : null;
-  const removedSources = new Set(
-    sources.filter(isSourceRemoved).map((source) => source.id),
-  );
   return {
     ...toRow(action, sources),
     steps: action.steps,
-    factors: {
-      demand: action.factorDemand,
-      gap: action.factorGap,
-      business: action.factorBusiness,
-      confidence: action.factorConfidence,
-    },
+    factors: toFactors(action),
     sources: sources.map((source) => ({
       id: source.id,
       kind: source.kind,
       state: source.state,
       label: source.label,
       lastSeenAt: source.lastSeenAt,
-      removed: removedSources.has(source.id),
+      removed: isSourceRemoved(source),
     })),
     targets: targets.map((target) => ({
       id: target.id,
@@ -219,22 +186,7 @@ async function getAction(input: { projectId: string; actionId: string }) {
       keyword: target.keyword,
       removed: target.kind === "prompt" && target.promptId === null,
     })),
-    evidence: evidence.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      label: row.label,
-      valueText: row.valueText,
-      provenance: row.provenance,
-      fromDate: row.fromDate,
-      observedAt: row.observedAt,
-      sampleSize: row.sampleSize,
-      engines: row.engines,
-      href: row.href,
-      removed:
-        (row.kind === "answer" && row.observationId === null) ||
-        (row.kind === "finding" &&
-          (row.sourceId === null || removedSources.has(row.sourceId))),
-    })),
+    evidence: toEvidence(evidence, sources),
     events: events.map((event) => ({
       id: event.id,
       fromStatus: event.fromStatus,
@@ -251,10 +203,20 @@ async function getAction(input: { projectId: string; actionId: string }) {
   };
 }
 
+async function getAction(input: { projectId: string; actionId: string }) {
+  await syncActions(input.projectId, SYSTEM_ACTOR);
+  return readAction(input);
+}
+
 export const GrowthActionService = {
   listActions,
+  listActionsForApp,
   getAction,
+  readAction,
   changeStatus,
   createAction,
   updateAction,
+  listAssignableMembers,
+  getIssues,
+  getIssuePages,
 };

@@ -101,6 +101,12 @@ export const contentRecommendationsSchema = z.object({
   type: z.enum(CONTENT_RECOMMENDATION_TYPES).optional(),
 });
 
+export const setContentRecommendationStatusSchema = z.object({
+  projectId,
+  recommendationId: z.string().min(1),
+  status: z.enum(["done", "dismissed"]),
+});
+
 // The service enforces which fields each origin requires, so the MCP tools
 // can still read `.shape` (a refine would remove it).
 export const createContentItemSchema = z.object({

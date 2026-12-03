@@ -223,7 +223,7 @@ const createInputSchema = {
   opportunity: createFields.opportunity.describe("Expected benefit."),
   effort: createFields.effort.describe("Expected work."),
   assigneeUserId: createFields.assigneeUserId.describe(
-    "User id of an organization member. Refused in self-hosted Cloudflare Access and local setups.",
+    "User id of an organization member.",
   ),
   dueDate: createFields.dueDate.describe("YYYY-MM-DD."),
   targets: createFields.targets.describe(
@@ -299,7 +299,7 @@ const updateInputSchema = {
   patch: growthActionPatchSchema
     .optional()
     .describe(
-      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate or assigneeUserId. Assigning a person is refused in self-hosted Cloudflare Access and local setups. Pass status, patch or both.",
+      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate or assigneeUserId. Pass status, patch or both.",
     ),
 } as const;
 

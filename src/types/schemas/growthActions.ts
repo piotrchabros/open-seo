@@ -115,6 +115,15 @@ export const MEASUREMENT_REASONS = [
   "reopened",
 ] as const;
 
+/** The short labels an action row can carry, shared by the app and MCP. */
+export const ACTION_LABELS = {
+  stillDetected: "Still detected",
+  resolvedAutomatically: "Resolved automatically",
+  awaitingRecheck: "Deployed, awaiting re-check",
+  noLongerReported: "No longer reported",
+  removed: "Removed",
+} as const;
+
 export type GrowthActionType = (typeof GROWTH_ACTION_TYPES)[number];
 export type GrowthActionStatus = (typeof GROWTH_ACTION_STATUSES)[number];
 export type GrowthActionOrigin = (typeof GROWTH_ACTION_ORIGINS)[number];

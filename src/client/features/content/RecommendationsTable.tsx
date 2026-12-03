@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { ExportMenu } from "@/client/components/ExportMenu";
+import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
 import {
   DataTableTabs,
@@ -10,6 +11,7 @@ import {
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
+import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { Input } from "@/client/components/ui/input";
 import { TabsTrigger } from "@/client/components/ui/tabs";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
@@ -20,9 +22,18 @@ import type {
 } from "@/types/schemas/content";
 import { useSamAccess } from "@/client/features/sam/useSamAccess";
 import { PublishDialog } from "./PublishDialog";
-import { useCreateContentItem, useRequestIndexing } from "./queries";
+import {
+  useCreateContentItem,
+  useRequestIndexing,
+  useSetRecommendationStatus,
+} from "./queries";
 
 const EXPORT_ACTIONS: ExportFormat[] = ["csv"];
+
+const CLOSE_OPTIONS = [
+  { status: "done", label: "Mark done" },
+  { status: "dismissed", label: "Dismiss" },
+] as const;
 
 type TabValue = "all" | ContentRecommendationType;
 
@@ -116,6 +127,7 @@ export function RecommendationsTable({
     useState<ContentRecommendationView | null>(null);
   const requestIndexing = useRequestIndexing(projectId);
   const createItem = useCreateContentItem(projectId);
+  const setStatus = useSetRecommendationStatus(projectId);
   const samAccess = useSamAccess(projectId);
   const cannotGenerate = createItem.isPending || samAccess.status !== "ready";
   const generateHint =
@@ -250,6 +262,26 @@ export function RecommendationsTable({
         }
         return null;
       },
+    }),
+    columnHelper.display({
+      id: "menu",
+      cell: ({ row }) => (
+        <RowActionsMenu
+          label={`Actions for ${recommendationText(row.original)}`}
+        >
+          {CLOSE_OPTIONS.map(({ status, label }) => (
+            <DropdownMenuItem
+              key={status}
+              disabled={setStatus.isPending}
+              onClick={() =>
+                setStatus.mutate({ recommendationId: row.original.id, status })
+              }
+            >
+              {label}
+            </DropdownMenuItem>
+          ))}
+        </RowActionsMenu>
+      ),
     }),
   ];
 

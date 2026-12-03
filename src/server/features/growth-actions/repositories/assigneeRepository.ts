@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, notExists } from "drizzle-orm";
 import { db } from "@/db";
 import { growthActions, member, projects, user } from "@/db/schema";
 
@@ -11,6 +11,16 @@ async function listOrganizationMembers(organizationId: string) {
     .from(member)
     .innerJoin(user, eq(user.id, member.userId))
     .where(eq(member.organizationId, organizationId));
+}
+
+/** Self-hosted modes keep users but no memberships: everyone is assignable. */
+async function listUsersWithoutMembership() {
+  return db
+    .select({ userId: user.id, name: user.name, email: user.email })
+    .from(user)
+    .where(
+      notExists(db.select().from(member).where(eq(member.userId, user.id))),
+    );
 }
 
 async function listAssignedUserIds(organizationId: string): Promise<string[]> {
@@ -55,6 +65,7 @@ async function clearAssignees(
 
 export const AssigneeRepository = {
   listOrganizationMembers,
+  listUsersWithoutMembership,
   listAssignedUserIds,
   clearAssignees,
 };
