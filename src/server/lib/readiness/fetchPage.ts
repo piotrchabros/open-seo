@@ -15,8 +15,14 @@ type ReadinessPage =
       status: number;
       html: string;
       xRobotsTag: string | null;
+      linkHeader: string | null;
     }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /** Null unless the page itself answered, with an error or a non-HTML file. */
+      status: number | null;
+    };
 
 const MAX_REDIRECT_HOPS = 5;
 const PAGE_TIMEOUT_MS = 15_000;
@@ -64,7 +70,7 @@ export async function fetchReadinessPage(url: string): Promise<ReadinessPage> {
   try {
     current = await normalizeAndValidateStartUrl(url);
   } catch {
-    return { ok: false, error: BLOCKED_HOST_ERROR };
+    return { ok: false, error: BLOCKED_HOST_ERROR, status: null };
   }
 
   try {
@@ -82,15 +88,15 @@ export async function fetchReadinessPage(url: string): Promise<ReadinessPage> {
       if (next) {
         await response.body?.cancel();
         if (hop >= MAX_REDIRECT_HOPS) {
-          return { ok: false, error: "Too many redirects." };
+          return { ok: false, error: "Too many redirects.", status: null };
         }
         if (!isCrawlableUrl(next)) {
-          return { ok: false, error: BLOCKED_HOST_ERROR };
+          return { ok: false, error: BLOCKED_HOST_ERROR, status: null };
         }
         try {
           current = await normalizeAndValidateStartUrl(next);
         } catch {
-          return { ok: false, error: BLOCKED_HOST_ERROR };
+          return { ok: false, error: BLOCKED_HOST_ERROR, status: null };
         }
         continue;
       }
@@ -110,19 +116,29 @@ export async function fetchReadinessPage(url: string): Promise<ReadinessPage> {
         return {
           ok: false,
           error: "The site blocked the request (bot protection).",
+          status: null,
         };
       }
       if (fetchClass === "rate_limited") {
-        return { ok: false, error: "The site rate-limited the request." };
+        return {
+          ok: false,
+          error: "The site rate-limited the request.",
+          status: null,
+        };
       }
       if (response.status >= 400) {
         return {
           ok: false,
           error: `The page returned HTTP ${response.status}.`,
+          status: response.status,
         };
       }
       if (!isHtml) {
-        return { ok: false, error: "The URL is not an HTML page." };
+        return {
+          ok: false,
+          error: "The URL is not an HTML page.",
+          status: response.status,
+        };
       }
 
       return {
@@ -131,13 +147,18 @@ export async function fetchReadinessPage(url: string): Promise<ReadinessPage> {
         status: response.status,
         html,
         xRobotsTag: response.headers.get("x-robots-tag"),
+        linkHeader: response.headers.get("link"),
       };
     }
   } catch (error) {
     if (error instanceof Error && error.name === "TimeoutError") {
-      return { ok: false, error: "The page took too long to respond." };
+      return {
+        ok: false,
+        error: "The page took too long to respond.",
+        status: null,
+      };
     }
-    return { ok: false, error: "Could not connect to the page." };
+    return { ok: false, error: "Could not connect to the page.", status: null };
   }
 }
 

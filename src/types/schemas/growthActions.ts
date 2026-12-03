@@ -115,6 +115,14 @@ export const MEASUREMENT_REASONS = [
   "reopened",
 ] as const;
 
+export const RECHECK_STATUSES = ["queued", "running"] as const;
+
+export const RECHECK_OUTCOMES = [
+  "resolved",
+  "still_detected",
+  "failed",
+] as const;
+
 /** The short labels an action row can carry, shared by the app and MCP. */
 export const ACTION_LABELS = {
   stillDetected: "Still detected",

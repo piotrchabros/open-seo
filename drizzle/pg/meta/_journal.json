@@ -547,6 +547,13 @@
       "when": 1796275747716,
       "tag": "0077_glamorous_ghost_rider",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796280745443,
+      "tag": "0078_luxuriant_puck",
+      "breakpoints": true
     }
   ]
 }

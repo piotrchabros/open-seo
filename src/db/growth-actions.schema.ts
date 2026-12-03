@@ -23,6 +23,8 @@ import {
   MEASUREMENT_REASONS,
   MEASUREMENT_STATUSES,
   OPPORTUNITY_LEVELS,
+  RECHECK_OUTCOMES,
+  RECHECK_STATUSES,
 } from "@/types/schemas/growthActions";
 import { aiObservations, aiPrompts } from "./ai-visibility.schema";
 import { projects } from "./app.schema";
@@ -101,6 +103,14 @@ export const growthActions = sqliteTable(
       enum: OPPORTUNITY_LEVELS,
     }),
     returnReason: text("return_reason", { enum: ACTION_RETURN_REASONS }),
+    // A re-check in flight (status set) or its last result. recheckId is the
+    // job's subject id; settled results keep it.
+    recheckId: text("recheck_id"),
+    recheckStatus: text("recheck_status", { enum: RECHECK_STATUSES }),
+    recheckStartedAt: text("recheck_started_at"),
+    recheckOutcome: text("recheck_outcome", { enum: RECHECK_OUTCOMES }),
+    recheckMessage: text("recheck_message"),
+    recheckedAt: text("rechecked_at"),
     // Guard for atomic status changes. No FK: one to growth_action_events would form a cycle.
     lastEventId: text("last_event_id").notNull(),
     createdAt: text("created_at").notNull(),

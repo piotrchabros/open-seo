@@ -2,6 +2,24 @@ import { sha256Hex } from "@/server/lib/audit/ids";
 import type { CrawledPageResult } from "@/server/lib/audit/types";
 import { normalizeUrl } from "@/server/lib/audit/url-utils";
 
+/** Parse `Link: <url>; rel="canonical"` response headers. */
+export function parseLinkHeaderCanonical(
+  linkHeader: string | null,
+  pageUrl: string,
+): string | null {
+  if (!linkHeader) return null;
+  for (const part of linkHeader.split(",")) {
+    const match = part.match(/<([^>]+)>\s*;([^]*)/);
+    if (!match) continue;
+    if (/rel\s*=\s*"?canonical"?/i.test(match[2])) {
+      return normalizeUrl(match[1].trim(), pageUrl, {
+        keepTrackingParams: true,
+      });
+    }
+  }
+  return null;
+}
+
 /** Builds the page record from a readable HTML response. */
 export async function buildCrawledPage(input: {
   url: string;

@@ -372,6 +372,8 @@ async function readOptimizeSource(input: {
 
 async function createItem(
   input: WithCustomer<typeof createContentItemSchema>,
+  // An action step: no paid proposal, and the caller refreshes once it has claimed the item.
+  options: { forAction?: boolean } = {},
 ): Promise<{ itemId: string; proposedPrompt?: string }> {
   const { customer } = input;
   const { projectId } = customer;
@@ -409,7 +411,8 @@ async function createItem(
     if (!input.title)
       throw new AppError("VALIDATION_ERROR", "Give the article a title.");
     await repo.createItem({ ...base, title: input.title, status: "brief" });
-    proposedPrompt = await proposePrompt(customer, input.title);
+    if (!options.forAction)
+      proposedPrompt = await proposePrompt(customer, input.title);
     if (proposedPrompt)
       await repo.updateItem(projectId, itemId, { proposedPrompt }, now);
   } else {
@@ -446,7 +449,7 @@ async function createItem(
   }
 
   // Closes the prompt's write recommendation.
-  await refreshRecommendations(projectId);
+  if (!options.forAction) await refreshRecommendations(projectId);
   return proposedPrompt ? { itemId, proposedPrompt } : { itemId };
 }
 
