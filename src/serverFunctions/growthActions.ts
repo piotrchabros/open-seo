@@ -1,0 +1,90 @@
+import { createServerFn } from "@tanstack/react-start";
+import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
+import { AppError } from "@/server/lib/errors";
+import { requireProjectContext } from "@/serverFunctions/middleware";
+import {
+  changeGrowthActionStatusSchema,
+  createGrowthActionSchema,
+  growthActionRefSchema,
+  growthActionViewSchema,
+  growthProjectSchema,
+  updateGrowthActionSchema,
+} from "@/types/schemas/growthActions";
+
+export const getGrowthActions = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(growthActionViewSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.listActionsForApp({
+      ...data,
+      projectId: context.projectId,
+    }),
+  );
+
+export const getGrowthAction = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(growthActionRefSchema)
+  .handler(async ({ data, context }) => ({
+    ...(await GrowthActionService.getAction({
+      projectId: context.projectId,
+      actionId: data.actionId,
+    })),
+    outreachDraftEstimate: null,
+  }));
+
+export const createGrowthAction = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(createGrowthActionSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.createAction({
+      ...data,
+      projectId: context.projectId,
+      organizationId: context.organizationId,
+      actor: { kind: "user", userId: context.userId, label: null },
+    }),
+  );
+
+export const updateGrowthAction = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(updateGrowthActionSchema)
+  .handler(async ({ data, context }) => {
+    const { projectId, organizationId } = context;
+    const { skipped } = await GrowthActionService.updateAction({
+      projectId,
+      organizationId,
+      actionIds: [data.actionId],
+      patch: data.patch,
+    });
+    if (skipped.length > 0) {
+      throw new AppError("NOT_FOUND", skipped[0].reason);
+    }
+    return {
+      ...(await GrowthActionService.readAction({
+        projectId,
+        actionId: data.actionId,
+      })),
+      outreachDraftEstimate: null,
+    };
+  });
+
+export const changeGrowthActionStatus = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(changeGrowthActionStatusSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.changeStatus({
+      projectId: context.projectId,
+      actionIds: data.actionIds,
+      to: data.to,
+      note: data.note,
+      actor: { kind: "user", userId: context.userId, label: null },
+    }),
+  );
+
+export const listAssignableMembers = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(growthProjectSchema)
+  .handler(async ({ context }) =>
+    GrowthActionService.listAssignableMembers({
+      organizationId: context.organizationId,
+    }),
+  );

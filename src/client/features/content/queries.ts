@@ -7,6 +7,7 @@ import {
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { aiVisibilityKey } from "@/client/features/ai-visibility/shared";
+import { growthActionsQueryKey } from "@/client/features/growth-actions/queryKey";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import {
   createContentItem,
@@ -122,6 +123,9 @@ export function useCreateContentItem(projectId: string) {
       void queryClient.invalidateQueries({
         queryKey: contentQueryKey(projectId),
       });
+      void queryClient.invalidateQueries({
+        queryKey: growthActionsQueryKey(projectId),
+      });
       void navigate({
         to: "/p/$projectId/content/new",
         params: { projectId },
@@ -155,6 +159,9 @@ export function useSaveContentStep(projectId: string, itemId: string) {
         void queryClient.invalidateQueries({
           queryKey: contentQueryKey(projectId),
         });
+        void queryClient.invalidateQueries({
+          queryKey: growthActionsQueryKey(projectId),
+        });
       }
     },
   });
@@ -171,6 +178,9 @@ export function useSetRecommendationStatus(projectId: string) {
     onSettled: () => {
       void queryClient.invalidateQueries({
         queryKey: contentQueryKey(projectId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: growthActionsQueryKey(projectId),
       });
     },
     onError: (error) => {
@@ -189,6 +199,9 @@ export function useRequestIndexing(projectId: string) {
     onSuccess: ({ submitted, skipped, errors }) => {
       void queryClient.invalidateQueries({
         queryKey: contentQueryKey(projectId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: growthActionsQueryKey(projectId),
       });
       const skippedNote = skipped.length
         ? ` ${skipped.length} skipped: not published, or not on this project's domain.`

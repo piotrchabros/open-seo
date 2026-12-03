@@ -54,13 +54,13 @@ import { Route as STokenIndexRouteImport } from './routes/s/$token/index'
 import { Route as STokenOgDotpngRouteImport } from './routes/s/$token/og[.]png'
 import { Route as STokenRawRouteImport } from './routes/s/$token/raw'
 import { Route as AppPProjectIdIndexRouteImport } from './routes/_app/p/$projectId/index'
+import { Route as AppPProjectIdActionsRouteImport } from './routes/_app/p/$projectId/actions'
 import { Route as AppPProjectIdAiAdsRouteImport } from './routes/_app/p/$projectId/ai-ads'
 import { Route as AppPProjectIdAiVisibilityRouteImport } from './routes/_app/p/$projectId/ai-visibility'
 import { Route as AppPProjectIdBacklinksRouteImport } from './routes/_app/p/$projectId/backlinks'
 import { Route as AppPProjectIdBrandAnalysisRouteImport } from './routes/_app/p/$projectId/brand-analysis'
 import { Route as AppPProjectIdBrandLookupRouteImport } from './routes/_app/p/$projectId/brand-lookup'
 import { Route as AppPProjectIdContentRouteImport } from './routes/_app/p/$projectId/content'
-import { Route as AppPProjectIdContentNewRouteImport } from './routes/_app/p/$projectId/content_.new'
 import { Route as AppPProjectIdContextRouteImport } from './routes/_app/p/$projectId/context'
 import { Route as AppPProjectIdDomainRouteImport } from './routes/_app/p/$projectId/domain'
 import { Route as AppPProjectIdKeywordsRouteImport } from './routes/_app/p/$projectId/keywords'
@@ -81,6 +81,7 @@ import { Route as ApiGscOauthCallbackRouteImport } from './routes/api/gsc/oauth/
 import { Route as AppPProjectIdAiVisibilityIndexRouteImport } from './routes/_app/p/$projectId/ai-visibility/index'
 import { Route as AppPProjectIdAiVisibilityResearchRouteImport } from './routes/_app/p/$projectId/ai-visibility/research'
 import { Route as AppPProjectIdAuditIndexRouteImport } from './routes/_app/p/$projectId/audit/index'
+import { Route as AppPProjectIdContentNewRouteImport } from './routes/_app/p/$projectId/content_.new'
 import { Route as AppPProjectIdLocalSeoIndexRouteImport } from './routes/_app/p/$projectId/local-seo/index'
 import { Route as AppPProjectIdLocalSeoTrackerIdRouteImport } from './routes/_app/p/$projectId/local-seo/$trackerId'
 import { Route as AppPProjectIdRankTrackingIndexRouteImport } from './routes/_app/p/$projectId/rank-tracking/index'
@@ -327,6 +328,11 @@ const AppPProjectIdIndexRoute = AppPProjectIdIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdActionsRoute = AppPProjectIdActionsRouteImport.update({
+  id: '/actions',
+  path: '/actions',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
 const AppPProjectIdAiAdsRoute = AppPProjectIdAiAdsRouteImport.update({
   id: '/ai-ads',
   path: '/ai-ads',
@@ -358,11 +364,6 @@ const AppPProjectIdBrandLookupRoute =
 const AppPProjectIdContentRoute = AppPProjectIdContentRouteImport.update({
   id: '/content',
   path: '/content',
-  getParentRoute: () => AppPProjectIdRouteRoute,
-} as any)
-const AppPProjectIdContentNewRoute = AppPProjectIdContentNewRouteImport.update({
-  id: '/content_/new',
-  path: '/content/new',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
 const AppPProjectIdContextRoute = AppPProjectIdContextRouteImport.update({
@@ -469,6 +470,11 @@ const AppPProjectIdAiVisibilityResearchRoute =
 const AppPProjectIdAuditIndexRoute = AppPProjectIdAuditIndexRouteImport.update({
   id: '/audit/',
   path: '/audit/',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
+const AppPProjectIdContentNewRoute = AppPProjectIdContentNewRouteImport.update({
+  id: '/content_/new',
+  path: '/content/new',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
 const AppPProjectIdLocalSeoIndexRoute =
@@ -625,13 +631,13 @@ export interface FileRoutesByFullPath {
   '/onboarding/': typeof AuthenticatedOnboardingIndexRoute
   '/e/$token/': typeof ETokenIndexRoute
   '/s/$token/': typeof STokenIndexRoute
+  '/p/$projectId/actions': typeof AppPProjectIdActionsRoute
   '/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/content': typeof AppPProjectIdContentRoute
-  '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
@@ -651,6 +657,7 @@ export interface FileRoutesByFullPath {
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/p/$projectId/': typeof AppPProjectIdIndexRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
+  '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
   '/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
@@ -713,12 +720,12 @@ export interface FileRoutesByTo {
   '/onboarding': typeof AuthenticatedOnboardingIndexRoute
   '/e/$token': typeof ETokenIndexRoute
   '/s/$token': typeof STokenIndexRoute
+  '/p/$projectId/actions': typeof AppPProjectIdActionsRoute
   '/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/p/$projectId/content': typeof AppPProjectIdContentRoute
-  '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
@@ -734,6 +741,7 @@ export interface FileRoutesByTo {
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/p/$projectId': typeof AppPProjectIdIndexRoute
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
+  '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
   '/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
@@ -802,13 +810,13 @@ export interface FileRoutesById {
   '/_authenticated/onboarding/': typeof AuthenticatedOnboardingIndexRoute
   '/e/$token/': typeof ETokenIndexRoute
   '/s/$token/': typeof STokenIndexRoute
+  '/_app/p/$projectId/actions': typeof AppPProjectIdActionsRoute
   '/_app/p/$projectId/ai-ads': typeof AppPProjectIdAiAdsRoute
   '/_app/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityRouteWithChildren
   '/_app/p/$projectId/backlinks': typeof AppPProjectIdBacklinksRoute
   '/_app/p/$projectId/brand-analysis': typeof AppPProjectIdBrandAnalysisRoute
   '/_app/p/$projectId/brand-lookup': typeof AppPProjectIdBrandLookupRoute
   '/_app/p/$projectId/content': typeof AppPProjectIdContentRoute
-  '/_app/p/$projectId/content_/new': typeof AppPProjectIdContentNewRoute
   '/_app/p/$projectId/context': typeof AppPProjectIdContextRoute
   '/_app/p/$projectId/domain': typeof AppPProjectIdDomainRoute
   '/_app/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
@@ -828,6 +836,7 @@ export interface FileRoutesById {
   '/api/gsc/oauth/callback': typeof ApiGscOauthCallbackRoute
   '/_app/p/$projectId/': typeof AppPProjectIdIndexRoute
   '/_app/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
+  '/_app/p/$projectId/content_/new': typeof AppPProjectIdContentNewRoute
   '/_app/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
   '/_app/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/_app/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
@@ -894,13 +903,13 @@ export interface FileRouteTypes {
     | '/onboarding/'
     | '/e/$token/'
     | '/s/$token/'
+    | '/p/$projectId/actions'
     | '/p/$projectId/ai-ads'
     | '/p/$projectId/ai-visibility'
     | '/p/$projectId/backlinks'
     | '/p/$projectId/brand-analysis'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/content'
-    | '/p/$projectId/content/new'
     | '/p/$projectId/context'
     | '/p/$projectId/domain'
     | '/p/$projectId/keywords'
@@ -920,6 +929,7 @@ export interface FileRouteTypes {
     | '/api/gsc/oauth/callback'
     | '/p/$projectId/'
     | '/p/$projectId/ai-visibility/research'
+    | '/p/$projectId/content/new'
     | '/p/$projectId/local-seo/$trackerId'
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
@@ -982,12 +992,12 @@ export interface FileRouteTypes {
     | '/onboarding'
     | '/e/$token'
     | '/s/$token'
+    | '/p/$projectId/actions'
     | '/p/$projectId/ai-ads'
     | '/p/$projectId/backlinks'
     | '/p/$projectId/brand-analysis'
     | '/p/$projectId/brand-lookup'
     | '/p/$projectId/content'
-    | '/p/$projectId/content/new'
     | '/p/$projectId/context'
     | '/p/$projectId/domain'
     | '/p/$projectId/keywords'
@@ -1003,6 +1013,7 @@ export interface FileRouteTypes {
     | '/api/gsc/oauth/callback'
     | '/p/$projectId'
     | '/p/$projectId/ai-visibility/research'
+    | '/p/$projectId/content/new'
     | '/p/$projectId/local-seo/$trackerId'
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
@@ -1070,13 +1081,13 @@ export interface FileRouteTypes {
     | '/_authenticated/onboarding/'
     | '/e/$token/'
     | '/s/$token/'
+    | '/_app/p/$projectId/actions'
     | '/_app/p/$projectId/ai-ads'
     | '/_app/p/$projectId/ai-visibility'
     | '/_app/p/$projectId/backlinks'
     | '/_app/p/$projectId/brand-analysis'
     | '/_app/p/$projectId/brand-lookup'
     | '/_app/p/$projectId/content'
-    | '/_app/p/$projectId/content_/new'
     | '/_app/p/$projectId/context'
     | '/_app/p/$projectId/domain'
     | '/_app/p/$projectId/keywords'
@@ -1096,6 +1107,7 @@ export interface FileRouteTypes {
     | '/api/gsc/oauth/callback'
     | '/_app/p/$projectId/'
     | '/_app/p/$projectId/ai-visibility/research'
+    | '/_app/p/$projectId/content_/new'
     | '/_app/p/$projectId/local-seo/$trackerId'
     | '/_app/p/$projectId/rank-tracking/$configId'
     | '/_app/p/$projectId/reports/$reportId'
@@ -1470,6 +1482,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdIndexRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/actions': {
+      id: '/_app/p/$projectId/actions'
+      path: '/actions'
+      fullPath: '/p/$projectId/actions'
+      preLoaderRoute: typeof AppPProjectIdActionsRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/ai-ads': {
       id: '/_app/p/$projectId/ai-ads'
       path: '/ai-ads'
@@ -1510,13 +1529,6 @@ declare module '@tanstack/react-router' {
       path: '/content'
       fullPath: '/p/$projectId/content'
       preLoaderRoute: typeof AppPProjectIdContentRouteImport
-      parentRoute: typeof AppPProjectIdRouteRoute
-    }
-    '/_app/p/$projectId/content_/new': {
-      id: '/_app/p/$projectId/content_/new'
-      path: '/content/new'
-      fullPath: '/p/$projectId/content/new'
-      preLoaderRoute: typeof AppPProjectIdContentNewRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
     '/_app/p/$projectId/context': {
@@ -1657,6 +1669,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/p/$projectId/audit/'
       preLoaderRoute: typeof AppPProjectIdAuditIndexRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
+    '/_app/p/$projectId/content_/new': {
+      id: '/_app/p/$projectId/content_/new'
+      path: '/content/new'
+      fullPath: '/p/$projectId/content/new'
+      preLoaderRoute: typeof AppPProjectIdContentNewRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
     '/_app/p/$projectId/local-seo/': {
@@ -1899,13 +1918,13 @@ const AppPProjectIdTrafficRouteWithChildren =
   AppPProjectIdTrafficRoute._addFileChildren(AppPProjectIdTrafficRouteChildren)
 
 interface AppPProjectIdRouteRouteChildren {
+  AppPProjectIdActionsRoute: typeof AppPProjectIdActionsRoute
   AppPProjectIdAiAdsRoute: typeof AppPProjectIdAiAdsRoute
   AppPProjectIdAiVisibilityRoute: typeof AppPProjectIdAiVisibilityRouteWithChildren
   AppPProjectIdBacklinksRoute: typeof AppPProjectIdBacklinksRoute
   AppPProjectIdBrandAnalysisRoute: typeof AppPProjectIdBrandAnalysisRoute
   AppPProjectIdBrandLookupRoute: typeof AppPProjectIdBrandLookupRoute
   AppPProjectIdContentRoute: typeof AppPProjectIdContentRoute
-  AppPProjectIdContentNewRoute: typeof AppPProjectIdContentNewRoute
   AppPProjectIdContextRoute: typeof AppPProjectIdContextRoute
   AppPProjectIdDomainRoute: typeof AppPProjectIdDomainRoute
   AppPProjectIdKeywordsRoute: typeof AppPProjectIdKeywordsRoute
@@ -1922,6 +1941,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdSettingsRoute: typeof AppPProjectIdSettingsRouteWithChildren
   AppPProjectIdTrafficRoute: typeof AppPProjectIdTrafficRouteWithChildren
   AppPProjectIdIndexRoute: typeof AppPProjectIdIndexRoute
+  AppPProjectIdContentNewRoute: typeof AppPProjectIdContentNewRoute
   AppPProjectIdReportsReportIdRoute: typeof AppPProjectIdReportsReportIdRoute
   AppPProjectIdReportsTemplatesRoute: typeof AppPProjectIdReportsTemplatesRoute
   AppPProjectIdAuditIndexRoute: typeof AppPProjectIdAuditIndexRoute
@@ -1930,13 +1950,13 @@ interface AppPProjectIdRouteRouteChildren {
 }
 
 const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
+  AppPProjectIdActionsRoute: AppPProjectIdActionsRoute,
   AppPProjectIdAiAdsRoute: AppPProjectIdAiAdsRoute,
   AppPProjectIdAiVisibilityRoute: AppPProjectIdAiVisibilityRouteWithChildren,
   AppPProjectIdBacklinksRoute: AppPProjectIdBacklinksRoute,
   AppPProjectIdBrandAnalysisRoute: AppPProjectIdBrandAnalysisRoute,
   AppPProjectIdBrandLookupRoute: AppPProjectIdBrandLookupRoute,
   AppPProjectIdContentRoute: AppPProjectIdContentRoute,
-  AppPProjectIdContentNewRoute: AppPProjectIdContentNewRoute,
   AppPProjectIdContextRoute: AppPProjectIdContextRoute,
   AppPProjectIdDomainRoute: AppPProjectIdDomainRoute,
   AppPProjectIdKeywordsRoute: AppPProjectIdKeywordsRoute,
@@ -1953,6 +1973,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdSettingsRoute: AppPProjectIdSettingsRouteWithChildren,
   AppPProjectIdTrafficRoute: AppPProjectIdTrafficRouteWithChildren,
   AppPProjectIdIndexRoute: AppPProjectIdIndexRoute,
+  AppPProjectIdContentNewRoute: AppPProjectIdContentNewRoute,
   AppPProjectIdReportsReportIdRoute: AppPProjectIdReportsReportIdRoute,
   AppPProjectIdReportsTemplatesRoute: AppPProjectIdReportsTemplatesRoute,
   AppPProjectIdAuditIndexRoute: AppPProjectIdAuditIndexRoute,

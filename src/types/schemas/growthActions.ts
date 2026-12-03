@@ -206,3 +206,45 @@ export const growthActionPatchSchema = z
 
 export type GrowthActionCreate = z.infer<typeof growthActionCreateSchema>;
 export type GrowthActionPatch = z.infer<typeof growthActionPatchSchema>;
+
+const projectId = z.string().min(1);
+
+export const growthActionViewSchema = growthActionListSchema.required({
+  view: true,
+});
+
+export const growthProjectSchema = z.object({ projectId });
+
+export const growthActionRefSchema = z.object({
+  projectId,
+  actionId: z.string().min(1),
+});
+
+export const createGrowthActionSchema = growthActionCreateSchema.extend({
+  projectId,
+});
+
+export const updateGrowthActionSchema = growthActionRefSchema.extend({
+  patch: growthActionPatchSchema,
+});
+
+export const MAX_STATUS_IDS = 500;
+
+export const changeGrowthActionStatusSchema = z.object({
+  projectId,
+  actionIds: z.array(z.string().min(1)).min(1).max(MAX_STATUS_IDS),
+  to: z.enum(USER_ACTION_STATUSES),
+  note: z.string().trim().max(1000).optional(),
+});
+
+/** URL state of the Actions page. */
+export const actionsSearchSchema = z.object({
+  tab: z.enum(["review", "tasks"]).catch("review").default("review"),
+  actionId: z.string().min(1).optional().catch(undefined),
+  q: z.string().max(200).optional().catch(undefined),
+  type: z.enum(GROWTH_ACTION_TYPES).optional().catch(undefined),
+  status: z.enum(GROWTH_ACTION_STATUSES).optional().catch(undefined),
+  opportunity: z.enum(OPPORTUNITY_LEVELS).optional().catch(undefined),
+  assignee: z.string().min(1).optional().catch(undefined),
+});
+export type ActionsSearch = z.infer<typeof actionsSearchSchema>;

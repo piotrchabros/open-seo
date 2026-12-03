@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   Link2,
   ListChecks,
+  ListTodo,
   MapPin,
   Megaphone,
   Radar,
@@ -32,6 +33,11 @@ const projectNavItems = [
     // Without exact matching, the index path is a prefix of every project
     // route and the Dashboard item would render active everywhere.
     activeOptions: { exact: true, includeSearch: false },
+  },
+  {
+    to: "/p/$projectId/actions" as const,
+    label: "Actions",
+    icon: ListTodo,
   },
   {
     to: "/p/$projectId/keywords" as const,
@@ -177,7 +183,7 @@ export function getProjectNavGroups(projectId: string) {
   return [
     {
       label: "Overview",
-      items: [byPath("/p/$projectId")],
+      items: [byPath("/p/$projectId"), byPath("/p/$projectId/actions")],
     },
     {
       label: "Research",

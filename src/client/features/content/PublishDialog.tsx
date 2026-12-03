@@ -12,6 +12,7 @@ import {
 import { Input } from "@/client/components/ui/input";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { updateContentStatus } from "@/serverFunctions/content";
+import { growthActionsQueryKey } from "@/client/features/growth-actions/queryKey";
 import { contentQueryKey } from "./queries";
 
 /** Marks an article as published at the URL the user pastes. */
@@ -43,6 +44,9 @@ export function PublishDialog({
     onSuccess: () => {
       void queryClient.invalidateQueries({
         queryKey: contentQueryKey(projectId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: growthActionsQueryKey(projectId),
       });
       toast.success("Marked as published.");
       onClose();
