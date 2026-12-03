@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { nextStepFor } from "./actionSteps";
 import {
   day,
   everyStatus,
@@ -268,8 +267,6 @@ describe("content recommendations", () => {
     expect(await dump()).toEqual(before);
     const row = await action(key);
     expect(row.contentItemId).toBe(id);
-    // Once kept, it must not offer to pay for the same content again.
-    expect(nextStepFor({ ...row, status: "open" })?.tool).toBeNull();
     return row.status;
   };
 

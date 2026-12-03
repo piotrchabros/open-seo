@@ -28,6 +28,8 @@ export async function changeStatus(input: {
   actor: ActionActor;
   reason?: ActionEventReason;
   note?: string;
+  /** Extra fields written in the same guarded update; never from a schema. */
+  patch?: ActionPlan["patch"];
 }): Promise<{ changed: number; skipped: Skipped[] }> {
   const { projectId } = input;
   const now = new Date().toISOString();
@@ -95,6 +97,7 @@ function planChange(
     actor: ActionActor;
     reason?: ActionEventReason;
     note?: string;
+    patch?: ActionPlan["patch"];
   },
   now: string,
 ): ActionPlan | string {
@@ -142,7 +145,7 @@ function planChange(
 
   return {
     action,
-    patch: { ...patch, ...stamp },
+    patch: { ...patch, ...input.patch, ...stamp },
     status: {
       to,
       reason: input.reason ?? reason,

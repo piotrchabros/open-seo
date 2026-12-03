@@ -44,6 +44,7 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Create, rename, move (between the shared and project base), trash and restore knowledge catalogs. File upload stays in the app.
 - List the growth actions OpenSEO suggests for a project, filtered by type, status or theme, and read one in full with its reason, steps and history (free, no credits).
 - Add your own growth action, and change the status, text, rating, due date or assignee of one or more actions (free, no credits). Marking schema work done records it as deployed and awaiting a re-check, and starts no check.
+- Run the next step of a growth action: submit its pages for indexing, or re-check whether a technical or schema problem is fixed. Submitting and schema re-checks show the effect first and only run when you pass `confirm: true`. It's free, except that on hosted OpenSEO a schema re-check may use credits when a page needs JavaScript rendering.
 - List [content studio](/docs/content-studio) recommendations and articles, and read an article's status, citation count and latest Markdown (free, no credits).
 - Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
 - Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).

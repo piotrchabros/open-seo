@@ -30,9 +30,11 @@ export type GrowthJobParams = GrowthJobBase &
   );
 
 /** Free maintenance jobs carry no billing customer. */
-type FreeGrowthJobParams = Omit<GrowthJobBase, "customer"> & {
-  kind: "sitemapSync" | "impactCapture";
-};
+type FreeGrowthJobParams = Omit<GrowthJobBase, "customer"> &
+  (
+    | { kind: "sitemapSync" | "impactCapture" }
+    | { kind: "actionRecheck"; actionId: string }
+  );
 
 /** Everything a GrowthJobWorkflow instance can run. */
 export type GrowthJobPayload = GrowthJobParams | FreeGrowthJobParams;

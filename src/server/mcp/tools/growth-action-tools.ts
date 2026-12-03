@@ -11,6 +11,8 @@ import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
 import {
   GROWTH_ACTION_STATUSES,
   GROWTH_ACTION_TYPES,
+  RECHECK_OUTCOMES,
+  RECHECK_STATUSES,
   USER_ACTION_STATUSES,
   growthActionCreateSchema,
   growthActionListSchema,
@@ -147,7 +149,7 @@ export const getActionTool = {
   config: {
     title: "Get action",
     description:
-      "Read one growth action in full: reason, steps, score factors, the findings it came from, its targets and evidence, its history, and nextStep, the tool to use next (generate_article or optimize_content for content work, or null), and for a done or measured action its baseline: the values before completion (searchFinalizedAt null means Search Console values are provisional; a null value means no data). Refreshes the actions from the project's latest data first. Uses no credits.",
+      "Read one growth action in full: reason, steps, score factors, the findings it came from, its targets and evidence, its history, nextStep, and recheck. nextStep says what to do next: tool is the tool to use (generate_article, optimize_content, run_action_step with the given step, or null when no tool can do it), and details holds what the step works on, such as the affected pages. recheck is the latest re-check: status is queued or running while it is live, so read the action again until it is null, then outcome (resolved, still_detected or failed) and message give the result. A done or measured action also has its baseline: the values before completion (searchFinalizedAt null means Search Console values are provisional; a null value means no data). Refreshes the actions from the project's latest data first. Uses no credits.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),
@@ -174,10 +176,20 @@ export const getActionTool = {
           ),
         })
         .nullable(),
+      recheck: z.looseObject({
+        status: z.enum(RECHECK_STATUSES).nullable(),
+        outcome: z.enum(RECHECK_OUTCOMES).nullable(),
+        message: z.string().nullable(),
+        startedAt: z.string().nullable(),
+        checkedAt: z.string().nullable(),
+      }),
       nextStep: z
         .looseObject({
           kind: z.enum(GROWTH_ACTION_TYPES),
-          tool: z.enum(["generate_article", "optimize_content"]).nullable(),
+          tool: z
+            .enum(["generate_article", "optimize_content", "run_action_step"])
+            .nullable(),
+          step: z.enum(["recheck", "submit_indexing"]).nullable(),
           effect: z.string(),
           requiresConfirmation: z.boolean(),
         })

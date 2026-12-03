@@ -16,12 +16,18 @@ import {
   type GrowthActionStatus,
 } from "@/types/schemas/growthActions";
 import type { z } from "zod";
-import { nextStepFor } from "./actionSteps";
+import { settleRecheck } from "./actionRecheckJob";
+import {
+  recheckAction,
+  startActionContent,
+  submitActionIndexing,
+} from "./actionSteps";
 import { toEvidence, toFactors, toRow } from "./actionViews";
 import { listAssignableMembers } from "./assignees";
 import { changeStatus } from "./changeStatus";
 import { createAction, updateAction } from "./editActions";
 import { getIssuePages, getIssues } from "./growthIssues";
+import { nextStepFor } from "./nextStep";
 import { syncActions } from "./syncActions";
 
 const REVIEW_STATUSES: GrowthActionStatus[] = ["proposed"];
@@ -199,11 +205,20 @@ async function readAction(input: { projectId: string; actionId: string }) {
       createdAt: event.createdAt,
     })),
     baseline,
-    nextStep: nextStepFor(action),
+    recheck: {
+      status: action.recheckStatus,
+      outcome: action.recheckOutcome,
+      message: action.recheckMessage,
+      startedAt: action.recheckStartedAt,
+      checkedAt: action.recheckedAt,
+    },
+    nextStep: await nextStepFor({ projectId, action, sources, targets }),
   };
 }
 
 async function getAction(input: { projectId: string; actionId: string }) {
+  // First, so the sync sees what a finished re-check left behind.
+  await settleRecheck(input.projectId, input.actionId);
   await syncActions(input.projectId, SYSTEM_ACTOR);
   return readAction(input);
 }
@@ -216,6 +231,9 @@ export const GrowthActionService = {
   changeStatus,
   createAction,
   updateAction,
+  startActionContent,
+  submitActionIndexing,
+  recheckAction,
   listAssignableMembers,
   getIssues,
   getIssuePages,

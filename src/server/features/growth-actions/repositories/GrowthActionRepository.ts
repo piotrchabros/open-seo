@@ -31,6 +31,7 @@ import {
   sourceWriteStatements,
   type Tx,
 } from "./growthActionSourceWrites";
+import { recheckWrites } from "./growthActionRecheckWrites";
 import { baselineStatements } from "./ImpactRepository";
 
 // Leaves room for every field an edit can set.
@@ -207,4 +208,5 @@ export const GrowthActionRepository = {
   applyPlans,
   updateFields,
   saveDetails,
+  ...recheckWrites,
 };
