@@ -335,6 +335,7 @@ async function listAudits(
  * The newest checked result of each URL, newest audit first. The newest is
  * picked in SQL before the limit, so repeated audits cannot crowd out URLs.
  * `checkedAt` is when that audit finished, or started if it never finished.
+ * The subquery selects one `id` only: Postgres rejects an ambiguous name.
  */
 async function listLatestCheckedResults(projectId: string, limit = 500) {
   const ranked = db
@@ -345,7 +346,6 @@ async function listLatestCheckedResults(projectId: string, limit = 500) {
           "checked_at",
         ),
       auditCreatedAt: readinessAudits.createdAt,
-      auditId: readinessAudits.id,
       n: sql<number>`row_number() over (partition by ${readinessResults.url} order by ${readinessAudits.createdAt} desc, ${readinessAudits.id} desc)`.as(
         "n",
       ),
@@ -369,7 +369,7 @@ async function listLatestCheckedResults(projectId: string, limit = 500) {
     .where(eq(ranked.n, 1))
     .orderBy(
       desc(ranked.auditCreatedAt),
-      desc(ranked.auditId),
+      desc(readinessResults.auditId),
       readinessResults.url,
     )
     .limit(limit);
