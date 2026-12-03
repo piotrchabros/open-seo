@@ -2,7 +2,11 @@ import { z } from "zod";
 import { resolveGoogleRedirect } from "@/shared/google-serp-url";
 import { normalizeCitationUrl } from "@/shared/safe-url";
 import type { AiEngine } from "@/shared/ai-visibility";
-import type { LlmResponseResult } from "@/server/lib/dataforseoLlmSchemas";
+import { normalizeKeyword } from "@/server/features/keywords/services/research/helpers";
+import {
+  fanOutQueriesSchema,
+  type LlmResponseResult,
+} from "@/server/lib/dataforseoLlmSchemas";
 
 const optionalMarkdown = z.string().max(1_000_000).nullish();
 const sourceList = z.array(z.unknown()).max(2_000).nullish();
@@ -13,6 +17,7 @@ const resultSchema = z.object({
   sources: sourceList,
   // Google organic and AI Mode SERP field.
   items: z.array(z.unknown()).max(500).nullish(),
+  fan_out_queries: fanOutQueriesSchema,
 });
 const aiOverviewElementSchema = z.object({
   type: z.string().nullish(),
@@ -51,6 +56,8 @@ export interface ParsedAiAnswer {
   answerText: string;
   citations: AiCitation[];
   collectedAt: string | null;
+  /** Searches the engine ran; empty when it returned none. */
+  fanOutQueries: { query: string; queryKey: string; position: number }[];
 }
 
 /**
@@ -68,6 +75,7 @@ export function parseDataforseoAnswer(
       answerText: "",
       citations: [],
       collectedAt: null,
+      fanOutQueries: [],
     };
   const parsed = resultSchema.safeParse(raw);
   if (!parsed.success) return null;
@@ -100,6 +108,7 @@ export function parseDataforseoAnswer(
     answerText: answerText.trim() ? answerText : "",
     citations: citationsFrom(sources),
     collectedAt: dateOrNull(result.datetime),
+    fanOutQueries: fanOutQueriesFrom(result.fan_out_queries ?? []),
   };
 }
 
@@ -171,12 +180,33 @@ export function parseLlmResponseAnswer(
       sections.flatMap((section) => section.annotations ?? []),
     ),
     collectedAt: null,
+    fanOutQueries: fanOutQueriesFrom(result.fan_out_queries ?? []),
   };
 }
 
 /** Postgres text columns reject NUL, which scraped answers and titles can carry. */
 function withoutNul(text: string): string {
   return text.replaceAll("\0", "");
+}
+
+const MAX_FAN_OUT_QUERIES = 20;
+const MAX_FAN_OUT_QUERY_CHARS = 500;
+
+/** Clean, de-duplicated searches in the order the engine listed them. */
+function fanOutQueriesFrom(list: string[]): ParsedAiAnswer["fanOutQueries"] {
+  const queries = new Map<string, ParsedAiAnswer["fanOutQueries"][number]>();
+  for (const text of list) {
+    if (queries.size === MAX_FAN_OUT_QUERIES) break;
+    const query = withoutNul(text)
+      .slice(0, MAX_FAN_OUT_QUERY_CHARS)
+      // Half an emoji, left by the cut or by the provider, is not valid text.
+      .replace(/\p{Surrogate}/gu, "")
+      .trim();
+    const queryKey = normalizeKeyword(query);
+    if (!queryKey || queries.has(queryKey)) continue;
+    queries.set(queryKey, { query, queryKey, position: queries.size + 1 });
+  }
+  return [...queries.values()];
 }
 
 function dateOrNull(value: string | null | undefined): string | null {

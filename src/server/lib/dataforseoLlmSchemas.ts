@@ -141,13 +141,24 @@ const responseItemSchema = z
   })
   .passthrough();
 
+/**
+ * The searches a model ran. Optional extra data: a malformed list or item is
+ * dropped, so it never fails an answer that is already paid for.
+ */
+export const fanOutQueriesSchema = z
+  .array(z.unknown())
+  .nullish()
+  .catch(null)
+  .transform((queries) => queries?.filter((query) => typeof query === "string"))
+  .optional();
+
 export const llmResponseResultSchema = z
   .object({
     model_name: z.string().nullable().optional(),
     output_tokens: z.number().nullable().optional(),
     web_search: z.boolean().nullable().optional(),
     items: z.array(responseItemSchema).nullable().optional(),
-    fan_out_queries: z.array(z.string()).nullable().optional(),
+    fan_out_queries: fanOutQueriesSchema,
   })
   .passthrough();
 

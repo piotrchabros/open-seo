@@ -19,6 +19,7 @@ function answer(text: string, citedHosts: string[] = []): ParsedAiAnswer {
       position: index + 1,
     })),
     collectedAt: null,
+    fanOutQueries: [],
   };
 }
 

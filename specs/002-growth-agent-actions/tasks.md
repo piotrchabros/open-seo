@@ -994,7 +994,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 ### PR F1: storage (startable at once, early is better)
 
-- [ ] T130 [US8] (F1) **Startable at once, depends on nothing. Ship early, because history starts here.** Add `ai_fan_out_queries` to `src/db/ai-visibility.schema.ts` and `src/db/pg/ai-visibility.schema.ts` and generate the migration pair. Implements FR-401, FR-406 and R17.
+- [x] T130 [US8] (F1) **Startable at once, depends on nothing. Ship early, because history starts here.** Add `ai_fan_out_queries` to `src/db/ai-visibility.schema.ts` and `src/db/pg/ai-visibility.schema.ts` and generate the migration pair. Implements FR-401, FR-406 and R17.
     - `id`: text PK
     - `observation_id`: text FK c to ai_observations
     - `query`: text. At most 500 characters, NUL removed
@@ -1004,9 +1004,9 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
     - Index on `(query_key)`.
     - At most 20 rows per observation.
     - Pruning answers after 13 months removes their rows through the cascade.
-- [ ] T131 [US8] (F1) Read `fan_out_queries` in `parseLlmResponseAnswer` and `parseDataforseoAnswer` in `src/server/features/ai-visibility/providers/dataforseoEvidence.ts`, and store them in `persistAnswer` (`src/server/features/ai-visibility/repositories/AiVisibilityRepository.ts`) through `src/server/features/ai-visibility/repositories/aiFanOutRepository.ts`. Implements FR-401, FR-402, FR-405 and R17. Depends on T130.
+- [x] T131 [US8] (F1) Read `fan_out_queries` in `parseLlmResponseAnswer` and `parseDataforseoAnswer` in `src/server/features/ai-visibility/providers/dataforseoEvidence.ts`, and store them in `persistAnswer` (`src/server/features/ai-visibility/repositories/AiVisibilityRepository.ts`) through `src/server/features/ai-visibility/repositories/aiFanOutRepository.ts`. Implements FR-401, FR-402, FR-405 and R17. Depends on T130.
   - At most 20 queries per answer, 500 characters each, NUL removed, unique per answer by `query_key`. A missing, null, empty or malformed field stores nothing and never fails the answer. **Request settings stay unchanged.** Saving the same answer twice leaves one set of rows.
-- [ ] T132 [US8] (F1) Extend `src/server/features/ai-visibility/providers/dataforseoEvidence.test.ts` and add one storage test through the collection path. Covers FR-401, FR-402 and SC-010. Depends on T131.
+- [x] T132 [US8] (F1) Extend `src/server/features/ai-visibility/providers/dataforseoEvidence.test.ts` and add one storage test through the collection path. Covers FR-401, FR-402 and SC-010. Depends on T131.
   - One fixture with queries stores them, one without stores none and the answer is still saved.
 
 ### PR F2: page, export and add to plan
