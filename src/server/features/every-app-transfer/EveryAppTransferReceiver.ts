@@ -42,6 +42,15 @@ const MOVED_DEFAULT_PROJECT_NAME = "Default (self-hosted)";
 // The most one moved file may hold: the Workers request body limit, which the
 // sender, reading each file whole, never comes near.
 const MAX_FILE_BYTES = 100 * 1000 * 1000;
+// User ids in older columns that do not end in user_id. Other created_by
+// columns hold labels or enums, so there is no blanket rule.
+const OLDER_USER_ID_COLUMNS = new Set([
+  "content_items.author_id",
+  "content_versions.created_by",
+  "knowledge_documents.created_by",
+  "readiness_audits.created_by",
+  "brand_analysis_runs.created_by",
+]);
 
 type Transfer = typeof everyAppTransfers.$inferSelect;
 type RowsCommand = Extract<TransferCommand, { command: "rows" }>;
@@ -231,7 +240,10 @@ async function receiveRows(transfer: Transfer, command: RowsCommand) {
     if (column === "organization_id") {
       return () => SHARED_WORKSPACE_ORGANIZATION_ID;
     }
-    if (column.endsWith("user_id")) {
+    if (
+      column.endsWith("user_id") ||
+      OLDER_USER_ID_COLUMNS.has(`${command.table}.${column}`)
+    ) {
       return (value: ImportValue) =>
         value === null
           ? null

@@ -240,6 +240,80 @@ it("remaps the people on a moved growth action and its event", async () => {
   ]);
 });
 
+it("remaps the people in older columns, and keeps a report's client label", async () => {
+  const send = await startMove();
+  await send({
+    command: "rows",
+    table: "projects",
+    columns: ["id", "organization_id", "name"],
+    rows: [["acme", "delegated-old-admin", "Acme"]],
+  });
+  await send({
+    command: "rows",
+    table: "content_items",
+    columns: [
+      "id",
+      "project_id",
+      "origin",
+      "title",
+      "author_id",
+      "created_at",
+      "updated_at",
+    ],
+    rows: [
+      [
+        "item-1",
+        "acme",
+        "title",
+        "Title",
+        "old-ann",
+        "2026-01-01",
+        "2026-01-01",
+      ],
+    ],
+  });
+  await send({
+    command: "rows",
+    table: "content_versions",
+    columns: [
+      "id",
+      "item_id",
+      "kind",
+      "body_markdown",
+      "created_by",
+      "created_at",
+    ],
+    rows: [["ver-1", "item-1", "edited", "Body", "old-gone", "2026-01-01"]],
+  });
+  await send({
+    command: "rows",
+    table: "reports",
+    columns: [
+      "id",
+      "project_id",
+      "title",
+      "summary",
+      "html",
+      "created_by",
+      "created_by_user_id",
+      "size_bytes",
+    ],
+    rows: [
+      ["rep-1", "acme", "Title", "Summary", "", "Claude Code", "old-ann", 0],
+    ],
+  });
+
+  expect(await rows("SELECT author_id FROM content_items")).toEqual([
+    { author_id: "gw-ann" },
+  ]);
+  expect(await rows("SELECT created_by FROM content_versions")).toEqual([
+    { created_by: "maker" },
+  ]);
+  expect(await rows("SELECT created_by FROM reports")).toEqual([
+    { created_by: "Claude Code" },
+  ]);
+});
+
 it("moves a topic merged into a later topic", async () => {
   const send = await startMove();
   await send({
