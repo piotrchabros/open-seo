@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { actionUrlKey } from "./action-keys";
+import {
+  actionKeyOptimize,
+  actionKeyTechnical,
+  actionUrlKey,
+} from "./action-keys";
 
 describe("actionUrlKey", () => {
   it("collapses scheme, www, trailing slash, hash and tracking params", () => {
@@ -17,5 +21,17 @@ describe("actionUrlKey", () => {
     );
     expect(actionUrlKey("mailto:a@example.com")).toBeNull();
     expect(actionUrlKey("not a url")).toBeNull();
+  });
+});
+
+describe("action keys", () => {
+  it("gives one key per problem and page", () => {
+    const urlKey = actionUrlKey("https://example.com/a");
+    expect(actionKeyOptimize(urlKey, "i1")).toBe(
+      actionKeyOptimize(actionUrlKey("http://www.example.com/a/"), "i2"),
+    );
+    expect(actionKeyTechnical("broken-page", "example.com")).not.toBe(
+      actionKeyTechnical("server-error", "example.com"),
+    );
   });
 });

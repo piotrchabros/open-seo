@@ -1,53 +1,176 @@
-import { sortBy, uniqueBy } from "remeda";
+import { groupBy, sortBy, uniqueBy } from "remeda";
+import { getPromptBrandTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
+import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { GrowthActionImportRepository } from "@/server/features/growth-actions/repositories/growthActionImportRepository";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
-import type { ActionCandidate } from "@/server/features/growth-actions/types";
+import type {
+  ActionCandidate,
+  CandidateSource,
+} from "@/server/features/growth-actions/types";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
+import { PromptClassificationRepository } from "@/server/features/prompt-intelligence/repositories/PromptClassificationRepository";
+import { normalizeUrl } from "@/server/lib/audit/url-utils";
 import { actionUrlKey } from "@/shared/action-keys";
-import { auditCandidates, auditHost } from "./auditFindings";
+import { aiDayWindow } from "@/shared/ai-visibility-metrics";
+import { auditCandidates, auditHost, MAX_TARGETS } from "./auditFindings";
+import {
+  contentCandidates,
+  contentSourceKey,
+  optimizeUrlsToCheck,
+  type PromptVisibility,
+} from "./contentFindings";
+import { schemaCandidates, schemaSourceKey } from "./schemaFindings";
+
+const DAY_MS = 86_400_000;
+const WINDOW_DAYS = 28;
+const MAX_URL_HOPS = 5;
+// Which source's text, effort and factors an action shows.
+const STATE_RANK: Record<CandidateSource["state"], number> = {
+  open: 0,
+  closed: 1,
+  resolved: 2,
+  withdrawn: 2,
+};
+
+type UrlMove = Awaited<
+  ReturnType<typeof GrowthActionImportRepository.listUrlMoves>
+>[number];
+type Tally = Awaited<ReturnType<typeof getPromptBrandTallies>>[number];
 
 /**
- * The state of every audit finding the project can judge, as action
- * candidates. A finding that is not returned has no verdict; it was not
- * withdrawn. Rules only: no model and no provider call.
+ * The state of every content, schema and audit finding the project can judge,
+ * as action candidates. A finding that is not returned has no verdict; it was
+ * not withdrawn. Rules only: no model and no provider call.
  */
 export async function importFindings(
   projectId: string,
 ): Promise<ActionCandidate[]> {
-  const [storedActions, sources, audits, keyPages] = await Promise.all([
+  const [
+    storedActions,
+    sources,
+    contentRows,
+    schemaRows,
+    audits,
+    items,
+    prompts,
+    keyPages,
+  ] = await Promise.all([
     GrowthActionRepository.listActions(projectId),
     GrowthActionRepository.listSources(projectId),
+    GrowthActionImportRepository.listContentFindings(projectId),
+    GrowthActionImportRepository.listSchemaFindings(projectId),
     GrowthActionImportRepository.listCompletedAudits(projectId),
+    ContentRepository.listForRules(projectId),
+    PromptClassificationRepository.listForProject(projectId),
     ProjectContextRepository.listKeyPages(projectId),
   ]);
 
-  const keyByActionId = new Map(storedActions.map((a) => [a.id, a.dedupeKey]));
+  const actions = sortBy(storedActions, (action) => action.dedupeKey);
+  const keyByActionId = new Map(actions.map((a) => [a.id, a.dedupeKey]));
   const known = new Map(sources.map((source) => [source.sourceKey, source]));
+  const storedSource = (sourceKey: string) => known.get(sourceKey);
   const dedupeKeyOf = (sourceKey: string) =>
     keyByActionId.get(known.get(sourceKey)?.actionId ?? "");
 
   const newestAudits = newestPerHost(audits);
   const auditIds = newestAudits.map((audit) => audit.id);
-  const [counts, pages, reads] = await Promise.all([
+  // Only a new key needs the redirects, so a steady-state sync never reads them.
+  const needsMoves =
+    contentRows.some(
+      (row) =>
+        row.status !== "done" &&
+        (row.itemPublicationUrl ?? row.url) !== null &&
+        !known.has(contentSourceKey(row)),
+    ) ||
+    schemaRows.some(
+      (row) =>
+        row.stage !== "recheck" &&
+        row.pageUrl !== null &&
+        !known.has(schemaSourceKey(row)),
+    );
+  const window = visibilityWindow();
+  const [counts, pages, reads, moves, tallies, citations] = await Promise.all([
     GrowthActionImportRepository.getIssueCounts(projectId, auditIds),
     GrowthActionImportRepository.listIssuePages(projectId, auditIds),
     GrowthActionImportRepository.listFetchOutcomes(projectId, auditIds),
+    needsMoves
+      ? GrowthActionImportRepository.listUrlMoves(projectId, auditIds)
+      : [],
+    contentRows.some((row) => row.promptId !== null)
+      ? getPromptBrandTallies({
+          projectId,
+          ...aiDayWindow(window.from, window.to),
+        })
+      : [],
+    ContentRepository.citationCounts(
+      projectId,
+      optimizeUrlsToCheck(contentRows, { items, storedSource }),
+    ),
   ]);
 
   const keyPageKeys = new Set(
     keyPages.map((page) => actionUrlKey(page.url) ?? page.url),
   );
-
-  return auditCandidates({
+  const priorities = new Map(
+    prompts.map((prompt) => [
+      prompt.id,
+      prompt.override?.priority ?? prompt.classification?.priority ?? null,
+    ]),
+  );
+  const talliesByPrompt = groupBy(tallies, (row) => row.promptId);
+  const shared = {
     projectId,
     dedupeKeyOf,
     keyPageKeys,
-    audits: newestAudits,
-    counts,
-    pages: sortBy(pages, (page) => page.pageUrl),
-    fetches: reads,
-    knownSources: sources.filter((source) => source.kind === "audit_issue"),
-  });
+    urlKeyOf: urlKeyResolver(moves),
+  };
+
+  const candidates = [
+    ...contentCandidates({
+      ...shared,
+      rows: contentRows,
+      items,
+      actions,
+      storedSource,
+      priorityOf: (promptId) => priorities.get(promptId) ?? null,
+      visibilityOf: (promptId) =>
+        promptVisibility(talliesByPrompt[promptId] ?? []),
+      citations,
+      window,
+    }),
+    ...schemaCandidates({ ...shared, rows: schemaRows }),
+    ...auditCandidates({
+      ...shared,
+      audits: newestAudits,
+      counts,
+      pages: sortBy(pages, (page) => page.pageUrl),
+      fetches: reads,
+      knownSources: sources.filter((source) => source.kind === "audit_issue"),
+    }),
+  ];
+
+  // A finding nobody imported yet counts only while it is reported, or when a
+  // person dismissed it. One marked done joins an action but never creates one.
+  const actionKeys = new Set(keyByActionId.values());
+  return mergeByKey(
+    candidates.filter((candidate) =>
+      candidate.sources.every(
+        (source) =>
+          known.has(source.sourceKey) ||
+          source.state === "open" ||
+          source.closedAs === "dismissed" ||
+          (source.closedAs === "done" && actionKeys.has(candidate.dedupeKey)),
+      ),
+    ),
+  );
+}
+
+const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
+
+/** The last 28 UTC days, today included, as on the AI visibility pages. */
+function visibilityWindow() {
+  const now = Date.now();
+  return { from: utcDay(now - (WINDOW_DAYS - 1) * DAY_MS), to: utcDay(now) };
 }
 
 function newestPerHost(
@@ -66,4 +189,85 @@ function newestPerHost(
     ),
     (audit) => auditHost(audit.startUrl) ?? audit.id,
   );
+}
+
+/** `actionUrlKey` of where a page ends up after redirects and canonicals. */
+function urlKeyResolver(moves: UrlMove[]) {
+  const next = new Map<string, string>();
+  for (const move of sortBy(moves, (row) => row.url)) {
+    const from = actionUrlKey(move.url);
+    const target = normalizeUrl(
+      move.redirectUrl ?? move.canonicalUrl ?? move.url,
+      move.url,
+    );
+    const to = target && actionUrlKey(target);
+    if (!from || !to || from === to || next.has(from)) continue;
+    // A canonical on another host does not make this page someone else's.
+    if (!move.redirectUrl && auditHost(target) !== auditHost(move.url)) {
+      continue;
+    }
+    next.set(from, to);
+  }
+  return (url: string): string | null => {
+    let key = actionUrlKey(url);
+    const seen = new Set<string>();
+    while (key && seen.size < MAX_URL_HOPS) {
+      seen.add(key);
+      const target = next.get(key);
+      if (!target || seen.has(target)) break;
+      key = target;
+    }
+    return key;
+  };
+}
+
+const mentionRate = (row: Tally) => row.mentions / row.answered;
+
+/** Own and best competitor mention rate; a brand without answers is unknown. */
+function promptVisibility(tallies: Tally[]): PromptVisibility {
+  const answered = tallies.filter((row) => row.answered > 0);
+  // Two own rows exist only after the project's domain changed.
+  const [own] = sortBy(
+    answered.filter((row) => row.own),
+    [(row) => row.answered, "desc"],
+    (row) => row.domain,
+  );
+  const [leader] = sortBy(
+    answered.filter((row) => !row.own),
+    [mentionRate, "desc"],
+    (row) => row.domain,
+  );
+  return {
+    answers: own?.answered ?? 0,
+    own: own ? mentionRate(own) : null,
+    leader: leader
+      ? { domain: leader.domain, rate: mentionRate(leader) }
+      : null,
+  };
+}
+
+/** One candidate per key, in an order that depends only on the data. */
+function mergeByKey(candidates: ActionCandidate[]): ActionCandidate[] {
+  const groups = Object.values(groupBy(candidates, (row) => row.dedupeKey));
+  return sortBy(groups, ([first]) => first.dedupeKey).map((group) => {
+    const ranked = sortBy(
+      group,
+      (row) => STATE_RANK[row.sources[0].state],
+      (row) => row.sources[0].sourceKey,
+    );
+    const itemIds = ranked.flatMap((row) => row.contentItemId ?? []);
+    return {
+      ...ranked[0],
+      contentItemId: sortBy(itemIds, (id) => id)[0],
+      sources: ranked.flatMap((row) => row.sources),
+      targets: uniqueBy(
+        ranked.flatMap((row) => row.targets),
+        (target) => target.targetKey,
+      ).slice(0, MAX_TARGETS),
+      evidence: uniqueBy(
+        ranked.flatMap((row) => row.evidence),
+        (row) => row.evidenceKey,
+      ).map((row, position) => ({ ...row, position })),
+    };
+  });
 }

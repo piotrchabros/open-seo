@@ -39,6 +39,21 @@ const OUTCOMES: Record<
     no_longer_applies: ["proposed:reappeared"],
   },
   withdrawn: { proposed: [GONE] },
+  "withdrawn, started": { proposed: [GONE], open: ["in_progress:started"] },
+  "withdrawn, then back": {
+    proposed: [GONE, "proposed:reappeared"],
+    no_longer_applies: ["proposed:reappeared"],
+  },
+  "closed as dismissed": {
+    proposed: ["dismissed:source_closed"],
+    open: ["dismissed:source_closed"],
+    in_progress: ["dismissed:source_closed"],
+  },
+  "closed as done": {
+    proposed: ["done:source_closed"],
+    open: ["done:source_closed"],
+    in_progress: ["done:source_closed"],
+  },
 };
 
 export const everyStatus = <T>(findings: T[]) =>
@@ -130,9 +145,13 @@ export function growthActionTestSupport({
     return { ...row, stillDetected };
   }
 
-  async function syncAt(n: number, projectId = "project") {
+  async function syncAt(
+    n: number,
+    projectId = "project",
+    actor: Parameters<typeof syncActions>[1] = SYSTEM_ACTOR,
+  ) {
     vi.setSystemTime(day(n));
-    await syncActions(projectId, SYSTEM_ACTOR);
+    await syncActions(projectId, actor);
   }
 
   /** The status history after creation, oldest first, as `to:reason`. */

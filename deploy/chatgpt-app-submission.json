@@ -799,6 +799,30 @@
         "open_world_justification": "Operates only on private OpenSEO state or private provider data and cannot change publicly visible internet state.",
         "destructive_justification": "Status reconciliation preserves collected results and does not delete or overwrite user-authored data."
       }
+    },
+    "list_actions": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Lists growth actions to the caller; listing only refreshes derived action state and changes nothing the user authored.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads actions; refreshing derived action state never deletes or overwrites user-authored data."
+      }
+    },
+    "get_action": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads one growth action to the caller; reading only refreshes derived action state and changes nothing the user authored.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads actions; refreshing derived action state never deletes or overwrites user-authored data."
+      }
     }
   },
   "test_cases": [

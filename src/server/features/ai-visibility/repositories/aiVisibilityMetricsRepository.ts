@@ -132,6 +132,37 @@ export async function getBrandVisibilityTallies(input: MetricWindow) {
     .groupBy(aiMatches.domain, aiMatches.own);
 }
 
+/**
+ * Per (prompt, brand) answered collections and mentions in the window, with the
+ * same filters and answered rule as getBrandVisibilityTallies. Each answer
+ * counts once per brand, even if it has several ai_matches rows.
+ *
+ * Rate = mentions / answered. Rows come from ai_matches, so a brand with no
+ * row for a prompt was never tracked there. Own-brand rate for a prompt: find
+ * the row with own = true. A row with mentions 0 and answered > 0 is a real 0.
+ * No own row, or answered 0, means unknown (no rate), not 0.
+ */
+export async function getPromptBrandTallies(input: MetricWindow) {
+  const distinctAnswers = (condition: ReturnType<typeof sql>) =>
+    sql<number>`COUNT(DISTINCT CASE WHEN ${condition} THEN ${aiObservations.id} END)`.mapWith(
+      Number,
+    );
+  return db
+    .select({
+      promptId: aiObservations.promptId,
+      domain: aiMatches.domain,
+      own: aiMatches.own,
+      answered: distinctAnswers(answered),
+      mentions: distinctAnswers(sql`${answered} AND ${aiMatches.mentioned}`),
+    })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .innerJoin(aiMatches, eq(aiMatches.observationId, aiObservations.id))
+    .where(and(...windowFilters(input)))
+    .groupBy(aiObservations.promptId, aiMatches.domain, aiMatches.own);
+}
+
 /** Finished runs started in the window, for the "N runs" caption. */
 export async function countWindowRuns(input: MetricWindow) {
   const [row] = await db

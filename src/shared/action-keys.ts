@@ -16,5 +16,26 @@ export function actionUrlKey(url: string): string | null {
   return `${host}${path}${parsed.search}`;
 }
 
+export const actionKeyContentPrompt = (promptId: string) =>
+  `content:prompt:${promptId}`;
+
+export const actionKeyContentItem = (itemId: string) =>
+  `content:item:${itemId}`;
+
+export const actionKeyOptimize = (urlKey: string | null, itemId: string) =>
+  urlKey ? `optimize:page:${urlKey}` : `optimize:item:${itemId}`;
+
+export const actionKeyIndexing = (urlKey: string | null, itemId: string) =>
+  urlKey ? `indexing:page:${urlKey}` : `indexing:item:${itemId}`;
+
+export const actionKeySponsor = (promptId: string) =>
+  `other:sponsor:${promptId}`;
+
+export const actionKeySchema = (
+  schemaType: string,
+  urlKey: string | null,
+  domain: string,
+) => `schema:${schemaType}:${urlKey ?? `site:${domain}`}`;
+
 export const actionKeyTechnical = (issueType: string, host: string) =>
   `technical:${issueType}:${host}`;
