@@ -6,6 +6,7 @@ import {
 } from "@/client/lib/error-messages";
 import type { ErrorCode } from "@/shared/error-codes";
 import {
+  generateOutreachDraft,
   recheckGrowthAction,
   startActionContent,
   submitActionIndexing,
@@ -91,6 +92,29 @@ export function useRecheckAction(projectId: string) {
           "A page check can't confirm this action. Run a new site audit or schema check.",
       }),
     // Also after an error: a re-check started elsewhere should show up.
+    onSettled: () => invalidateActionData(queryClient, projectId),
+  });
+}
+
+export function useGenerateOutreachDraft(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    /** Call only after the user confirmed this cost. */
+    mutationFn: (input: { actionId: string; maxCostUsd: number }) =>
+      generateOutreachDraft({ data: { projectId, ...input } }),
+    onSuccess: () => {
+      toast.success("Draft written.");
+    },
+    onError: (error) =>
+      toastStepError(error, "Could not write the draft.", {
+        NOT_FOUND: "This action no longer exists.",
+        CONFLICT: "This action is no longer open.",
+        VALIDATION_ERROR:
+          "The estimate changed. Review the new cost before starting.",
+        OPENROUTER_AUTH_FAILED:
+          "The model key was refused. Check your OpenRouter API key.",
+      }),
+    // Also after an error: it refreshes the estimate the person confirms.
     onSettled: () => invalidateActionData(queryClient, projectId),
   });
 }

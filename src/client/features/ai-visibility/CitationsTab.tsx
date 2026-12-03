@@ -29,6 +29,7 @@ import {
   aiPageSourcesSchema,
   type AiPageSourcesInput,
 } from "@/types/schemas/ai-visibility";
+import { CitedPagesTable } from "./CitedPagesTable";
 import { SourceMetricsAction } from "./SourceMetricsAction";
 import { SourcesTable } from "./SourcesTable";
 import { EngineFilter } from "./EngineFilter";
@@ -52,6 +53,7 @@ export function CitationsTab({
   const [selectedEngines, setSelectedEngines] = useState<AiEngine[] | null>(
     null,
   );
+  const [brandCheck, setBrandCheck] = useState(false);
   const [period, setPeriod] = useState<SourcePeriod>("1m");
   const [exporting, setExporting] = useState(false);
   const queryClient = useQueryClient();
@@ -168,6 +170,25 @@ export function CitationsTab({
       setExporting(false);
     }
   };
+  const viewToggle = (
+    <SegmentedToggle
+      showLabels
+      items={[
+        { value: "url", label: "Pages", icon: null },
+        { value: "domain", label: "Domains", icon: null },
+        { value: "brand", label: "Brand check", icon: null },
+      ]}
+      value={brandCheck ? "brand" : groupBy}
+      onChange={(value) => {
+        setBrandCheck(value === "brand");
+        if (value !== "brand") setGroupBy(value);
+        reset();
+      }}
+    />
+  );
+  if (runId && brandCheck) {
+    return <CitedPagesTable projectId={projectId} viewToggle={viewToggle} />;
+  }
   return (
     <>
       {runId && (
@@ -211,18 +232,7 @@ export function CitationsTab({
               reset();
             }}
           />
-          <SegmentedToggle
-            showLabels
-            items={[
-              { value: "url", label: "Pages", icon: null },
-              { value: "domain", label: "Domains", icon: null },
-            ]}
-            value={groupBy}
-            onChange={(value) => {
-              setGroupBy(value);
-              reset();
-            }}
-          />
+          {viewToggle}
           <Select
             items={OWNERSHIP_ITEMS}
             value={ownership}

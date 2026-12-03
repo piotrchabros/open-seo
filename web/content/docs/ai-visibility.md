@@ -18,6 +18,14 @@ Add your website, then complete the setup shown on the AI visibility pages. Rese
 
 The trend chart includes manual and scheduled checks, using the latest finished run per day. Review and export saved results without using credits.
 
+### Brand check for cited pages
+
+Open **Citations** in Prompt Tracking and choose **Brand check**. It covers pages cited in at least two answers in the last 90 days, at most 200 of them. Each page gets a class: listicle, directory, or other or unknown. You can correct it, and your choice stays.
+
+OpenSEO reads lists and directories after a tracking run, or when you select **Check pages**. It looks for your brand and your tracked competitors. The check is free and does not render JavaScript. A page it can't read shows "Could not be checked", which doesn't mean your brand is missing.
+
+When a list or directory names a competitor but not you, an Outreach action appears in **Actions**. It shows the page, the check date and the answers that cite it, with a message you can edit and copy. OpenSEO never sends the message. Lists that load more entries on demand can't be read in full, so look at the page before you write.
+
 ### Overview and Answers
 
 The **Overview** tab summarizes finished runs for a date range and an engine filter. Branded prompts and failed collections are left out, and a footnote shows how many failed collections were excluded.

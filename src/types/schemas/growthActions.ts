@@ -213,6 +213,8 @@ export const growthActionCreateSchema = z.object({
   targets: z.array(actionTargetSchema).max(25).optional(),
 });
 
+export const MAX_DRAFT_CHARS = 10_000;
+
 export const growthActionPatchSchema = z
   .strictObject({
     title: actionFieldSchemas.title,
@@ -223,6 +225,7 @@ export const growthActionPatchSchema = z
     effort: actionFieldSchemas.effort,
     assigneeUserId: actionFieldSchemas.assigneeUserId.nullable(),
     dueDate: actionFieldSchemas.dueDate.nullable(),
+    draftMarkdown: z.string().max(MAX_DRAFT_CHARS).nullable(),
   })
   .partial()
   .refine((patch) => Object.values(patch).some((v) => v !== undefined), {
@@ -268,6 +271,10 @@ export const recheckGrowthActionSchema = growthActionRefSchema.extend({
   confirmed: z.boolean().optional(),
 });
 
+export const generateOutreachDraftSchema = growthActionRefSchema.extend({
+  maxCostUsd: z.number().nonnegative(),
+});
+
 export const MAX_STATUS_IDS = 500;
 
 export const changeGrowthActionStatusSchema = z.object({
@@ -302,3 +309,21 @@ export const actionsSearchSchema = z.object({
   metric: z.enum(IMPACT_METRICS).optional().catch(undefined),
 });
 export type ActionsSearch = z.infer<typeof actionsSearchSchema>;
+
+export const citedPagesSchema = z.object({
+  projectId,
+  class: z.enum(CITED_PAGE_CLASSES).optional(),
+  checkStatus: z.enum(CITED_PAGE_CHECK_STATUSES).optional(),
+  q: z.string().trim().min(1).max(200).optional(),
+});
+
+export const setCitedPageClassSchema = z.object({
+  projectId,
+  citedPageId: z.string().min(1),
+  class: z.enum(CITED_PAGE_CLASSES),
+});
+
+export const checkCitedPagesSchema = z.object({
+  projectId,
+  citedPageIds: z.array(z.string().min(1)).min(1).max(25).optional(),
+});
