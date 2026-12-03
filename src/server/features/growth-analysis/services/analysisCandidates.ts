@@ -1,10 +1,12 @@
 // The sources of a growth analysis: one failure-tolerant reader each. The five
 // input-only readers give no candidates, because the sync imports their findings.
 import { sortBy } from "remeda";
+import { countWindowRuns } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { BrandAnalysisRepository } from "@/server/features/brand-analysis/repositories/BrandAnalysisRepository";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
+import { Ga4ConnectionRepository } from "@/server/features/ga4/repositories/Ga4ConnectionRepository";
 import { CitedPageRepository } from "@/server/features/growth-actions/repositories/CitedPageRepository";
 import { GrowthActionImportRepository } from "@/server/features/growth-actions/repositories/growthActionImportRepository";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
@@ -14,18 +16,28 @@ import {
   topicActionKey,
   topicCandidate,
 } from "@/server/features/growth-actions/services/topicFindings";
+import { GscConnectionRepository } from "@/server/features/gsc/repositories/GscConnectionRepository";
+import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { RankTrackingRepository } from "@/server/features/rank-tracking/repositories/RankTrackingRepository";
+import { ReadinessRepository } from "@/server/features/readiness/repositories/ReadinessRepository";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
+import { TrafficRepository } from "@/server/features/traffic/repositories/TrafficRepository";
 import { describeError } from "@/server/lib/errors";
+import { bareDomain } from "@/shared/rank-tracking";
 import type {
   AnalysisInput,
   AnalysisSource,
 } from "@/types/schemas/growthAnalysis";
+import { readAiVisibility } from "./aiCandidates";
+import { readRankTracking } from "./rankCandidates";
+import { readAnalytics, readSearchConsole } from "./searchCandidates";
 import {
   ANALYSIS_WINDOW_DAYS,
   DAY_MS,
   type CollectContext,
   type Collected,
 } from "./signalCandidate";
+import { readBotTraffic, readReadiness } from "./siteCandidates";
 
 const MAX_CANDIDATES = 25;
 // Newest first; enough to look past checks that are running or failed.
@@ -86,25 +98,21 @@ export const ANALYSIS_SOURCE_INFO: Record<
   },
 };
 
-// These readers come with the tools that start an analysis.
-const notReadYet = (source: AnalysisSource) => async () =>
-  inputOnly(source, "missing", null);
-
 const READERS: Record<
   AnalysisSource,
   (projectId: string, ctx: CollectContext) => Promise<Collected>
 > = {
-  ai_visibility: notReadYet("ai_visibility"),
-  search_console: notReadYet("search_console"),
-  analytics: notReadYet("analytics"),
-  rank_tracking: notReadYet("rank_tracking"),
+  ai_visibility: readAiVisibility,
+  search_console: readSearchConsole,
+  analytics: readAnalytics,
+  rank_tracking: readRankTracking,
   audit: readAudit,
-  readiness: notReadYet("readiness"),
+  readiness: readReadiness,
   schema: readSchema,
   indexing: readIndexing,
   cited_pages: readCitedPages,
   brand_analysis: readBrandAnalysis,
-  bot_traffic: notReadYet("bot_traffic"),
+  bot_traffic: readBotTraffic,
   content_topics: readContentTopics,
 };
 
@@ -125,6 +133,58 @@ export async function collectSource(
     );
     return inputOnly(source, "failed", null);
   }
+}
+
+/**
+ * Whether each source has stored data or a connection that a run would use.
+ * Database only: no Google call.
+ */
+export async function checkSources(
+  projectId: string,
+): Promise<Record<AnalysisSource, boolean>> {
+  const ctx = { now: new Date().toISOString(), rates: {} };
+  // These readers are small and only read the database. A failed read is no
+  // missing source.
+  const hasData = async (source: AnalysisSource) =>
+    (await collectSource(projectId, source, ctx)).input.status !== "missing";
+  const [project, aiRuns, gsc, ga4, configs, readiness, site] =
+    await Promise.all([
+      ProjectRepository.getProjectById(projectId),
+      countWindowRuns({
+        projectId,
+        start: new Date(0).toISOString(),
+        end: new Date(Date.parse(ctx.now) + DAY_MS).toISOString(),
+      }),
+      GscConnectionRepository.getByProjectId(projectId),
+      Ga4ConnectionRepository.getByProjectId(projectId),
+      RankTrackingRepository.getConfigsForProject(projectId),
+      ReadinessRepository.listAudits(projectId, { limit: RECENT_CHECKS }),
+      TrafficRepository.getSiteByProject(projectId),
+    ]);
+  const [audit, schema, indexing, citedPages, brandAnalysis, topics] =
+    await Promise.all([
+      hasData("audit"),
+      hasData("schema"),
+      hasData("indexing"),
+      hasData("cited_pages"),
+      hasData("brand_analysis"),
+      hasData("content_topics"),
+    ]);
+  const ownDomain = bareDomain(project?.domain ?? "");
+  return {
+    ai_visibility: aiRuns > 0,
+    search_console: gsc !== null,
+    analytics: ga4 !== null,
+    rank_tracking: configs.some((config) => config.domain === ownDomain),
+    audit,
+    readiness: readiness.some((row) => row.status === "completed"),
+    schema,
+    indexing,
+    cited_pages: citedPages,
+    brand_analysis: brandAnalysis,
+    bot_traffic: site !== null,
+    content_topics: topics,
+  };
 }
 
 /** Days are UTC; a source without a window has only the day of its newest data. */
