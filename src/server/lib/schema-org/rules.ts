@@ -73,10 +73,7 @@ export function ruleFor(type: string): SchemaRule | undefined {
   return undefined;
 }
 
-function matchesType(
-  expected: SchemaGeneratableType,
-  found: string,
-): boolean {
+function matchesType(expected: SchemaGeneratableType, found: string): boolean {
   if (expected === "Organization") return isOrganizationType(found);
   if (expected === "Article") {
     return ["Article", "BlogPosting", "NewsArticle"].includes(found);
