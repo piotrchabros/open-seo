@@ -1,7 +1,11 @@
-import type {
-  GrowthActionStatus,
-  GrowthActionType,
-  OpportunityLevel,
+import { z } from "zod";
+import {
+  growthProjectSchema,
+  type ACTION_RETURN_REASONS,
+  type EffortLevel,
+  type GrowthActionStatus,
+  type GrowthActionType,
+  type OpportunityLevel,
 } from "@/types/schemas/growthActions";
 import type { TopicBuildPartialReason } from "@/types/schemas/contentPlan";
 
@@ -81,6 +85,10 @@ export type GrowthAnalysisSummaryRow = {
   error: string | null;
 };
 
+export type GrowthAnalysisHistoryRow = GrowthAnalysisSummaryRow & {
+  sourcesUsed: AnalysisSource[];
+};
+
 export type GrowthAnalysisAction = {
   actionId: string;
   rank: number;
@@ -92,6 +100,11 @@ export type GrowthAnalysisAction = {
   textSource: AnalysisTextSource;
   status: GrowthActionStatus;
   type: GrowthActionType;
+  // Live values of the action, not a snapshot from the run.
+  reason: string;
+  effort: EffortLevel;
+  smallSample: boolean;
+  returnReason: (typeof ACTION_RETURN_REASONS)[number] | null;
 };
 
 export type GrowthAnalysisResult = {
@@ -104,3 +117,13 @@ export type GrowthAnalysisResult = {
   inputs: (AnalysisInput & { label: string; adds: string })[];
   actions: GrowthAnalysisAction[];
 };
+
+export const startGrowthAnalysisSchema = growthProjectSchema.extend({
+  maxCostUsd: z.number().min(0).max(100),
+});
+export const resumeGrowthAnalysisSchema = startGrowthAnalysisSchema.extend({
+  analysisId: z.string().min(1),
+});
+export const growthAnalysisQuerySchema = growthProjectSchema.extend({
+  analysisId: z.string().min(1).optional(),
+});

@@ -24,6 +24,15 @@ import {
   updateGrowthAction,
 } from "@/serverFunctions/growthActions";
 import {
+  estimateGrowthAnalysis,
+  getGrowthAnalysis,
+  listGrowthAnalyses,
+} from "@/serverFunctions/growthAnalysis";
+import type {
+  AnalysisStatus,
+  GrowthAnalysisHistoryRow,
+} from "@/types/schemas/growthAnalysis";
+import {
   MAX_STATUS_IDS,
   type GrowthActionCreate,
   type GrowthActionPatch,
@@ -119,6 +128,72 @@ export const growthImpactQueryOptions = (
     queryKey: [...growthActionsQueryKey(projectId), "impact", actionId ?? null],
     queryFn: () => getGrowthImpact({ data: { projectId, actionId } }),
     staleTime: STALE_TIME_MS,
+  });
+
+export const isAnalysisActive = (status: AnalysisStatus) =>
+  status === "queued" || status === "running";
+
+const ANALYSIS_POLL_MS = 5000;
+
+export const growthAnalysesQueryOptions = (projectId: string) =>
+  queryOptions({
+    queryKey: [...growthActionsQueryKey(projectId), "analysis", "history"],
+    queryFn: async ({ client, queryKey }) => {
+      const previous =
+        client.getQueryData<GrowthAnalysisHistoryRow[]>(queryKey);
+      const rows = await listGrowthAnalyses({ data: { projectId } });
+      // A run settled when a finished row is new or finished at another time.
+      // This also covers resumes and runs too fast to be seen as active. The
+      // history is left out, because refetching it would cancel this very read.
+      const settled =
+        previous &&
+        rows.some((row) => {
+          if (isAnalysisActive(row.status)) return false;
+          const before = previous.find((item) => item.id === row.id);
+          return !before || before.completedAt !== row.completedAt;
+        });
+      if (settled) {
+        void client.invalidateQueries({
+          queryKey: growthActionsQueryKey(projectId),
+          predicate: (query) =>
+            query.queryKey[2] !== "analysis" || query.queryKey[3] !== "history",
+        });
+      }
+      return rows;
+    },
+    staleTime: STALE_TIME_MS,
+    refetchInterval: (query) =>
+      query.state.data?.some((row) => isAnalysisActive(row.status))
+        ? ANALYSIS_POLL_MS
+        : false,
+  });
+
+export const growthAnalysisQueryOptions = (
+  projectId: string,
+  analysisId: string,
+) =>
+  queryOptions({
+    queryKey: [
+      ...growthActionsQueryKey(projectId),
+      "analysis",
+      "result",
+      analysisId,
+    ],
+    queryFn: () => getGrowthAnalysis({ data: { projectId, analysisId } }),
+    staleTime: STALE_TIME_MS,
+    refetchInterval: (query) => {
+      const status = query.state.data?.analysis.status;
+      return status && isAnalysisActive(status) ? ANALYSIS_POLL_MS : false;
+    },
+  });
+
+// Never cached: the cost and the missing inputs change with the project.
+export const analysisEstimateQueryOptions = (projectId: string) =>
+  queryOptions({
+    queryKey: [...growthActionsQueryKey(projectId), "analysisEstimate"],
+    queryFn: () => estimateGrowthAnalysis({ data: { projectId } }),
+    staleTime: 0,
+    gcTime: 0,
   });
 
 // Outside the actions key, so an edit does not reload the members.

@@ -11,13 +11,17 @@ import {
 import { AppError } from "@/server/lib/errors";
 import type {
   AnalysisInput,
+  AnalysisSource,
   AnalysisTextSource,
   GrowthAnalysisAction,
 } from "@/types/schemas/growthAnalysis";
 
 type Run = typeof growthAnalyses.$inferSelect;
 type NewRun = typeof growthAnalyses.$inferInsert;
-type AnalysisLink = Omit<GrowthAnalysisAction, "status" | "type">;
+type AnalysisLink = Omit<
+  GrowthAnalysisAction,
+  "status" | "type" | "reason" | "effort" | "smallSample" | "returnReason"
+>;
 type Tx = Parameters<Parameters<typeof runBatch>[0]>[0];
 
 const runs = growthAnalyses;
@@ -250,7 +254,18 @@ async function listInputs(
     .where(ofRun(projectId, id));
 }
 
-/** By rank, each snapshot with the action's current status and type. */
+/** The sources each of the project's runs used, one row per run and source. */
+async function listUsedSources(
+  projectId: string,
+): Promise<{ analysisId: string; source: AnalysisSource }[]> {
+  return db
+    .select({ analysisId: inputs.analysisId, source: inputs.source })
+    .from(inputs)
+    .innerJoin(runs, eq(runs.id, inputs.analysisId))
+    .where(and(eq(runs.projectId, projectId), eq(inputs.status, "used")));
+}
+
+/** By rank, each snapshot with the action's current status, type and live text. */
 async function listLinks(
   projectId: string,
   id: string,
@@ -267,6 +282,10 @@ async function listLinks(
       textSource: links.textSource,
       status: growthActions.status,
       type: growthActions.type,
+      reason: growthActions.reason,
+      effort: growthActions.effort,
+      smallSample: growthActions.smallSample,
+      returnReason: growthActions.returnReason,
     })
     .from(links)
     .innerJoin(runs, eq(runs.id, links.analysisId))
@@ -389,6 +408,7 @@ export const GrowthAnalysisRepository = {
   saveInput,
   saveLinks,
   listInputs,
+  listUsedSources,
   listLinks,
   listModelTextActionIds,
   saveTexts,

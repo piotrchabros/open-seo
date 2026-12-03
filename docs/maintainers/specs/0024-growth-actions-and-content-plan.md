@@ -176,4 +176,4 @@ The field has not yet been confirmed against a real answer, so fan-out queries a
 
 ## Not shipped yet
 
-Three parts of the original design have not shipped: a growth analysis that proposes actions from stored answers and tracked data, the AI Agent chat inside the main navigation with approval before paid or visible tools run, and a schedule for the analysis. Until the analysis exists, the importers listed above are the only source of proposals.
+Two parts of the original design have not shipped: the AI Agent chat inside the main navigation with approval before paid or visible tools run, and a schedule for the growth analysis. The analysis itself runs from the Actions page and over MCP, and proposes actions from stored answers and tracked data. It writes its text from fixed rules, because no model call starts until the cost of one call is measured.

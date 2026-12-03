@@ -1,7 +1,7 @@
 // What an empty project can connect or run first.
 import type { ActionCandidate } from "@/server/features/growth-actions/types";
 import { actionKeySetup } from "@/shared/action-keys";
-import { ANALYSIS_SOURCE_INFO } from "./analysisCandidates";
+import { ANALYSIS_SOURCE_INFO } from "@/shared/growth-analysis-sources";
 import { signalCandidate, type Collected } from "./signalCandidate";
 
 const SETUPS = [
