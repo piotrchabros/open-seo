@@ -88,6 +88,7 @@ export const CONTENT_REVISION_STATUSES = [
   "not_used",
   "skipped",
 ] as const;
+export type ContentRevisionStatus = (typeof CONTENT_REVISION_STATUSES)[number];
 
 export const CONTENT_SCORES = SCORE_COLORS;
 export type ContentScore = ScoreColor;
@@ -334,6 +335,12 @@ export type ContentItemView = {
   projectDomain: string | null;
   /** Up to 5 project keywords found in the latest body, by volume; [] when a keyphrase is set or there is no body. */
   keyphraseSuggestions: string[];
+  /** The last generation's revision round against red rules; null when none ran. */
+  revision: {
+    status: ContentRevisionStatus;
+    redBefore: number;
+    redAfter: number | null;
+  } | null;
 };
 
 export type ContentRecommendationView = {
