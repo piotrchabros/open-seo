@@ -281,7 +281,10 @@ export function TopicsTable({
     initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
   });
   const total = rows.length;
-  const selectedIds = Object.keys(selection).filter((id) => selection[id]);
+  // A selected topic may have been decided on in the sheet since.
+  const selectedIds = topics.flatMap((t) =>
+    selection[t.id] && t.status === "active" ? t.id : [],
+  );
   const tooMany = selectedIds.length > MAX_ACCEPT_TOPICS;
 
   return (

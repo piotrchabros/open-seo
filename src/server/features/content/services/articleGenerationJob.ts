@@ -236,8 +236,7 @@ async function generateArticle(
       ...shared,
       original: { id: ORIGINAL_ID, text: original.bodyMarkdown },
       fixes: fixTexts(before.checks),
-      // The input is capped at the brief limit; the hold is flat and cost is billed as used.
-      ...(brief ? { brief: brief.bodyMarkdown.slice(0, 20_000) } : {}),
+      ...(brief ? { brief: brief.bodyMarkdown } : {}),
     },
   );
   sentIds.add(ORIGINAL_ID);
