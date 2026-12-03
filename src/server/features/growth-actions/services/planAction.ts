@@ -23,6 +23,13 @@ type Decision = {
   move?: { to: GrowthActionStatus; reason: ActionEventReason };
   patch?: Patch;
 };
+type PlanContext = {
+  origin: GrowthActionOrigin;
+  now: string;
+  actor: ActionActor;
+  /** When each live content item was published, by item id. */
+  publishedAt?: Map<string, string>;
+};
 
 /**
  * `sources` are the action's own stored sources. The caller drops candidate
@@ -32,7 +39,7 @@ export function planAction(
   action: StoredAction,
   sources: StoredSource[],
   candidate: ActionCandidate | undefined,
-  ctx: { origin: GrowthActionOrigin; now: string; actor: ActionActor },
+  ctx: PlanContext,
 ): ActionPlan | null {
   const merged = mergeSources(action, sources, candidate?.sources ?? []);
   const refreshed =
@@ -44,7 +51,7 @@ export function planAction(
     merged,
     candidate,
     refreshed.systemOpportunity ?? null,
-    ctx.now,
+    ctx,
   );
 
   // A completed action keeps its text and rating, unless this sync returns it.
@@ -130,6 +137,7 @@ function mergeSources(
   const live: Pick<
     StoredSource,
     | "sourceKey"
+    | "kind"
     | "state"
     | "lastSeenAt"
     | "contentRecommendationId"
@@ -140,12 +148,17 @@ function mergeSources(
   const reopenedContentIds: string[] = [];
   // A source was newly closed, or an open one stopped being open. What was
   // closed before the action existed says nothing about it.
-  let closureEdge = newSources.some(
+  let newlyClosed = newSources.some(
     (v) => v.state === "closed" && v.seenAt > action.createdAt,
   );
+  let openEnded = false;
   let withdrawnEdge = false;
-  // A source was newly resolved, or an unresolved one was newly found removed.
-  let resolutionEdge = newSources.some((v) => v.state === "resolved");
+  // The kinds of the sources that were newly resolved.
+  const resolvedKinds = newSources.flatMap((v) =>
+    v.state === "resolved" ? v.kind : [],
+  );
+  // A deleted finding proves nothing, so it never counts as resolved.
+  let removedUnresolved = false;
 
   for (const source of stored) {
     const verdict = verdictByKey.get(source.sourceKey);
@@ -170,33 +183,41 @@ function mergeSources(
 
     const next = { ...source, ...set };
     if (next.state !== source.state) {
-      if (next.state === "closed" || source.state === "open")
-        closureEdge = true;
+      if (next.state === "closed") newlyClosed = true;
+      else if (source.state === "open") openEnded = true;
       if (next.state === "withdrawn") withdrawnEdge = true;
+      if (next.state === "resolved") resolvedKinds.push(next.kind);
     }
     const removed = isSourceRemoved(next);
     if (!removed) live.push(next);
-    if (
-      next.state !== source.state &&
-      next.state === (removed ? "withdrawn" : "resolved")
-    ) {
-      resolutionEdge = true;
-    }
+    else if (next.state !== "resolved") removedUnresolved = true;
   }
+
+  // The import outranks an analysis signal, which lags weeks behind a fix.
+  const unresolved = live.filter((s) => s.state !== "resolved");
+  const importDecides =
+    resolvedKinds.some((kind) => kind !== "analysis_signal") &&
+    !removedUnresolved &&
+    unresolved.every((s) => s.kind === "analysis_signal");
 
   const open = live.filter((s) => s.state === "open");
   const closed = live.filter((s) => s.state === "closed");
+  // So does a person's closure at the source: an open signal must not veto it.
+  const importOnly = importDecides || (newlyClosed && !removedUnresolved);
+  const heard = open.filter((s) => !importOnly || s.kind !== "analysis_signal");
   const closedAs = closed.map((s) => verdictByKey.get(s.sourceKey)?.closedAs);
   return {
     sourceUpdates,
     newSources,
     total: stored.length + newSources.length,
-    closureEdge,
+    closureEdge: newlyClosed || openEnded,
     withdrawnEdge,
-    resolutionEdge,
-    hasOpen: open.some((s) => isNews(s.lastSeenAt)),
+    resolutionEdge: resolvedKinds.length > 0,
+    hasOpen: heard.some((s) => isNews(s.lastSeenAt)),
     hasClosed: closed.length > 0,
-    allResolved: live.length > 0 && live.every((s) => s.state === "resolved"),
+    allResolved:
+      importDecides ||
+      (live.length > 0 && !removedUnresolved && unresolved.length === 0),
     // Not stored, so null when no closed source has a verdict in this sync.
     closedAs: closedAs.includes("done")
       ? ("done" as const)
@@ -273,10 +294,16 @@ function decide(
   merged: MergedSources,
   candidate: ActionCandidate | undefined,
   systemLevel: StoredAction["systemOpportunity"],
-  now: string,
+  ctx: PlanContext,
 ): Decision {
-  if (merged.total === 0) return {};
+  const { now } = ctx;
   const { hasOpen, hasClosed, allResolved } = merged;
+  if (isPublishedSince(action, ctx.publishedAt)) {
+    // A signal that still reports the problem must not reopen the action.
+    const solved = merged.total === 0 || allResolved;
+    return completeAutomatically(now, solved ? now : null);
+  }
+  if (merged.total === 0) return {};
   const claim: Patch =
     candidate?.contentItemId && action.contentItemId === null
       ? { contentItemId: candidate.contentItemId }
@@ -312,14 +339,7 @@ function decide(
       // Needs a change in this sync: old resolved sources alone must not undo
       // a reopen.
       if (allResolved && merged.resolutionEdge) {
-        return {
-          move: { to: "done", reason: "resolved_automatically" },
-          patch: {
-            resolvedAutomatically: true,
-            doneAt: now,
-            problemResolvedAt: now,
-          },
-        };
+        return completeAutomatically(now, now);
       }
       const closure = hasOpen ? null : followClosure(merged, systemLevel, now);
       if (closure) return closure;
@@ -364,6 +384,28 @@ function decide(
       return action.status satisfies never;
   }
 }
+
+/**
+ * For content, solved means published, whatever the sources say. A status
+ * change after the publication stands.
+ */
+function isPublishedSince(
+  action: StoredAction,
+  publishedAt: PlanContext["publishedAt"],
+): boolean {
+  if (action.type !== "content" || !action.contentItemId) return false;
+  if (action.status !== "open" && action.status !== "in_progress") return false;
+  const liveAt = publishedAt?.get(action.contentItemId) ?? "";
+  return liveAt > (action.statusChangedAt ?? action.createdAt);
+}
+
+const completeAutomatically = (
+  doneAt: string,
+  problemResolvedAt: string | null,
+): Decision => ({
+  move: { to: "done", reason: "resolved_automatically" },
+  patch: { resolvedAutomatically: true, doneAt, problemResolvedAt },
+});
 
 /**
  * Follows a person's closure at the source, only on a closing change in this

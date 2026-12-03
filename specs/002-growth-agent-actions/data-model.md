@@ -97,7 +97,7 @@ The action queue. It points at findings through `growth_action_sources`. It does
 | due_date | text null | |
 | content_item_id | text null, FK n to content_items | Claimed only while null |
 | detected_at | text null | |
-| problem_resolved_at | text null | Set at the sync or re-check time, in the same batch, when at least one source is not removed and all such sources are `resolved`, or when a technical re-check no longer finds the problem. `closed` and `withdrawn` never set it. Cleared when the action returns or is reopened |
+| problem_resolved_at | text null | Set at the sync or re-check time, in the same batch, when the action has at least one source and all of them are `resolved`, or when a technical re-check no longer finds the problem. A removed source that was never resolved blocks it. `closed` and `withdrawn` never set it. Cleared when the action returns or is reopened |
 | done_at | text null | |
 | status_changed_at | text null | |
 | resolved_automatically | boolean default false | |
@@ -233,7 +233,7 @@ One row per baseline, checkpoint, metric and target.
 | after_value | real null | |
 | after_sample | integer null | |
 | status | text enum | `pending`, `compared`, `not_enough_data` |
-| reason | text enum null | `too_few_answers`, `no_impressions`, `no_rank_data`, `not_connected`, `target_removed`, `reopened` |
+| reason | text enum null | `too_few_answers`, `no_impressions`, `no_rank_data`, `not_connected`, `target_removed`, `reopened`, `branded_prompt`. `no_target` is derived for a completion with no target and never stored |
 | due_at | text | Window end plus 1 day for prompts and keywords, plus 4 days for Search Console |
 | measured_at | text null | |
 
@@ -575,14 +575,14 @@ Rules:
 
 - Each change runs as one batch: update the action where `status` equals the expected "from" value and set `last_event_id`; insert the event from the action row where `last_event_id` matches; write sources and baseline under the same guard. Afterwards the writer looks for its event row. If it is missing, it re-reads the status and retries once from the new status when that transition is legal, otherwise the action is listed in `skipped` and the call does not fail.
 - Return rule: dismissal stores `dismissed_opportunity`. `reappeared` always needs `problem_resolved_at` to be set, and then the problem is detected again or its source is open again. Without it, only `opportunity_rose` returns a dismissed action. The action returns to `proposed` only when the system level is at least one step higher (`opportunity_rose`), or `reappeared` holds. A `done` or `measured` action returns to `open` (not `proposed`) only when `problem_resolved_at` is set and the problem is detected again or its source reopened by itself (`reappeared`); its baselines, measurements and events are kept. "Still detected" without a prior resolution (`problem_resolved_at` null) never reopens an action. The reason is stored in `return_reason` and shown.
-- `problem_resolved_at`: Set to the sync or re-check time, in the same batch, when the action has at least one source that is not removed and all such sources are `resolved`, or when a technical re-check no longer finds the problem. `closed` and `withdrawn` never set it. Cleared when the action returns or is reopened, by the system or a user.
+- `problem_resolved_at`: Set to the sync or re-check time, in the same batch, when the action has at least one source and all of them are `resolved`, or when a technical re-check no longer finds the problem. A removed source that was never resolved blocks it, because a deleted finding proves nothing; only a source resolved before its deletion counts. `closed` and `withdrawn` never set it. Cleared when the action returns or is reopened, by the system or a user.
 - "Still detected" is derived, not a status: status is `done` or `measured`, a source is `open`, `detected_at` is later than `done_at`, and `problem_resolved_at` is null.
 - Completing an action creates a `growth_action_baselines` row. A second completion marks the old baseline superseded and turns its pending measurements into `not_enough_data` with reason `reopened`.
 - Follows FR-211 and FR-107.
 
 ### Source state (`growth_action_sources.state`)
 
-`open`: still reported. `closed`: a person closed it. `resolved`: the problem is gone. `withdrawn`: no longer reported but not solved. "Removed" is derived from a null foreign key.
+`open`: still reported. `closed`: a person closed it. `resolved`: the problem is gone. `withdrawn`: no longer reported but not solved. "Removed" is derived from a null foreign key. An analysis signal is `resolved` only after a full read measured its target as healthy, except for a kept Content action, where it is only `withdrawn` (solved means published). Drops and bot errors are only `withdrawn`. A failed, skipped or cut-off read resolves nothing, and the import decides over a signal.
 
 Content recommendations map as follows:
 

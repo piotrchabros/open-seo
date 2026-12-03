@@ -3,6 +3,7 @@ import type { WorkflowStep } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
+  aiObservations,
   aiPrompts,
   contentItems,
   contentRecommendations,
@@ -400,6 +401,7 @@ it("keeps the baseline, its values and the target label when the prompt is delet
     weeks: 2,
     beforeValue: 100,
     beforeSample: 1,
+    reason: null,
   });
 
   await db.delete(aiPrompts);
@@ -447,7 +449,7 @@ async function impact(actionId: string, label = "") {
       .filter(
         (row) => row.supersededAt === null && row.targetLabel.includes(label),
       )
-      .map((row) => [row.metric, row.checkpoints]),
+      .map((row) => [String(row.metric), row.checkpoints]),
   );
 }
 
@@ -668,6 +670,56 @@ it("closes what has no data with a reason, leaves the action done and stores nul
   expect(new Set(jobs.map((job) => job.kind))).toEqual(
     new Set(["impactCapture"]),
   );
+});
+
+it("says that a prompt names the brand instead of showing a sample of 0", async () => {
+  await seedPrompt();
+  await db.update(aiPrompts).set({ text: "Is OpenSEO good?" });
+  await seedAnswers(10, [HIT, HIT, HIT]);
+  await db.update(aiObservations).set({ branded: true });
+  const id = await create([PROMPT]);
+
+  await change(day(20), "done", id);
+  const values = (await baselineOf(id))?.values ?? [];
+  expect(values.map((v) => [v.beforeSample, v.reason])).toEqual(
+    Array.from({ length: 6 }, () => [null, "branded_prompt"]),
+  );
+
+  expect(await dailyRun(80)).toBe(1);
+  const unmeasured = closed("branded_prompt", {
+    beforeValue: null,
+    beforeSample: null,
+    afterValue: null,
+    afterSample: null,
+  });
+  expect(await impact(id)).toMatchObject({
+    ai_visibility: unmeasured,
+    ai_citation_rate: unmeasured,
+  });
+});
+
+it("lists a completed action without a target as not enough data", async () => {
+  await seedPrompt();
+  const measured = await create([PROMPT]);
+  const id = await create([]);
+  await change(day(10), "done", measured);
+  await change(day(20), "done", id);
+
+  // Newest completion first, with the two metrics of the prompt after it.
+  const { rows } = await ImpactService.listImpact({ projectId: "project" });
+  expect(rows.map((row) => row.actionId)).toEqual([id, measured, measured]);
+  expect(rows[0]).toMatchObject({
+    metric: null,
+    doneAt: day(20),
+    checkpoints: closed("no_target", {
+      beforeValue: null,
+      beforeSample: null,
+      afterValue: null,
+      afterSample: null,
+      change: null,
+    }),
+  });
+  expect(await statusOf(id)).toBe("done");
 });
 
 it("closes a page with too few impressions, or no impressions on one side for the position", async () => {

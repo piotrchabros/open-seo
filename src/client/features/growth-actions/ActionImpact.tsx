@@ -41,7 +41,7 @@ function Group({ rows }: { rows: ImpactRow[] }) {
         </TableHeader>
         <TableBody>
           {rows.map((row) => (
-            <TableRow key={`${row.metric}:${row.targetKey}`}>
+            <TableRow key={`${row.metric ?? ""}:${row.targetKey}`}>
               <TableCell className="max-w-32 align-top">
                 <span
                   className="block truncate"
@@ -51,7 +51,7 @@ function Group({ rows }: { rows: ImpactRow[] }) {
                   {row.targetLabel}
                 </span>
                 <span className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-                  {METRIC_LABELS[row.metric]}
+                  {row.metric ? METRIC_LABELS[row.metric] : null}
                   {row.provisional ? (
                     <Badge variant="outline">provisional</Badge>
                   ) : null}

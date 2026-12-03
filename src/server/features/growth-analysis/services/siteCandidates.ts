@@ -61,7 +61,16 @@ const empty = (
   judged: [],
 });
 
-type Failure = { check: string; reasons: string[]; url: string; key: string };
+type Failure = {
+  check: string;
+  reasons: string[];
+  url: string;
+  key: string;
+  checkedAt: string;
+};
+/** The newest check among failing pages: a pass elsewhere is no new sighting. */
+const lastFailedAt = (rows: Failure[]) =>
+  sortBy(rows, [(row) => row.checkedAt, "desc"])[0].checkedAt;
 
 export async function readReadiness(
   projectId: string,
@@ -79,6 +88,9 @@ export async function readReadiness(
   if (results.length === 0) return empty("readiness", "empty");
 
   const { keyPageKeys, urlKeyOf } = await loadPageKeys(projectId);
+  const checkNames = new Set(
+    results.flatMap((result) => result.checks.map((row) => row.check)),
+  );
   const failures: Failure[] = results.flatMap((result) =>
     result.checks.flatMap((row) => {
       const key = actionUrlKey(result.url);
@@ -89,14 +101,14 @@ export async function readReadiness(
               reasons: (row.detail ?? "").split(","),
               url: result.url,
               key,
+              checkedAt: result.checkedAt,
             },
           ]
         : [];
     }),
   );
-  const seenAt = audit.completedAt;
   const href = `/p/${projectId}/readiness`;
-  const finding = (label: string, pages: number) => ({
+  const finding = (label: string, pages: number, seenAt: string) => ({
     evidenceKey: "pages",
     kind: "finding" as const,
     label,
@@ -132,6 +144,7 @@ export async function readReadiness(
     for (const [scope, group] of Object.entries(groups)) {
       const host = auditHost(group[0].url) ?? scope;
       const urlKey = check === "organization" ? null : scope;
+      const seenAt = lastFailedAt(group);
       const title = urlKey
         ? `Fix ${schemaType} markup on ${urlKey}`
         : `Fix ${schemaType} markup on ${host}`;
@@ -162,7 +175,7 @@ export async function readReadiness(
               .slice(0, MAX_TARGETS)
               .map((row) => pageTarget(row.key, row.url)),
           },
-          evidence: [finding(title, group.length)],
+          evidence: [finding(title, group.length, seenAt)],
         }),
         key: group.some((row) => keyPageKeys.has(urlKeyOf(row.url) ?? row.key)),
       });
@@ -178,6 +191,7 @@ export async function readReadiness(
     const pages = new Map(group.map((row) => [row.key, row.url]));
     const onKeyPage = [...pages.keys()].some((key) => keyPageKeys.has(key));
     const title = `AI readiness: ${check} problems on ${host}`;
+    const seenAt = lastFailedAt(group);
     candidates.push({
       ...signalCandidate({
         sourceKey: `signal:readiness:${check}:${host}`,
@@ -201,10 +215,35 @@ export async function readReadiness(
             .slice(0, MAX_TARGETS)
             .map(([key, url]) => pageTarget(key, url)),
         },
-        evidence: [finding(title, pages.size)],
+        evidence: [finding(title, pages.size, seenAt)],
       }),
       key: onKeyPage,
     });
+  }
+
+  // Solved needs proof: the whole list was read, and every page of the scope
+  // was checked and passes. A crawl pass may be a robots.txt that did not load.
+  const full = results.length < RESULT_LIMIT;
+  const passes = new Map<string, boolean>();
+  for (const result of full ? results : []) {
+    const host = auditHost(result.url);
+    const key = actionUrlKey(result.url);
+    for (const check of checkNames) {
+      const outcome = result.checks.find((row) => row.check === check)?.outcome;
+      // Organization markup applies by URL alone, so a failing page stays one.
+      if (check === "organization" && outcome === "na") continue;
+      const type = SCHEMA_TYPES[check];
+      const scope = check === "organization" ? host : urlKeyOf(result.url);
+      const sourceKey = type
+        ? `signal:readiness-schema:${type}:${scope ?? key}`
+        : `signal:readiness:${check}:${host}`;
+      passes.set(
+        sourceKey,
+        outcome === "pass" &&
+          check !== "crawl" &&
+          passes.get(sourceKey) !== false,
+      );
+    }
   }
 
   const ranked = sortBy(
@@ -218,16 +257,16 @@ export async function readReadiness(
       status: "used",
       rowCount: results.length,
       fromDate: null,
-      toDate: seenAt.slice(0, 10),
+      toDate: audit.completedAt.slice(0, 10),
     },
     candidates: ranked
       .slice(0, MAX_CANDIDATES)
       .map(({ key: _key, ...candidate }) => candidate),
     reported: ranked.map((c) => c.sources[0].sourceKey),
-    judged:
-      results.length < RESULT_LIMIT
-        ? ["signal:readiness-schema:", "signal:readiness:"]
-        : [],
+    judged: full ? ["signal:readiness-schema:", "signal:readiness:"] : [],
+    cleared: [...passes].flatMap(([sourceKey, pass]) =>
+      pass ? sourceKey : [],
+    ),
   };
 }
 

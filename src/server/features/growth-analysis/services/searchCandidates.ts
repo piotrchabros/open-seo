@@ -1,9 +1,6 @@
 // Search Console and Analytics readers of the growth analysis.
 import { groupBy, sortBy } from "remeda";
-import {
-  clamp,
-  KEY_PAGE_BUSINESS,
-} from "@/server/features/growth-actions/services/auditFindings";
+import { clamp } from "@/server/features/growth-actions/services/auditFindings";
 import type { ActionCandidate } from "@/server/features/growth-actions/types";
 import {
   PAGE_ROWS,
@@ -32,6 +29,7 @@ import type {
 import { loadPageKeys } from "./pageKeys";
 import {
   ANALYSIS_WINDOW_DAYS,
+  pageBusiness,
   signalCandidate,
   type Collected,
   type CollectContext,
@@ -220,7 +218,6 @@ export async function readSearchConsole(
         ["previous-clicks", "Clicks before", was.clicks, true],
       );
     }
-    const rate = ctx.rates[urlKey];
     const url = now?.url ?? was?.url ?? null;
     const candidate = signalCandidate({
       sourceKey: `signal:${kind}:${urlKey}`,
@@ -237,9 +234,7 @@ export async function readSearchConsole(
         factors: {
           demand: clamp(Math.log10(1 + impressions) / 4),
           gap,
-          business: keyPageKeys.has(urlKey)
-            ? Math.max(KEY_PAGE_BUSINESS, rate ?? 0)
-            : (rate ?? null),
+          business: pageBusiness(urlKey, keyPageKeys, ctx.rates),
         },
         smallSample: impressions < SMALL_SAMPLE_IMPRESSIONS,
         targets: [
@@ -321,6 +316,17 @@ export async function readSearchConsole(
     ]);
   }
 
+  // Solved needs proof: the page is still measured on enough impressions and
+  // ranks above the range. A drop is never proven solved from two windows.
+  const cleared = currentFull
+    ? []
+    : [...current].flatMap(([urlKey, { impressions, position }]) =>
+        impressions >= MIN_IMPRESSIONS &&
+        position !== null &&
+        position < STRIKING_FROM
+          ? [`signal:striking-distance:${urlKey}`]
+          : [],
+      );
   // A full read could miss a page, so what depends on it stays unjudged.
   const judged = [
     ...(currentFull ? [] : ["signal:striking-distance:"]),
@@ -343,6 +349,7 @@ export async function readSearchConsole(
         ...[...drops.keys()].map((urlKey) => `signal:click-drop:${urlKey}`),
       ],
       judged,
+      cleared,
     },
   );
 }

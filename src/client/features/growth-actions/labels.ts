@@ -106,6 +106,8 @@ export const MEASUREMENT_REASON_LABELS: Record<
   not_connected: "Search Console not connected or not reachable",
   target_removed: "Target was removed",
   reopened: "Action was reopened",
+  branded_prompt: "The prompt names your brand, so it has no visibility value",
+  no_target: "No linked prompt, page or keyword",
 };
 
 export const RETURN_LABELS: Record<

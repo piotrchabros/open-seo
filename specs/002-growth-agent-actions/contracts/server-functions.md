@@ -32,7 +32,7 @@ All functions follow the pattern used in feature 001:
 | A3 | `getGrowthIssuePages` | GET | `auditId, issueType` | Page URLs, read live from `audit_issues` | none extra | Project member | Free |
 | A3 | `createGrowthAction` | POST | `type, title, theme?, reason?, steps?, opportunity, effort, assigneeUserId?, dueDate?, targets?` | `{ actionId, alreadyExists }` | none extra | Project member | Free |
 | A3 | `updateGrowthAction` | POST | `actionId, patch` | The action | `CONFLICT` (targets) | Project member | Free |
-| A3 | `changeGrowthActionStatus` | POST | `actionIds[1..500], to: open\|in_progress\|done\|dismissed, note?` | `{ changed, skipped[{ actionId, reason }] }` | none extra | Project member | Free |
+| A3 | `changeGrowthActionStatus` | POST | `actionIds[1..500], to: open\|in_progress\|done\|dismissed, note? (at most 500 characters)` | `{ changed, skipped[{ actionId, reason }] }` | none extra | Project member | Free |
 | A3 | `listAssignableMembers` | GET | none | `[{ userId, name, email }]` | none extra | Project member | Free |
 | A3 | `setContentRecommendationStatus` | POST | `recommendationId, status: done\|dismissed` | `{ ok }` | none extra | Project member | Free |
 | A4 | `startActionContent` | POST | `actionId` | `{ itemId }` | none extra (the loser of a race returns the winner's item) | Project member | Free. Skips the paid prompt proposal. Article generation stays a separate paid step. |
@@ -66,7 +66,7 @@ All functions follow the pattern used in feature 001:
 - `getCitedPages`: `class` is `listicle`, `directory`, `other` or `unknown`. `checkStatus` is `unchecked`, `checked` or `unreadable`. The UI shows `other` and `unknown` as one label, but both values are stored (FR-217). Rows come from URLs cited in at least 2 answers in the last 90 days, top 200.
 - `setCitedPageClass`: sets `class_source` to `user`. A user's class is never overwritten by a later rule run.
 - `generateOutreachDraft`: without a key the Outreach panel shows a template with fill-in fields, and this function is not called. This function is only for the paid draft. It stores the text in `draft_markdown` and the user can edit it.
-- `getGrowthImpact`: the metrics are `ai_visibility`, `ai_citation_rate`, `gsc_clicks`, `gsc_impressions`, `gsc_position` and `rank_position`. The checkpoints are 2, 4 and 8 weeks. Each row is `compared` or `not_enough_data` with a reason (`too_few_answers`, `no_impressions`, `no_rank_data`, `not_connected`, `target_removed`, `reopened`) or `pending`. The wording is "change after the action", never "caused". The stage 4 `measured` status itself is part of the spec's stage 4 scope.
+- `getGrowthImpact`: the metrics are `ai_visibility`, `ai_citation_rate`, `gsc_clicks`, `gsc_impressions`, `gsc_position` and `rank_position`. The checkpoints are 2, 4 and 8 weeks. Each row is `compared` or `not_enough_data` with a reason (`too_few_answers`, `no_impressions`, `no_rank_data`, `not_connected`, `target_removed`, `reopened`, `branded_prompt`, and the derived `no_target`, which is never stored) or `pending`. The wording is "change after the action", never "caused". The stage 4 `measured` status itself is part of the spec's stage 4 scope.
 
 ## Growth analysis (`src/serverFunctions/growthAnalysis.ts`)
 

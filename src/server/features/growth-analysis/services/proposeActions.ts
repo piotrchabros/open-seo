@@ -135,31 +135,40 @@ function sourceVerdict(
   };
 }
 
-/** What became of stored own sources that this run no longer reports. */
+type Verdicts = {
+  judged: string[];
+  reported: Set<string>;
+  cleared: Set<string>;
+};
+
+/**
+ * What became of stored own sources that this run no longer reports. Only a
+ * measured fix resolves one: a signal that is merely gone proves nothing, so it
+ * is withdrawn. A kept content action is solved only by its published article,
+ * so there a measured fix withdraws the signal too.
+ */
 function sourceVerdicts(
   action: StoredAction,
   sources: StoredSource[],
-  judged: string[],
-  reported: Set<string>,
+  { judged, reported, cleared }: Verdicts,
 ): ActionCandidate[] {
-  const covered = isCovered(action, sources);
+  const needsArticle =
+    action.type === "content" &&
+    (action.status === "open" || action.status === "in_progress");
   return sources.flatMap((source) => {
     const { kind, sourceKey, state } = source;
+    if (reported.has(sourceKey)) return [];
     if (sourceKey.startsWith(SETUP_PREFIX)) {
-      return state === "open" && !reported.has(sourceKey)
+      return state === "open" ? sourceVerdict(action, source, "resolved") : [];
+    }
+    if (kind === "analysis_signal" && cleared.has(sourceKey) && !needsArticle) {
+      return state !== "resolved"
         ? sourceVerdict(action, source, "resolved")
         : [];
     }
     if (!isActive(action) || !isOwnSource(action, source)) return [];
-    // Otherwise it would keep the import from completing the action.
-    if (covered && kind === "analysis_signal")
-      return state !== "resolved"
-        ? sourceVerdict(action, source, "resolved")
-        : [];
     const gone =
-      state === "open" &&
-      judged.some((prefix) => sourceKey.startsWith(prefix)) &&
-      !reported.has(sourceKey);
+      state === "open" && judged.some((prefix) => sourceKey.startsWith(prefix));
     return gone ? sourceVerdict(action, source, "withdrawn") : [];
   });
 }
@@ -233,8 +242,9 @@ async function selectCandidates(
     ...collected.flatMap((row) => row.reported),
     ...setup.flatMap((row) => row.sources.map((s) => s.sourceKey)),
   ]);
+  const cleared = new Set(collected.flatMap((row) => row.cleared ?? []));
   const verdicts = actions.flatMap((action) =>
-    sourceVerdicts(action, sourcesOf(action), judged, reported),
+    sourceVerdicts(action, sourcesOf(action), { judged, reported, cleared }),
   );
   const merged = mergeByKey([...found, ...verdicts]);
 

@@ -7,6 +7,7 @@ import {
 } from "@/server/features/growth-actions/repositories/ImpactComparisonRepository";
 import { ImpactRepository } from "@/server/features/growth-actions/repositories/ImpactRepository";
 import {
+  brandedPromptIds,
   promptSums,
   promptValue,
   rankFigures,
@@ -114,6 +115,9 @@ export async function compareStored(
         ),
       )
     : [[], []];
+  const branded = hasPrompts
+    ? await brandedPromptIds(projectId)
+    : new Set<string>();
   // Keywords share their after window, so each is read once.
   const rankChecks = new Map<string, Promise<RankCheck[]>>();
   const afterChecks = (row: DueRow) => {
@@ -135,7 +139,12 @@ export async function compareStored(
     for (const row of group) {
       comparisons.push(
         row.targetKind === "prompt"
-          ? comparePrompt(row, beforeTallies, afterTallies)
+          ? comparePrompt(
+              row,
+              beforeTallies,
+              afterTallies,
+              row.promptId !== null && branded.has(row.promptId),
+            )
           : compareKeyword(row, await afterChecks(row)),
       );
     }
@@ -155,10 +164,18 @@ function comparePrompt(
   row: DueRow,
   beforeTallies: Tally[],
   afterTallies: Tally[],
+  branded: boolean,
 ): Comparison {
   const own = (tallies: Tally[]) =>
     tallies.filter((tally) => tally.promptId === row.promptId);
   const [beforeOwn, afterOwn] = [own(beforeTallies), own(afterTallies)];
+  if (branded && promptSums([...beforeOwn, ...afterOwn]).answers === 0) {
+    return {
+      ...closeRow(row, "branded_prompt"),
+      beforeValue: null,
+      beforeSample: null,
+    };
+  }
   const afterEngines = answeredEngines(afterOwn);
   const shared = answeredEngines(beforeOwn).filter((engine) =>
     afterEngines.includes(engine),

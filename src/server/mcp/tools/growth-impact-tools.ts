@@ -54,7 +54,7 @@ export const getActionImpactTool = {
   config: {
     title: "Get action impact",
     description:
-      "Read the change after completed growth actions: values over equal periods before and after completion, at 2, 4 and 8 weeks, per target and metric. This is the change after the action, not proof that the action caused it. ai_visibility and ai_citation_rate are percentages (change in points); for gsc_position and rank_position a lower number is better. Each checkpoint is pending (not due or not read yet), compared, or not_enough_data with a reason. change is after minus before, or null when not compared or a value is missing. A null value is never 0: rank_position null with a sample above 0 means the checks did not find the site; Search Console null with sample 0 means no impressions; otherwise there is no data. provisional true means the Search Console values before completion are not final. supersededAt set means an earlier completion of an action that was completed again. Reads stored values only and uses no credits.",
+      "Read the change after completed growth actions: values over equal periods before and after completion, at 2, 4 and 8 weeks, per target and metric. This is the change after the action, not proof that the action caused it. ai_visibility and ai_citation_rate are percentages (change in points); for gsc_position and rank_position a lower number is better. Each checkpoint is pending (not due or not read yet), compared, or not_enough_data with a reason. change is after minus before, or null when not compared or a value is missing. metric null: the action has no linked prompt, page or keyword, so there is nothing to compare. A null value is never 0: rank_position null with a sample above 0 means the checks did not find the site; Search Console null with sample 0 means no impressions; otherwise there is no data. provisional true means the Search Console values before completion are not final. supersededAt set means an earlier completion of an action that was completed again. Reads stored values only and uses no credits.",
     inputSchema,
     outputSchema: z.looseObject({
       rows: z.array(
@@ -67,7 +67,7 @@ export const getActionImpactTool = {
           provisional: z.boolean(),
           targetLabel: z.string(),
           targetRemoved: z.boolean(),
-          metric: z.enum(IMPACT_METRICS),
+          metric: z.enum(IMPACT_METRICS).nullable(),
           checkpoints: z.array(
             z.looseObject({
               weeks: z.number(),
@@ -131,7 +131,7 @@ export const getActionImpactTool = {
                   .join(", "),
             },
           ])
-        : "No measurements. They appear once an action with a linked prompt, page or keyword is done.";
+        : "No measurements. They appear once an action is done.";
     return mcpResponse({
       text: `Change after the action, not proof of cause. Showing ${rows.length} of ${total}.${nextCursor ? ` Next cursor ${nextCursor}.` : ""}\n\n${table}`,
       meta: buildProjectMeta(context, projectId, `/p/${projectId}/actions`, {

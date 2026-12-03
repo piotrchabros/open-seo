@@ -33,7 +33,7 @@ To go through many at once, search or filter the list, then use **Keep all** or 
 
 The list starts in the recommended order. You can sort it by score, effort, detection date or title instead. The export menu saves every proposal that matches your filters as a CSV.
 
-Keeping an action moves it to your task list as Open. Dismissing it hides it. A dismissed action comes back to Review if the problem it described was solved and then returns, or if its opportunity rises a level. A dismissed action that only an analysis reported returns only when its opportunity rises a level.
+Keeping an action moves it to your task list as Open. Dismissing it hides it. A dismissed action comes back to Review if the problem it described was solved and then returns, or if its opportunity rises a level. A dismissed action that only an analysis reported as a drop or as bot errors returns only when its opportunity rises a level, because OpenSEO can't tell that those problems were solved.
 
 ## Tasks
 
@@ -136,7 +136,7 @@ For a Facts action you create yourself, the step shows the latest stored answer 
 
 ### Outreach
 
-An Outreach action appears when AI answers cite a listicle or directory page that names one of your tracked competitors and leaves you out. The panel shows the page, the competitors, the answers that cite it and a message to send to the page's owner.
+An Outreach action appears when AI answers cite a listicle or directory page that names one of your tracked competitors and leaves you out. The panel shows the page, the competitors, the answers that cite it and a message to send to the page's owner. The evidence lists up to three of those answers, the newest per prompt and engine.
 
 The message starts from a template, in Polish for Polish projects and English otherwise. Edit it, then **Save draft** or **Copy message**. OpenSEO never sends the message for you.
 
@@ -149,17 +149,17 @@ Which pages count as Outreach candidates comes from the brand check. It reads ea
 OpenSEO closes actions that solve themselves, but only when the data shows the problem is gone.
 
 - A proposal whose problem is gone becomes **No longer applies**.
-- An action you kept becomes Done, labelled "Resolved automatically", when the work shows up: the article was published, the URL was submitted or indexed, the revision was published, or a later check finds your brand on the cited page.
+- An action you kept becomes Done, labelled "Resolved automatically", when the work shows up: a linked article was published, the URL was submitted or indexed, the revision was published, a later check finds your brand on the cited page, or a later analysis measured the target as healthy.
 - A kept action is not completed just because a source stopped reporting it. It shows "No longer reported" and waits for you. An audit only counts as proof when it read the whole site, so an audit that stopped early or hit blocked or failing pages proves nothing.
-- A Done or Measured action returns to Open if its problem was truly solved and then found again. Actions that only an analysis reported stay done, apart from suggestions to connect or run a data source.
-- If a later analysis read the source in full and no longer finds the problem, the proposal becomes **No longer applies** and a kept action shows "No longer reported".
-- A kept action that only an analysis reported doesn't complete itself. Mark it done when the work is finished. Suggestions to connect or run a data source are the exception: they close when a later analysis finds that source set up.
+- A Done or Measured action returns to Open if its problem was truly solved and then found again. This also holds for what an analysis reported, once a later analysis measured the target as healthy and then finds the problem again. Drops in positions, clicks, visibility or citations, and bot errors, are never counted as solved, so those actions stay done.
+- If a later analysis read the source in full and no longer finds a drop or bot errors, the proposal becomes **No longer applies** and a kept action shows "No longer reported". A missing drop may only have left the comparison window, so it proves nothing. The same holds for a kept Content action, which completes when its article is published.
+- Any other kept action that only an analysis reported completes itself when a later analysis read the source in full and measured the target as healthy, for example a page back above the striking-distance range. A failed, skipped or partly read analysis proves nothing. Suggestions to connect or run a data source close when a later analysis finds that source set up.
 - Dismissing or finishing a content or schema action here updates the matching recommendation, and the other way round.
 - If no answer cites an Outreach page for 90 days, an unkept proposal is withdrawn. A kept one stays.
 
 ## Impact
 
-When an action becomes Done, OpenSEO records where its target stood that day, so you can compare later. The target is a tracked prompt, a page or a keyword, and an action without one has nothing to measure.
+When an action becomes Done, OpenSEO records where its target stood that day, so you can compare later. The target is a tracked prompt, a page or a keyword, and an action without one has nothing to measure and is listed as Not enough data.
 
 **Impact** compares equal periods before and after the completion day, at checkpoints of 2, 4 and 8 weeks. Take a page you fixed on 3 March. The 4-week checkpoint compares the 28 days ending 3 March with the 28 days after it. OpenSEO fills it in one day after the window closes for prompts and keywords, and four days after for pages, because Search Console data arrives late. The checks run daily, spend no credits and start no paid collection.
 
@@ -171,7 +171,7 @@ What gets compared depends on the target:
 | Page    | Search clicks, impressions and average position | Search Console connected, and at least 50 impressions on one side                       |
 | Keyword | Tracked rank                                    | At least one rank check on each side, in the rank tracker for your project's own domain |
 
-Each checkpoint is Pending until its due date, then Compared or Not enough data. A Not enough data row says why, for example "Too few search impressions" or "Search Console not connected or not reachable". The first Compared checkpoint moves an action from Done to Measured. If you reopen and finish an action again, new starting values are recorded and the old ones show as "Earlier completion".
+Each checkpoint is Pending until its due date, then Compared or Not enough data. A Not enough data row says why, for example "Too few search impressions", "Search Console not connected or not reachable" or "The prompt names your brand", because a prompt that names your brand has no visibility value. The first Compared checkpoint moves an action from Done to Measured. If you reopen and finish an action again, new starting values are recorded and the old ones show as "Earlier completion".
 
 Reading the numbers:
 
@@ -185,7 +185,7 @@ Reading the numbers:
 
 The AI Agent is a chat inside OpenSEO that works on the current project. Open **AI Agent** in the sidebar, under Overview. It can read your data and actions, look up keywords, competitors and backlinks, read web pages, and add or change actions once you approve.
 
-If an analysis finished after your last chat, the AI Agent offers to discuss it when you open it from the sidebar. Nothing is created until you choose. You can also open a completed or partial analysis and select **Discuss in AI Agent**. A new chat opens with the summary, up to 20 ranked actions, and the data used and missing. Opening it costs nothing, and each click starts another chat.
+If an analysis finished after your last chat, the AI Agent offers to discuss it when you open it from the sidebar. Nothing is created until you choose. You can also open a completed or partial analysis and select **Discuss in AI Agent**. A new chat opens with the summary, up to 20 ranked actions, and the data used and missing. For findings from tracked answers it also gives the number of answers, the engines and the period. Opening it costs nothing, and each click starts another chat.
 
 ### Approve or decline
 

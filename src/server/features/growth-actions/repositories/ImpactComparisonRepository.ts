@@ -8,6 +8,7 @@ import {
   inArray,
   isNull,
   lte,
+  notExists,
   sql,
 } from "drizzle-orm";
 import { chunk, groupBy, sortBy } from "remeda";
@@ -37,6 +38,15 @@ export type Comparison = Pick<
 
 // D1 caps a statement at 100 bound parameters; the lock and each update stay far below.
 const COMPARISONS_PER_BATCH = 45;
+
+export function hasNoMeasurement() {
+  return notExists(
+    db
+      .select({ id: growthActionMeasurements.id })
+      .from(growthActionMeasurements)
+      .where(eq(growthActionMeasurements.baselineId, growthActionBaselines.id)),
+  );
+}
 
 /** A pending measurement that has come due, for any baseline. */
 export function hasDueMeasurement(now: string) {
@@ -221,9 +231,44 @@ async function listRows(projectId: string, actionId?: string) {
     );
 }
 
+/**
+ * Completions with nothing to measure: no measurement and no target. One whose
+ * capture failed has targets, and the daily run repairs it.
+ */
+async function listWithoutTargets(projectId: string, actionId?: string) {
+  const b = growthActionBaselines;
+  return db
+    .select({
+      baselineId: b.id,
+      doneAt: b.doneAt,
+      supersededAt: b.supersededAt,
+      actionId: growthActions.id,
+      actionTitle: growthActions.title,
+      actionType: growthActions.type,
+      actionStatus: growthActions.status,
+    })
+    .from(b)
+    .innerJoin(growthActions, eq(growthActions.id, b.actionId))
+    .where(
+      and(
+        eq(growthActions.projectId, projectId),
+        actionId ? eq(growthActions.id, actionId) : undefined,
+        hasNoMeasurement(),
+        notExists(
+          db
+            .select({ id: growthActionTargets.id })
+            .from(growthActionTargets)
+            .where(eq(growthActionTargets.actionId, b.actionId)),
+        ),
+      ),
+    )
+    .orderBy(desc(b.doneAt), asc(b.id));
+}
+
 export const ImpactComparisonRepository = {
   listDue,
   saveComparisons,
   listToMeasure,
   listRows,
+  listWithoutTargets,
 };

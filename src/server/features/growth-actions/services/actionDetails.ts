@@ -96,7 +96,7 @@ export function diffEvidence(
         href: evidence.href,
         sourceId: sourceIds.get(evidence.sourceKey) ?? old?.sourceId ?? null,
         // The upsert overwrites every column, so the stored link is carried.
-        observationId: old?.observationId ?? null,
+        observationId: evidence.observationId ?? old?.observationId ?? null,
       };
     })
     .filter((row) => !sameRow(row, storedByKey.get(row.evidenceKey)));

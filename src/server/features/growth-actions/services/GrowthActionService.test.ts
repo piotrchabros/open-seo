@@ -33,7 +33,7 @@ vi.mock("@/db/runBatch", () => ({
   DB_BATCH_SIZE: 50,
 }));
 
-const { actions, dump, seedPrompt, seedWrite, syncAt } =
+const { actions, audit, dump, exec, seedPrompt, seedWrite, syncAt } =
   growthActionTestSupport(testDb);
 
 const create = (targets?: GrowthActionCreate["targets"]) =>
@@ -159,6 +159,29 @@ describe("createAction", () => {
       create([{ kind: "prompt", promptId: "foreign" }]),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await actions()).toEqual([]);
+  });
+
+  it("gives a page and the page it redirects to one optimize action", async () => {
+    await audit("a1", 1, {});
+    await exec(`INSERT INTO audit_pages (id, audit_id, url, redirect_url)
+      VALUES ('page', 'a1', 'https://openseo.so/old', 'https://openseo.so/new')`);
+    const optimize = (url: string) =>
+      GrowthActionService.createAction({
+        projectId: "project",
+        organizationId: "organization",
+        actor: { kind: "user", userId: "person", label: null },
+        type: "optimize",
+        title: "Improve the page",
+        opportunity: "high",
+        effort: "small",
+        targets: [{ kind: "page", url }],
+      });
+
+    const first = await optimize("https://openseo.so/old");
+    const second = await optimize("https://openseo.so/new");
+
+    expect(await actions()).toHaveLength(1);
+    expect(second).toEqual({ actionId: first.actionId, alreadyExists: true });
   });
 });
 

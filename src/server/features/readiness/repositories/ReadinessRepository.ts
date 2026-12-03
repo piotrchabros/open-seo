@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
 import { containsText } from "@/db/containsText";
@@ -331,10 +331,25 @@ async function listAudits(
   });
 }
 
-/** Checked results, newest audit first, keeping only the latest per URL. */
+/**
+ * The newest checked result of each URL, newest audit first. The newest is
+ * picked in SQL before the limit, so repeated audits cannot crowd out URLs.
+ * `checkedAt` is when that audit finished, or started if it never finished.
+ */
 async function listLatestCheckedResults(projectId: string, limit = 500) {
-  const rows = await db
-    .select({ result: readinessResults })
+  const ranked = db
+    .select({
+      resultId: readinessResults.id,
+      checkedAt:
+        sql<string>`coalesce(${readinessAudits.completedAt}, ${readinessAudits.createdAt})`.as(
+          "checked_at",
+        ),
+      auditCreatedAt: readinessAudits.createdAt,
+      auditId: readinessAudits.id,
+      n: sql<number>`row_number() over (partition by ${readinessResults.url} order by ${readinessAudits.createdAt} desc, ${readinessAudits.id} desc)`.as(
+        "n",
+      ),
+    })
     .from(readinessResults)
     .innerJoin(
       readinessAudits,
@@ -346,17 +361,23 @@ async function listLatestCheckedResults(projectId: string, limit = 500) {
         eq(readinessResults.status, "checked"),
       ),
     )
+    .as("ranked");
+  const rows = await db
+    .select({ result: readinessResults, checkedAt: ranked.checkedAt })
+    .from(ranked)
+    .innerJoin(readinessResults, eq(readinessResults.id, ranked.resultId))
+    .where(eq(ranked.n, 1))
     .orderBy(
-      desc(readinessAudits.createdAt),
-      desc(readinessAudits.id),
+      desc(ranked.auditCreatedAt),
+      desc(ranked.auditId),
       readinessResults.url,
     )
     .limit(limit);
-  const seen = new Set<string>();
-  const latest = rows
-    .map((r) => r.result)
-    .filter((r) => !seen.has(r.url) && seen.add(r.url));
-  return attachChecks(latest);
+  const withChecks = await attachChecks(rows.map((r) => r.result));
+  return withChecks.map((result, i) => ({
+    ...result,
+    checkedAt: rows[i].checkedAt,
+  }));
 }
 
 export const ReadinessRepository = {

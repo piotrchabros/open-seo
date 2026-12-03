@@ -186,9 +186,12 @@ async function readIndexing(projectId: string): Promise<Collected> {
   const items = await ContentRepository.listForRules(projectId);
   const checked = items.filter(
     (item) => isLive(item.status) && item.indexState !== null,
-  ).length;
-  return checked > 0
-    ? inputOnly("indexing", "used", checked)
+  );
+  return checked.length > 0
+    ? inputOnly("indexing", "used", checked.length, {
+        to: sortBy(checked, (item) => item.indexCheckedAt ?? "").at(-1)
+          ?.indexCheckedAt,
+      })
     : inputOnly("indexing", "missing", null);
 }
 

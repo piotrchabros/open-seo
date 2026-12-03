@@ -1,7 +1,7 @@
 import { groupBy, sortBy, uniqueBy } from "remeda";
 import {
   listTopCitedPages,
-  listWindowSourcePrompts,
+  listWindowCitingAnswers,
 } from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
 import { getPromptBrandTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { BrandAnalysisRepository } from "@/server/features/brand-analysis/repositories/BrandAnalysisRepository";
@@ -28,6 +28,7 @@ import {
 import {
   contentCandidates,
   contentSourceKey,
+  isLive,
   optimizeUrlsToCheck,
   type PromptVisibility,
 } from "./contentFindings";
@@ -56,11 +57,12 @@ type Tally = Awaited<ReturnType<typeof getPromptBrandTallies>>[number];
  * The state of every content, schema, audit, cited page, topic and brand
  * statement finding the project can judge, as action candidates. A finding
  * that is not returned has no verdict; it was not withdrawn. Rules only: no
- * model and no provider call.
+ * model and no provider call. `publishedAt` dates each live content item.
  */
-export async function importFindings(
-  projectId: string,
-): Promise<ActionCandidate[]> {
+export async function importFindings(projectId: string): Promise<{
+  candidates: ActionCandidate[];
+  publishedAt: Map<string, string>;
+}> {
   const [
     storedActions,
     sources,
@@ -208,17 +210,23 @@ export async function importFindings(
   // A finding nobody imported yet counts only while it is reported, or when a
   // person dismissed it. One marked done joins an action but never creates one.
   const actionKeys = new Set(keyByActionId.values());
-  return mergeByKey(
-    candidates.filter((candidate) =>
-      candidate.sources.every(
-        (source) =>
-          known.has(source.sourceKey) ||
-          source.state === "open" ||
-          source.closedAs === "dismissed" ||
-          (source.closedAs === "done" && actionKeys.has(candidate.dedupeKey)),
-      ),
+  const counted = candidates.filter((candidate) =>
+    candidate.sources.every(
+      (source) =>
+        known.has(source.sourceKey) ||
+        source.state === "open" ||
+        source.closedAs === "dismissed" ||
+        (source.closedAs === "done" && actionKeys.has(candidate.dedupeKey)),
     ),
   );
+  return {
+    candidates: mergeByKey(counted),
+    publishedAt: new Map(
+      items.flatMap(({ id, status, publishedAt }) =>
+        isLive(status) && publishedAt ? [[id, publishedAt] as const] : [],
+      ),
+    ),
+  };
 }
 
 const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
@@ -249,19 +257,12 @@ async function loadPageCitations(projectId: string, urlKeys: Set<string>) {
   const wanted = pages.filter((page) =>
     urlKeys.has(actionUrlKey(page.url) ?? ""),
   );
-  const prompts = await listWindowSourcePrompts(
-    {
-      projectId,
-      start,
-      end,
-      branded: "all",
-      competitorGap: false,
-      groupBy: "url",
-    },
+  const answers = await listWindowCitingAnswers(
+    { projectId, start, end },
     wanted.map((page) => page.url),
   );
   return {
-    citations: citationsByUrlKey(wanted, prompts),
+    citations: citationsByUrlKey(wanted, answers),
     citationsComplete: pages.length < MAX_CITED_PAGES,
     from,
   };
@@ -345,14 +346,21 @@ export function promptVisibility(tallies: Tally[]): PromptVisibility {
 export function mergeByKey(candidates: ActionCandidate[]): ActionCandidate[] {
   const groups = Object.values(groupBy(candidates, (row) => row.dedupeKey));
   return sortBy(groups, ([first]) => first.dedupeKey).map((group) => {
-    const ranked = sortBy(
-      group,
-      (row) => STATE_RANK[row.sources[0].state],
-      (row) => row.sources[0].sourceKey,
-    );
+    const rankOf = (row: ActionCandidate) => STATE_RANK[row.sources[0].state];
+    const ranked = sortBy(group, rankOf, (row) => row.sources[0].sourceKey);
+    // A solved or closed source must not rate one that is still open.
+    const peers = ranked.filter((row) => rankOf(row) === rankOf(ranked[0]));
+    const known = (factor: keyof ActionCandidate["factors"]) =>
+      peers.find((row) => row.factors[factor] !== null)?.factors[factor] ??
+      null;
     const itemIds = ranked.flatMap((row) => row.contentItemId ?? []);
     return {
       ...ranked[0],
+      factors: {
+        demand: known("demand"),
+        gap: known("gap"),
+        business: known("business"),
+      },
       contentItemId: sortBy(itemIds, (id) => id)[0],
       sources: ranked.flatMap((row) => row.sources),
       targets: uniqueBy(

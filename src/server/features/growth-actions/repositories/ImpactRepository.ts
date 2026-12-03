@@ -12,7 +12,6 @@ import {
   lt,
   max,
   min,
-  notExists,
   or,
   sql,
 } from "drizzle-orm";
@@ -37,6 +36,7 @@ import type { IMPACT_METRICS } from "@/types/schemas/growthActions";
 import {
   awaitsMeasuredStatus,
   hasDueMeasurement,
+  hasNoMeasurement,
 } from "./ImpactComparisonRepository";
 import { atEvent, type Tx } from "./growthActionSourceWrites";
 
@@ -247,15 +247,6 @@ async function listDueProjects(limit: number) {
     .limit(limit);
 }
 
-function hasNoMeasurement() {
-  return notExists(
-    db
-      .select({ id: growthActionMeasurements.id })
-      .from(growthActionMeasurements)
-      .where(eq(growthActionMeasurements.baselineId, growthActionBaselines.id)),
-  );
-}
-
 // Pending rows bound the retries: they close once the search grace has passed.
 function awaitsSearchValues() {
   return isNull(growthActionBaselines.searchFinalizedAt);
@@ -356,6 +347,7 @@ async function getBaseline(projectId: string, actionId: string) {
         weeks: m.weeks,
         beforeValue: m.beforeValue,
         beforeSample: m.beforeSample,
+        reason: m.reason,
       },
     })
     .from(b)

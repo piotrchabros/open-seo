@@ -2,6 +2,7 @@
 import { groupBy, sortBy } from "remeda";
 import {
   countWindowRuns,
+  getMetricTallies,
   getPromptBrandTallies,
 } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { loadAiVisibilityMetrics } from "@/server/features/ai-visibility/services/aiVisibilityMetrics";
@@ -18,6 +19,7 @@ import {
   actionKeyOptimize,
   actionUrlKey,
 } from "@/shared/action-keys";
+import { aiEngineList } from "@/shared/ai-visibility";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import { loadPageKeys } from "./pageKeys";
 import {
@@ -84,22 +86,32 @@ export async function readAiVisibility(
   if (everRan === 0) return none("missing", null);
 
   const { start: split, end } = aiDayWindow(current.from, current.to);
-  const [metrics, before, changes, tallies, prompts, competitors, items, keys] =
-    await Promise.all([
-      loadAiVisibilityMetrics({ projectId, ...current }),
-      loadAiVisibilityMetrics({ projectId, ...previous }),
-      loadAiPromptChanges({
-        projectId,
-        start: aiDayWindow(previous.from, previous.to).start,
-        split,
-        end,
-      }),
-      getPromptBrandTallies({ projectId, start: split, end }),
-      PromptClassificationRepository.listForProject(projectId),
-      ProjectContextRepository.listCompetitors(projectId),
-      ContentRepository.listForRules(projectId),
-      loadPageKeys(projectId),
-    ]);
+  const [
+    metrics,
+    before,
+    changes,
+    tallies,
+    engineTallies,
+    prompts,
+    competitors,
+    items,
+    keys,
+  ] = await Promise.all([
+    loadAiVisibilityMetrics({ projectId, ...current }),
+    loadAiVisibilityMetrics({ projectId, ...previous }),
+    loadAiPromptChanges({
+      projectId,
+      start: aiDayWindow(previous.from, previous.to).start,
+      split,
+      end,
+    }),
+    getPromptBrandTallies({ projectId, start: split, end }),
+    getMetricTallies({ projectId, start: split, end }),
+    PromptClassificationRepository.listForProject(projectId),
+    ProjectContextRepository.listCompetitors(projectId),
+    ContentRepository.listForRules(projectId),
+    loadPageKeys(projectId),
+  ]);
   if (metrics.overall.answers === 0) return none("empty", 0);
 
   const tracked = new Set(competitors.map((row) => row.domain));
@@ -110,6 +122,10 @@ export async function readAiVisibility(
     metrics.byPrompt.flatMap((row) =>
       row.promptId ? [[row.promptId, row.answers] as const] : [],
     ),
+  );
+  const enginesByPrompt = groupBy(
+    engineTallies.filter((row) => row.answered > 0),
+    (row) => row.promptId,
   );
   const talliesByPrompt = groupBy(
     tallies.filter((row) => row.own || tracked.has(row.domain)),
@@ -200,7 +216,10 @@ export async function readAiVisibility(
           fromDate: current.from,
           observedAt: seenAt,
           sampleSize: answers,
-          engines: null,
+          engines:
+            aiEngineList(
+              (enginesByPrompt[promptId] ?? []).map((row) => row.engine),
+            ) || null,
           href: `/p/${projectId}/ai-visibility/prompts/${promptId}`,
         },
       ],
@@ -282,6 +301,19 @@ export async function readAiVisibility(
     );
   }
 
+  // Solved needs proof: your brand is named for the live prompt, and no answer
+  // of the window failed. A drop is never proven solved from two windows.
+  const failedPrompts = new Set(
+    engineTallies.flatMap((row) => (row.failed > 0 ? row.promptId : [])),
+  );
+  const cleared = Object.entries(talliesByPrompt).flatMap(([promptId, rows]) =>
+    live.has(promptId) &&
+    !failedPrompts.has(promptId) &&
+    (promptVisibility(rows).own ?? 0) > 0
+      ? [`signal:ai-gap:${promptId}`]
+      : [],
+  );
+
   const ranked = sortBy(
     found,
     [(row) => row.candidate.factors.gap ?? 0, "desc"],
@@ -304,5 +336,6 @@ export async function readAiVisibility(
       "signal:citation-drop:",
       ...(before.runs > 0 ? ["signal:visibility-drop:"] : []),
     ],
+    cleared,
   };
 }

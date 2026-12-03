@@ -337,6 +337,66 @@ export async function listCitingAnswers(input: {
   }));
 }
 
+/** The newest answer per (url, prompt, engine) that cites one of the exact urls. */
+export async function listWindowCitingAnswers(
+  input: { projectId: string; start: string; end: string },
+  urls: string[],
+): Promise<
+  {
+    url: string;
+    promptId: string;
+    engine: AiEngine;
+    observationId: string;
+    answeredAt: string;
+  }[]
+> {
+  const answers = [];
+  for (let offset = 0; offset < urls.length; offset += KEY_CHUNK) {
+    const ranked = db
+      .select({
+        url: aiSources.url,
+        promptId: aiObservations.promptId,
+        engine: aiObservations.engine,
+        observationId: aiObservations.id,
+        collectedAt: aiObservations.collectedAt,
+        runCreatedAt: aiRuns.createdAt,
+        n: sql<number>`row_number() over (partition by ${aiSources.url}, ${aiObservations.promptId}, ${aiObservations.engine} order by ${aiRuns.createdAt} desc, ${aiObservations.id} desc)`.as(
+          "n",
+        ),
+      })
+      .from(aiSources)
+      .innerJoin(aiObservations, eq(aiObservations.id, aiSources.observationId))
+      .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+      .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+      .where(
+        and(
+          ...filters({ ...input, branded: "all", competitorGap: false }),
+          answered,
+          notGoogleRedirect,
+          inArray(aiSources.url, urls.slice(offset, offset + KEY_CHUNK)),
+        ),
+      )
+      .as("ranked");
+    answers.push(
+      ...(await db
+        .select({
+          url: ranked.url,
+          promptId: ranked.promptId,
+          engine: ranked.engine,
+          observationId: ranked.observationId,
+          collectedAt: ranked.collectedAt,
+          runCreatedAt: ranked.runCreatedAt,
+        })
+        .from(ranked)
+        .where(eq(ranked.n, 1))),
+    );
+  }
+  return answers.map(({ collectedAt, runCreatedAt, ...answer }) => ({
+    ...answer,
+    answeredAt: collectedAt ?? runCreatedAt,
+  }));
+}
+
 /** Brand domains matched in the window's answers, for source ownership. */
 export async function listWindowBrandDomains(
   input: AiResultsWindow,

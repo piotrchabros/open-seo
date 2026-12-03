@@ -1,6 +1,9 @@
 // Pure: turns checked cited pages into outreach candidates, one per page.
-import { sortBy } from "remeda";
-import type { listTopCitedPages } from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
+import { sortBy, uniqueBy } from "remeda";
+import type {
+  listTopCitedPages,
+  listWindowCitingAnswers,
+} from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
 import type { GrowthActionImportRepository } from "@/server/features/growth-actions/repositories/growthActionImportRepository";
 import type {
   ActionCandidate,
@@ -8,22 +11,26 @@ import type {
   CandidateTarget,
 } from "@/server/features/growth-actions/types";
 import { actionKeyOutreach, actionUrlKey } from "@/shared/action-keys";
+import { AI_ENGINE_LABELS, aiEngineList } from "@/shared/ai-visibility";
 import type { ActionSourceState } from "@/types/schemas/growthActions";
 import { clamp } from "./auditFindings";
 
 const SMALL_SAMPLE_ANSWERS = 10;
 const MAX_PROMPT_TARGETS = 10;
 const MAX_NAMED_COMPETITORS = 5;
+const MAX_ANSWERS = 3;
 
 type CitedPageRow = Awaited<
   ReturnType<typeof GrowthActionImportRepository.listCitedPageFindings>
 >[number];
 type TopCitedPage = Awaited<ReturnType<typeof listTopCitedPages>>[number];
+type CitingAnswer = Awaited<ReturnType<typeof listWindowCitingAnswers>>[number];
 
 type PageCitations = {
   answers: number;
   lastCitedAt: string;
-  promptIds: Set<string>;
+  /** The newest answer per url spelling, prompt and engine. */
+  citing: CitingAnswer[];
 };
 /** A prompt that is still asked; `priority` is 1 to 5. */
 type CitingPrompt = { id: string; text: string; priority: number | null };
@@ -50,7 +57,7 @@ export function outreachUrlKeys(rows: CitedPageRow[]): Set<string> {
 /** Citations per `actionUrlKey`, from rows that group urls only roughly. */
 export function citationsByUrlKey(
   pages: TopCitedPage[],
-  prompts: { key: string; promptId: string }[],
+  answers: CitingAnswer[],
 ): Map<string, PageCitations> {
   const byKey = new Map<string, PageCitations>();
   for (const page of pages) {
@@ -64,11 +71,11 @@ export function citationsByUrlKey(
         seen && seen.lastCitedAt > page.lastCitedAt
           ? seen.lastCitedAt
           : page.lastCitedAt,
-      promptIds: seen?.promptIds ?? new Set(),
+      citing: seen?.citing ?? [],
     });
   }
-  for (const { key, promptId } of prompts) {
-    byKey.get(actionUrlKey(key) ?? "")?.promptIds.add(promptId);
+  for (const answer of answers) {
+    byKey.get(actionUrlKey(answer.url) ?? "")?.citing.push(answer);
   }
   return byKey;
 }
@@ -106,10 +113,49 @@ function targetsOf(prompts: CitingPrompt[]): CandidateTarget[] {
   }));
 }
 
+/**
+ * The newest answers of the most important prompts. The key is the prompt and
+ * engine, so a newer answer replaces the stored one instead of adding a row.
+ */
+function answerEvidence(
+  sourceKey: string,
+  citations: PageCitations,
+  prompts: CitingPrompt[],
+  projectId: string,
+): CandidateEvidence[] {
+  const answers = prompts.flatMap((prompt) =>
+    uniqueBy(
+      sortBy(
+        citations.citing.filter((answer) => answer.promptId === prompt.id),
+        (answer) => answer.engine,
+        [(answer) => answer.answeredAt, "desc"],
+        (answer) => answer.observationId,
+      ),
+      (answer) => answer.engine,
+    ).map((answer) => ({ ...answer, prompt })),
+  );
+  return answers.slice(0, MAX_ANSWERS).map((answer, i) => ({
+    evidenceKey: `answer:${answer.promptId}:${answer.engine}:${sourceKey}`,
+    sourceKey,
+    position: 2 + i,
+    kind: "answer",
+    label: answer.prompt.text.slice(0, 300),
+    valueText: "Cites this page",
+    provenance: "measured",
+    fromDate: null,
+    observedAt: answer.answeredAt,
+    sampleSize: null,
+    engines: AI_ENGINE_LABELS[answer.engine],
+    href: `/p/${projectId}/ai-visibility/prompts/${answer.promptId}`,
+    observationId: answer.observationId,
+  }));
+}
+
 function evidenceOf(
   row: CitedPageRow,
   sourceKey: string,
   citations: PageCitations,
+  prompts: CitingPrompt[],
   input: CitedPageInput,
 ): CandidateEvidence[] {
   return [
@@ -138,9 +184,11 @@ function evidenceOf(
       fromDate: input.from,
       observedAt: citations.lastCitedAt,
       sampleSize: citations.answers,
-      engines: null,
+      engines:
+        aiEngineList(citations.citing.map((answer) => answer.engine)) || null,
       href: `/p/${input.projectId}/ai-visibility?tab=citations`,
     },
+    ...answerEvidence(sourceKey, citations, prompts, input.projectId),
   ];
 }
 
@@ -157,8 +205,9 @@ function candidateOf(
 
   const sourceKey = `cited:${row.urlKey}`;
   const label = `Get your brand listed on ${row.domain}: ${row.title || row.url}`;
+  const citingIds = new Set(citations?.citing.map((answer) => answer.promptId));
   const prompts = sortBy(
-    input.prompts.filter((prompt) => citations?.promptIds.has(prompt.id)),
+    input.prompts.filter((prompt) => citingIds.has(prompt.id)),
     [(prompt) => prompt.priority ?? 0, "desc"],
     (prompt) => prompt.id,
   );
@@ -195,7 +244,9 @@ function candidateOf(
       },
     ],
     targets: targetsOf(prompts),
-    evidence: citations ? evidenceOf(row, sourceKey, citations, input) : [],
+    evidence: citations
+      ? evidenceOf(row, sourceKey, citations, prompts, input)
+      : [],
   };
 }
 

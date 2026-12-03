@@ -1,5 +1,9 @@
+/* eslint-disable max-lines -- one suite for the content and schema import, sharing its seeding helpers */
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { growthActions, growthActionSources } from "@/db/schema";
+import { changeStatus } from "./changeStatus";
 import {
+  actionValues,
   day,
   everyStatus,
   growthActionTestSupport,
@@ -309,6 +313,23 @@ describe("content recommendations", () => {
     }
   });
 
+  it("rates a page by what any of its open recommendations knows", async () => {
+    await item("a", "published");
+    await item("b", "published");
+    await exec("UPDATE content_items SET publication_url = 'https://x.com/p'");
+    await rec("optimize", null, "a");
+    await rec("optimize", "prompt", "b");
+    const PAGE = "optimize:page:x.com/p";
+
+    await syncAt(2);
+    expect(await action(PAGE)).toMatchObject({ factorDemand: 0.2 });
+
+    // A closed recommendation says nothing about the open one.
+    await personCloses("optimize-b", "dismissed", 3);
+    await syncAt(4);
+    expect(await action(PAGE)).toMatchObject({ factorDemand: null });
+  });
+
   it("returns an action dismissed at its source once the priority rises, for good", async () => {
     await rec("write", "prompt", null);
     await syncAt(2);
@@ -358,6 +379,74 @@ describe("content recommendations", () => {
       await syncAt(5);
 
       expect(await snapshot()).toEqual(before);
+    },
+  );
+});
+
+describe("a kept content action with a linked article", () => {
+  const KEY = "content:user:own";
+
+  /** Kept on day 2, after the analysis reported `signals` open signals. */
+  const keep = async (signals: number) => {
+    await item("article", "ready");
+    await testDb.db.insert(growthActions).values(
+      actionValues("own", {
+        dedupeKey: KEY,
+        origin: "user",
+        status: "in_progress",
+        contentItemId: "article",
+        statusChangedAt: day(2),
+      }),
+    );
+    if (signals === 0) return;
+    await testDb.db.insert(growthActionSources).values({
+      id: "signal",
+      projectId: "project",
+      actionId: "own",
+      kind: "analysis_signal",
+      state: "open",
+      sourceKey: "signal:ai-gap:prompt",
+      label: "Gap",
+      lastSeenAt: day(1),
+    });
+  };
+  const publish = (n: number) =>
+    exec(
+      `UPDATE content_items SET status = 'published', published_at = '${day(n)}'`,
+    );
+
+  it.each([
+    ["no source", 0, day(6)],
+    // The signal lags behind, so its problem is not marked as solved.
+    ["an open signal", 1, null],
+  ])(
+    "is done once it is published, with %s, and stays reopened",
+    async (_, signals, problemResolvedAt) => {
+      await keep(signals);
+      await syncAt(4);
+      expect(await statuses()).toEqual({ [KEY]: "in_progress" });
+
+      await publish(5);
+      await syncAt(6);
+      expect(await action(KEY)).toMatchObject({
+        status: "done",
+        doneAt: day(6),
+        resolvedAutomatically: true,
+        problemResolvedAt,
+      });
+
+      vi.setSystemTime(day(7));
+      await changeStatus({
+        projectId: "project",
+        actionIds: ["own"],
+        to: "open",
+        actor: PERSON,
+      });
+      await syncAt(8);
+      expect(await moves(KEY)).toEqual([
+        "done:resolved_automatically",
+        "open:reopened",
+      ]);
     },
   );
 });
@@ -432,24 +521,31 @@ describe("schema recommendations", () => {
     await setStage("www", "resolved", 6);
     await syncAt(7);
     expect(await statuses()).toEqual({ [PAGE]: "done" });
-  });
 
-  it("completes an action once when its last unresolved source is deleted", async () => {
-    const PAGE = "schema:Article:openseo.so/a";
-    await schema("bare", "deploy", "https://openseo.so/a");
-    await schema("www", "deploy", "https://www.openseo.so/a");
-    await syncAt(2);
-    await userSets(PAGE, "open", 3);
-    await setStage("bare", "resolved", 4);
-    await syncAt(5);
-
-    await exec("DELETE FROM schema_recommendations WHERE id = 'www'");
-    await syncAt(6);
-    expect(await moves(PAGE)).toEqual(["done:resolved_automatically"]);
-
-    // The same resolved source must not undo a user's reopening.
-    await userSets(PAGE, "open", 7);
-    await syncAt(8);
+    // The same resolved sources must not undo a user's reopening.
+    await userSets(PAGE, "open", 8);
+    await syncAt(9);
     expect(await statuses()).toEqual({ [PAGE]: "open" });
   });
+
+  it.each(["open", "dismissed"] as const)(
+    "resolves nothing when the last unresolved source is deleted (%s)",
+    async (status) => {
+      const PAGE = "schema:Article:openseo.so/a";
+      await schema("bare", "deploy", "https://openseo.so/a");
+      await schema("www", "deploy", "https://www.openseo.so/a");
+      await syncAt(2);
+      await userSets(PAGE, status, 3);
+      await setStage("bare", "resolved", 4);
+      await syncAt(5);
+
+      await exec("DELETE FROM schema_recommendations WHERE id = 'www'");
+      await syncAt(6);
+
+      expect(await action(PAGE)).toMatchObject({
+        status,
+        problemResolvedAt: null,
+      });
+    },
+  );
 });

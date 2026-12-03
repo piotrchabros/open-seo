@@ -1,8 +1,10 @@
 import type { WorkflowStep } from "cloudflare:workers";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   aiMatches,
+  contentItems,
+  rankSnapshots,
   aiObservations,
   aiPrompts,
   aiRuns,
@@ -12,7 +14,9 @@ import {
   day,
   growthActionTestSupport,
 } from "@/server/features/growth-actions/services/growthActionTestSupport";
+import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
 import type { GscSearchAnalyticsRequest } from "@/server/lib/gscClient";
+import { collectSource } from "./analysisCandidates";
 import { GrowthAnalysisService } from "./GrowthAnalysisService";
 import { runGrowthAnalysisJob } from "./growthAnalysisJob";
 
@@ -53,7 +57,9 @@ vi.mock("@/server/lib/gscClient", () => ({
 }));
 
 const { db } = h.testDb;
-const { seedPrompt, statuses } = growthActionTestSupport(h.testDb);
+const { seedPrompt, seedRankChecks, statuses, dump } = growthActionTestSupport(
+  h.testDb,
+);
 
 const step = {
   do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
@@ -188,6 +194,12 @@ it("withdraws a visibility drop once its prompt recovers, while ten other prompt
     "content:prompt:recovered": "proposed",
     "content:prompt:falling": "proposed",
   });
+  // Both engines were asked, so the evidence names them for the AI Agent.
+  const evidence = (await dump()).evidence;
+  expect(evidence.length).toBeGreaterThan(0);
+  expect(evidence.map((row) => row.engines)).toEqual(
+    evidence.map(() => "ChatGPT, Gemini"),
+  );
 
   // The ten biggest moves are now gains of other prompts.
   await setMentioned(true, answers("now", "recovered"));
@@ -199,4 +211,51 @@ it("withdraws a visibility drop once its prompt recovers, while ten other prompt
     "content:prompt:recovered": "no_longer_applies",
     "content:prompt:falling": "proposed",
   });
+});
+
+it("gives a ranking drop the key event rate of its page", async () => {
+  await seedRankChecks([
+    [10, 3, 3],
+    [19, 15, 15],
+  ]);
+  await db.update(rankSnapshots).set({ url: "https://openseo.so/pricing" });
+  // Snapshots are stamped with the clock; the compared days are 9 days apart.
+  for (const n of [10, 19])
+    await db
+      .update(rankSnapshots)
+      .set({ checkedAt: toRankTrackingTimestamp(new Date(day(n))) })
+      .where(eq(rankSnapshots.runId, `openseo.so-${n}`));
+
+  const { candidates } = await collectSource("project", "rank_tracking", {
+    now: day(20),
+    rates: { "openseo.so/pricing": 0.9 },
+  });
+
+  expect(candidates[0].factors.business).toBe(0.9);
+});
+
+it("dates the indexing input by the newest index check", async () => {
+  const item = (id: string, indexCheckedAt: string) => ({
+    id,
+    projectId: "project",
+    origin: "prompt" as const,
+    authorId: "person",
+    createdAt: day(1),
+    updatedAt: day(1),
+    title: id,
+    status: "published" as const,
+    indexState: "indexed" as const,
+    indexCheckedAt,
+  });
+  await h.testDb.client.execute(
+    "INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES ('person', 'Person', 'person@openseo.so', 1, 0, 0)",
+  );
+  await db.insert(contentItems).values([item("a", day(5)), item("b", day(12))]);
+
+  const { input } = await collectSource("project", "indexing", {
+    now: day(20),
+    rates: {},
+  });
+
+  expect(input).toMatchObject({ status: "used", toDate: day(12).slice(0, 10) });
 });

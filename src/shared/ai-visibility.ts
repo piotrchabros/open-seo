@@ -4,6 +4,7 @@ import {
   SERP_LANGUAGE_OPTIONS,
 } from "@/shared/keyword-locations";
 import { supportsWebSearchCountry } from "@/shared/prompt-search-countries";
+import { keys } from "remeda";
 
 export type AiEngine =
   | "chatgpt"
@@ -20,6 +21,14 @@ export const AI_ENGINE_LABELS: Record<AiEngine, string> = {
   claude: "Claude",
   perplexity: "Perplexity",
 };
+/** Distinct engine labels in the fixed engine order, as one text. */
+export function aiEngineList(engines: Iterable<AiEngine>): string {
+  const set = new Set(engines);
+  return keys(AI_ENGINE_LABELS)
+    .filter((engine) => set.has(engine))
+    .map((engine) => AI_ENGINE_LABELS[engine])
+    .join(", ");
+}
 /**
  * Engines DataForSEO has no LLM Scraper for. Their answers come from the live
  * LLM Responses API, at live API pricing. Each name is also its API model slug.

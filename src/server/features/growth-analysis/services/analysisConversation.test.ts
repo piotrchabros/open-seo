@@ -5,6 +5,7 @@ import type { UIMessage } from "ai";
 import { beforeEach, expect, it, vi } from "vitest";
 import { Markdown } from "@/client/components/Markdown";
 import {
+  growthActionEvidence,
   growthActions,
   growthAnalyses,
   growthAnalysisActions,
@@ -136,7 +137,31 @@ it.each([
   const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map(([, href]) => href);
   expect(hrefs).toHaveLength(2);
   expect(hrefs.every((href) => href.startsWith(ACTIONS_URL))).toBe(true);
-  expect(html.match(/<td/g)).toHaveLength(6);
+  expect(html.match(/<td/g)).toHaveLength(7);
+});
+
+it("states the answers, engines and period behind an AI finding", async () => {
+  await seedAnalysis(["Win the prompt"]);
+  await db.insert(growthActionEvidence).values({
+    id: "evidence-1",
+    actionId: "action-1",
+    evidenceKey: "signal:ai-gap:p:competitor",
+    position: 0,
+    kind: "metric",
+    label: "AI visibility for this prompt",
+    valueText: "x",
+    provenance: "measured",
+    fromDate: "2026-02-21",
+    observedAt: "2026-03-20T00:00:00.000Z",
+    sampleSize: 3,
+    engines: "ChatGPT, Gemini",
+  });
+
+  await discuss();
+
+  expect(JSON.stringify(h.importTranscript.mock.calls)).toContain(
+    "3 answers, ChatGPT, Gemini, 2026-02-21 to 2026-03-20",
+  );
 });
 
 it("refuses another project's analysis without opening a chat", async () => {

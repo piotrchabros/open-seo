@@ -10,7 +10,10 @@ import {
   schemaChecks,
   schemaRecommendations,
 } from "@/db/schema";
-import type { UserActionStatus } from "@/types/schemas/growthActions";
+import {
+  changeGrowthActionStatusSchema,
+  type UserActionStatus,
+} from "@/types/schemas/growthActions";
 import { GrowthActionService } from "./GrowthActionService";
 import {
   actionValues,
@@ -357,4 +360,15 @@ it("reports changed and skipped in bulk and never touches another project", asyn
   expect(edited.changed).toBe(2);
   expect(edited.skipped).toMatchObject([{ actionId: "foreign" }]);
   expect(await actions("other")).toEqual(before);
+});
+
+it("accepts a note of at most 500 characters", () => {
+  const accepts = (length: number) =>
+    changeGrowthActionStatusSchema.safeParse({
+      projectId: "project",
+      actionIds: ["action"],
+      to: "dismissed",
+      note: "n".repeat(length),
+    }).success;
+  expect([accepts(500), accepts(501)]).toEqual([true, false]);
 });

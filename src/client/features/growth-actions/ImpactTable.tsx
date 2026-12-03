@@ -96,15 +96,21 @@ export function ImpactTable({
             <p className="break-words" data-ph-mask>
               {row.original.targetLabel}
             </p>
-            <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
-              {METRIC_LABELS[row.original.metric]}
-              {row.original.provisional ? (
-                <Badge variant="outline">provisional</Badge>
-              ) : null}
-              {row.original.targetRemoved ? (
-                <Badge variant="warning">{ACTION_LABELS.removed}</Badge>
-              ) : null}
-            </div>
+            {row.original.metric ||
+            row.original.provisional ||
+            row.original.targetRemoved ? (
+              <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+                {row.original.metric
+                  ? METRIC_LABELS[row.original.metric]
+                  : null}
+                {row.original.provisional ? (
+                  <Badge variant="outline">provisional</Badge>
+                ) : null}
+                {row.original.targetRemoved ? (
+                  <Badge variant="warning">{ACTION_LABELS.removed}</Badge>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ),
       },
@@ -139,7 +145,7 @@ export function ImpactTable({
     columns,
     withSorting: true,
     withPagination: true,
-    getRowId: (row) => `${row.baselineId}:${row.metric}:${row.targetKey}`,
+    getRowId: (row) => `${row.baselineId}:${row.metric ?? ""}:${row.targetKey}`,
     initialState: {
       pagination: { pageIndex: 0, pageSize: 25 },
     },
@@ -191,7 +197,7 @@ export function ImpactTable({
             r.supersededAt ? "Yes" : "No",
             r.targetLabel,
             r.targetRemoved ? "Yes" : "No",
-            METRIC_LABELS[r.metric],
+            r.metric ? METRIC_LABELS[r.metric] : null,
             c.weeks,
             MEASUREMENT_STATUS_LABELS[c.status],
             c.reason ? MEASUREMENT_REASON_LABELS[c.reason] : null,
