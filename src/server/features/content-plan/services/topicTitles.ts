@@ -1,9 +1,11 @@
+import { env } from "cloudflare:workers";
 import { sort, sortBy } from "remeda";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
 import { ContentService } from "@/server/features/content/services/ContentService";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
+import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
 import { AppError } from "@/server/lib/errors";
 import { parseKeyphrase } from "@/shared/article-check/keyphrase";
 import { languageFor } from "@/shared/article-check/language";
@@ -11,9 +13,18 @@ import {
   CONTENT_MAX_BRIEF_CHARS,
   normalizeKeyphrase,
 } from "@/types/schemas/content";
-import type { TitleSuggestion, TopicTitles } from "@/types/schemas/contentPlan";
+import type {
+  PolishedTopicTitles,
+  TitleSuggestion,
+  TopicTitles,
+} from "@/types/schemas/contentPlan";
 import { ContentTopicService } from "./ContentTopicService";
 import { isQuestion } from "./topicBrief";
+import {
+  POLISH_CALL_MAX_USD,
+  canPolishTitles,
+  polishTitles,
+} from "./topicTitlePolish";
 
 type Customer = BillingCustomerContext & { projectId: string };
 
@@ -53,19 +64,15 @@ function titleFor(keyword: string, index: number, languageCode: string) {
   return title.length > MAX_TITLE_CHARS ? capitalised : title;
 }
 
-/** Up to three titles from the topic's stored keywords; buys nothing. */
-async function getTopicTitles(input: {
-  projectId: string;
-  topicId: string;
-}): Promise<TopicTitles> {
-  const { projectId, topicId } = input;
+/** Up to three rule titles from the topic's stored keywords; buys nothing. */
+async function loadTitles(projectId: string, topicId: string) {
   const market = await ContentTopicService.marketOf(projectId);
   const [topics, keywords] = await Promise.all([
     ContentTopicRepository.listTopics(projectId),
     ContentTopicRepository.listKeywords(projectId, market),
   ]);
-  if (!topics.some((t) => t.id === topicId))
-    throw new AppError("NOT_FOUND", "Topic not found.");
+  const topic = topics.find((t) => t.id === topicId);
+  if (!topic) throw new AppError("NOT_FOUND", "Topic not found.");
 
   const rows = keywords
     .filter((k) => k.topicId === topicId)
@@ -97,8 +104,70 @@ async function getTopicTitles(input: {
   return {
     titles,
     volumesMissing: rows.every((r) => r.volume === null),
-    polishEstimateUsd: null,
+    topicName: topic.name,
+    languageCode: market.languageCode,
   };
+}
+
+/** Rule titles plus the cost bound of polishing them; buys nothing. */
+async function getTopicTitles(input: {
+  projectId: string;
+  topicId: string;
+}): Promise<TopicTitles> {
+  const { titles, volumesMissing } = await loadTitles(
+    input.projectId,
+    input.topicId,
+  );
+  return {
+    titles,
+    volumesMissing,
+    polishEstimateUsd:
+      titles.length > 0 && canPolishTitles(env) ? POLISH_CALL_MAX_USD : null,
+  };
+}
+
+/** Rewrites the rule titles with a language model; the cost is billed as used. */
+async function polishTopicTitles(input: {
+  customer: Customer;
+  topicId: string;
+  maxCostUsd: number;
+}): Promise<PolishedTopicTitles> {
+  const { customer, topicId, maxCostUsd } = input;
+  const { projectId } = customer;
+  const { titles, topicName, languageCode } = await loadTitles(
+    projectId,
+    topicId,
+  );
+  if (titles.length === 0)
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "This topic has no keywords to suggest titles from.",
+    );
+  if (!canPolishTitles(env))
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "No language model is set up to polish titles.",
+    );
+  if (Math.round(POLISH_CALL_MAX_USD * 1e6) > Math.round(maxCostUsd * 1e6))
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "The estimate changed. Review the new cost before starting.",
+    );
+
+  const [sections, competitors] = await Promise.all([
+    ProjectContextRepository.listSections(projectId),
+    ProjectContextRepository.listCompetitors(projectId),
+  ]);
+  return polishTitles({
+    customer,
+    languageCode,
+    topicName,
+    overview:
+      sections.find((section) => section.key === "business_overview")
+        ?.content ?? "",
+    competitors: competitors.slice(0, 5).map((c) => c.name ?? c.domain),
+    titles,
+  });
 }
 
 /**
@@ -160,4 +229,8 @@ async function createArticleFromTitle(input: {
   return { itemId };
 }
 
-export const TopicTitleService = { getTopicTitles, createArticleFromTitle };
+export const TopicTitleService = {
+  getTopicTitles,
+  polishTopicTitles,
+  createArticleFromTitle,
+};

@@ -1,7 +1,6 @@
 import { listPromptLabels } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { RESEARCH_LIMIT } from "@/server/features/ai-visibility/services/aiPromptResearch";
 import { AiVisibilityService } from "@/server/features/ai-visibility/services/AiVisibilityService";
-import { BrandAnalysisService } from "@/server/features/brand-analysis/services/BrandAnalysisService";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
 import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
@@ -18,7 +17,6 @@ import {
   completeAiResearchSetupTool,
   researchAiVisibilityPromptsTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
-import { createRecommendationFromGapTool } from "@/server/mcp/tools/brand-analysis-tools";
 import {
   createActionTool,
   updateActionTool,
@@ -45,9 +43,11 @@ import {
   describeAiSchedule,
   describeAiTracker,
   describeBrandAnalysis,
+  describeGapRecommendation,
   describeGrowthAnalysis,
   describeSiteAudit,
   describeSourceMetrics,
+  describeTitlePolish,
 } from "./samPaidApprovals";
 import {
   describeRankCheck,
@@ -110,20 +110,10 @@ export async function describeToolApproval(
       return describeSchemaDismissed(args);
     case "load_source_domain_metrics":
       return describeSourceMetrics(args);
-    case "create_recommendation_from_gap": {
-      const { projectId, topicId } = parseInput(
-        createRecommendationFromGapTool,
-        args,
-      );
-      const { prompt } = await BrandAnalysisService.getGapPrompt({
-        projectId,
-        topicId,
-      });
-      return {
-        ...FREE,
-        effect: `Adds an article recommendation for "${prompt}", which appears in Actions.`,
-      };
-    }
+    case "suggest_article_titles":
+      return describeTitlePolish(args);
+    case "create_recommendation_from_gap":
+      return describeGapRecommendation(args);
   }
 }
 

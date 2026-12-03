@@ -126,6 +126,10 @@ export const createArticleFromTitleSchema = contentTopicRefSchema.extend({
   keyword: z.string().trim().min(1).max(100),
 });
 
+export const polishTopicTitlesSchema = contentTopicRefSchema.extend({
+  maxCostUsd: z.number().min(0).max(100),
+});
+
 export const refreshTopicSearchDataSchema = contentProjectSchema.extend({
   days: z.union([z.literal(28), z.literal(90), z.literal(180)]),
 });
@@ -418,4 +422,9 @@ export type TopicTitles = {
   titles: TitleSuggestion[];
   volumesMissing: boolean;
   polishEstimateUsd: number | null;
+};
+
+export type PolishedTopicTitles = {
+  titles: TitleSuggestion[];
+  costUsd: number;
 };

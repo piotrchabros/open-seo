@@ -4,6 +4,7 @@ import { AiVisibilityService } from "@/server/features/ai-visibility/services/Ai
 import { AUDIT_LIMITS } from "@/server/features/audit/services/audit-capacity";
 import { AuditService } from "@/server/features/audit/services/AuditService";
 import { BrandAnalysisService } from "@/server/features/brand-analysis/services/BrandAnalysisService";
+import { TopicTitleService } from "@/server/features/content-plan/services/topicTitles";
 import { GrowthAnalysisService } from "@/server/features/growth-analysis/services/GrowthAnalysisService";
 import {
   auditRenderingUnavailableMessage,
@@ -16,10 +17,14 @@ import {
   saveAiVisibilityTrackerTool,
   setAiVisibilityScheduleTool,
 } from "@/server/mcp/tools/ai-visibility-tools";
-import { runBrandAnalysisTool } from "@/server/mcp/tools/brand-analysis-tools";
+import {
+  createRecommendationFromGapTool,
+  runBrandAnalysisTool,
+} from "@/server/mcp/tools/brand-analysis-tools";
 import { runGrowthAnalysisTool } from "@/server/mcp/tools/growth-analysis-tools";
 import { loadSourceDomainMetricsTool } from "@/server/mcp/tools/load-source-domain-metrics";
 import { runSiteAuditTool } from "@/server/mcp/tools/site-audit-tools";
+import { suggestArticleTitlesTool } from "@/server/mcp/tools/topic-title-tools";
 import { AI_ENGINE_LABELS, type AiCostEstimate } from "@/shared/ai-visibility";
 import { DEFAULT_AUDIT_PAGES } from "@/shared/audit-limits";
 import {
@@ -305,5 +310,59 @@ export async function describeBrandAnalysis(
         : `About ${estimate.estimatedCredits.toLocaleString("en-US")} credits, billed as used. Uses 1 of this month's brand analyses.`,
     blocked:
       estimate.answers === 0 ? "No tracked AI answers in this period." : null,
+  };
+}
+
+export async function describeTitlePolish(
+  args: ApprovalArgs,
+): Promise<SamToolApproval> {
+  const { projectId, topicId, polish } = parseInput(
+    suggestArticleTitlesTool,
+    args,
+  );
+  if (!polish)
+    return {
+      ...FREE,
+      effect:
+        "Suggests article titles from the topic's keywords. Nothing is paid.",
+    };
+  const [{ titles, polishEstimateUsd }, hosted] = await Promise.all([
+    TopicTitleService.getTopicTitles({ projectId, topicId }),
+    isHostedServerAuthMode(),
+  ]);
+  return {
+    ...FREE,
+    effect: "Rewrites the topic's title suggestions with a language model.",
+    items: titles.map((t) => t.title),
+    costUsd: polishEstimateUsd ?? 0,
+    costCredits:
+      hosted && polishEstimateUsd !== null
+        ? creditsForProviderUsd(polishEstimateUsd)
+        : null,
+    costNote:
+      "An upper bound, billed as used. A title that loses its keyword keeps the rule title.",
+    blocked:
+      titles.length === 0
+        ? "This topic has no keywords to suggest titles from."
+        : polishEstimateUsd === null
+          ? "No language model is set up to polish titles."
+          : null,
+  };
+}
+
+export async function describeGapRecommendation(
+  args: ApprovalArgs,
+): Promise<SamToolApproval> {
+  const { projectId, topicId } = parseInput(
+    createRecommendationFromGapTool,
+    args,
+  );
+  const { prompt } = await BrandAnalysisService.getGapPrompt({
+    projectId,
+    topicId,
+  });
+  return {
+    ...FREE,
+    effect: `Adds an article recommendation for "${prompt}", which appears in Actions.`,
   };
 }
