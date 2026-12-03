@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { growthActions } from "@/db/schema";
 import {
+  actionValues,
   day,
   everyStatus,
   growthActionTestSupport,
@@ -111,6 +113,44 @@ describe("repeated and concurrent syncs", () => {
     expect(new Set(children.events.map((event) => event.id))).toEqual(
       new Set(rows.map((row) => row.lastEventId)),
     );
+  });
+
+  it("writes no event or source for an action another writer created first", async () => {
+    const types = [
+      "title-too-long",
+      "title-too-short",
+      "missing-h1",
+      "multiple-h1",
+      "heading-order-skip",
+      "thin-content",
+      "images-missing-alt",
+      "no-outgoing-links",
+      "noindex-page",
+      "canonical-conflict",
+    ];
+    await audit(
+      "a1",
+      1,
+      Object.fromEntries(["missing-title", ...types].map((type) => [type, 1])),
+    );
+    // Without sources of its own, so no unique key can hide the loser's.
+    race.duringSync = () =>
+      testDb.db
+        .insert(growthActions)
+        .values(actionValues("first", { dedupeKey: TITLE }));
+
+    await syncAt(2);
+
+    const { actions: rows, events, sources: stored } = await dump();
+    expect(rows).toHaveLength(11);
+    // One each for the ten others.
+    const others = new Set(
+      rows.map((row) => row.id).filter((id) => id !== "first"),
+    );
+    for (const table of [events, stored]) {
+      expect(table).toHaveLength(10);
+      expect(new Set(table.map((row) => row.actionId))).toEqual(others);
+    }
   });
 
   it.each([

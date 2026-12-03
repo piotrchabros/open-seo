@@ -1,8 +1,6 @@
 import { groupBy, sortBy } from "remeda";
-import {
-  GrowthActionRepository,
-  type NewAction,
-} from "@/server/features/growth-actions/repositories/GrowthActionRepository";
+import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
+import type { NewAction } from "@/server/features/growth-actions/repositories/growthActionInserts";
 import { GrowthSettingsRepository } from "@/server/features/growth-actions/repositories/GrowthSettingsRepository";
 import {
   SYSTEM_ACTOR,
@@ -127,7 +125,12 @@ async function upsertCandidates(
       (row) => row.action.dedupeKey,
     ).slice(0, opts.maxNew);
   }
-  await GrowthActionRepository.insertActions(fresh);
+  await GrowthActionRepository.insertActions(
+    fresh,
+    opts.origin === "imported"
+      ? { actor: SYSTEM_ACTOR, reason: "imported" }
+      : { actor: opts.actor, reason: "created" },
+  );
 
   const plans = actions.flatMap(
     (action) =>
@@ -315,7 +318,5 @@ function newAction(
       updatedAt: now,
     },
     sources: candidate.sources,
-    actor: opts.origin === "imported" ? SYSTEM_ACTOR : opts.actor,
-    reason: opts.origin === "imported" ? "imported" : "created",
   };
 }
