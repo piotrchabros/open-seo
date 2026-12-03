@@ -1,16 +1,12 @@
 import type { WorkflowStep } from "cloudflare:workers";
 import { ReadinessRepository } from "@/server/features/readiness/repositories/ReadinessRepository";
 import { releaseAllowance } from "@/server/billing/allowances";
-import { runReadinessChecks } from "@/server/lib/readiness/checks";
-import {
-  fetchReadinessPage,
-  fetchRobotsTxt,
-} from "@/server/lib/readiness/fetchPage";
+import { checkReadinessHtml } from "@/server/lib/readiness/checkHtml";
+import { fetchReadinessPage } from "@/server/lib/readiness/fetchPage";
 import {
   JS_SHELL_ERROR,
   renderShell,
 } from "@/server/lib/readiness/renderShell";
-import { extractJsonLdNodes } from "@/server/lib/schema-org/extract";
 import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
@@ -61,29 +57,10 @@ export async function runReadinessAuditJob(
     // Checks the page's HTML; a JavaScript shell is left for the caller to render.
     const checkPage = async (
       resultId: string,
-      page: {
-        html: string;
-        finalUrl: string;
-        status: number;
-        xRobotsTag: string | null;
-      },
+      page: Parameters<typeof checkReadinessHtml>[0],
     ) => {
-      const [{ analyzeHtml }, { extractPageSignals }] = await Promise.all([
-        import("@/server/lib/audit/page-analyzer"),
-        import("@/server/lib/readiness/pageSignals"),
-      ]);
-      const analysis = analyzeHtml(page.html, page.finalUrl, page.status, 0);
-      if (analysis.javascriptShell) return "shell";
-      const robotsTxt = await fetchRobotsTxt(new URL(page.finalUrl).origin);
-      const outcome = runReadinessChecks({
-        url: page.finalUrl,
-        analysis,
-        signals: extractPageSignals(page.html),
-        jsonLd: extractJsonLdNodes(analysis.jsonLdScripts).nodes,
-        robotsTxt,
-        xRobotsTag: page.xRobotsTag,
-        languageCode: started.languageCode,
-      });
+      const outcome = await checkReadinessHtml(page, started.languageCode);
+      if (outcome === "shell") return "shell";
       await ReadinessRepository.saveResult(projectId, {
         resultId,
         status: "checked",

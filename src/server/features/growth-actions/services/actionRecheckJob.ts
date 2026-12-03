@@ -1,6 +1,8 @@
 import { env, type WorkflowStep } from "cloudflare:workers";
+import { isDeepEqual } from "remeda";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
 import { SYSTEM_ACTOR } from "@/server/features/growth-actions/types";
+import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import {
   finishGrowthJob,
   growthJobStopped,
@@ -9,12 +11,11 @@ import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP } from "@/server/workflows/stepConfigs";
 import { changeStatus } from "./changeStatus";
 import { checkPageForIssue, readRecheckScope } from "./recheckPages";
-import { readSchemaOutcome } from "./schemaRecheck";
+import { readSchemaOutcome, readSchemaTarget } from "./schemaRecheck";
 import { syncActions } from "./syncActions";
 
 const STOPPED_MESSAGE = "The re-check stopped before it finished. Try again.";
-const SCOPE_MESSAGE =
-  "This issue can no longer be re-checked. Run a new site audit.";
+const SCOPE_MESSAGE = "This issue can no longer be re-checked.";
 
 // A re-check reads at most 50 pages, about 13 minutes at the 15 s page timeout.
 // A frozen step on Docker reports "running" for good, so give up well before
@@ -45,13 +46,18 @@ export async function runActionRecheckJob(
         actionId,
         recheckId,
       );
-      return isOurs ? { scope: await readScope(projectId, actionId) } : null;
+      if (!isOurs) return null;
+      const project = await ProjectRepository.getProjectById(projectId);
+      return {
+        scope: await readScope(projectId, actionId),
+        languageCode: project?.languageCode ?? "en",
+      };
     });
     if (!started) return;
 
-    const { scope } = started;
+    const { scope, languageCode } = started;
     const result: Result = scope
-      ? await checkPages(scope, step)
+      ? await checkPages(scope, languageCode, step)
       : { outcome: "failed", message: SCOPE_MESSAGE };
     await pgStep(step, "settle", FREE_STEP, async () => {
       await settle(job, scope, result);
@@ -78,18 +84,23 @@ async function readScope(
   projectId: string,
   actionId: string,
 ): Promise<Scope | null> {
-  const scope = await readRecheckScope(
-    projectId,
-    await GrowthActionRepository.listSources(projectId, actionId),
-  );
+  const [sources, targets] = await Promise.all([
+    GrowthActionRepository.listSources(projectId, actionId),
+    GrowthActionRepository.listTargets(projectId, actionId),
+  ]);
+  const scope = await readRecheckScope(projectId, sources, targets);
   return scope?.canRecheck ? scope : null;
 }
 
-async function checkPages(scope: Scope, step: WorkflowStep): Promise<Result> {
+async function checkPages(
+  scope: Scope,
+  languageCode: string,
+  step: WorkflowStep,
+): Promise<Result> {
   let detected = 0;
   for (const [i, url] of scope.urls.entries()) {
     const verdict = await pgStep(step, `page-${i}`, FREE_STEP, () =>
-      checkPageForIssue(url, scope.issueType),
+      checkPageForIssue(url, scope.issueType, languageCode),
     );
     if (verdict.result === "unreadable") {
       return {
@@ -115,24 +126,40 @@ async function settle(job: RecheckJob, scope: Scope | null, checked: Result) {
   const { projectId, actionId, subjectId: recheckId } = job;
   let result = checked;
   if (result.outcome === "resolved") {
-    // An audit that finished meanwhile may report the issue on other pages,
-    // and resolving the action now would hide that.
+    // A site audit or readiness check that finished meanwhile may report the
+    // issue again, and resolving the action now would hide that.
     await syncActions(projectId, SYSTEM_ACTOR);
     const current = await readScope(projectId, actionId);
-    if (!current || current.auditId !== scope?.auditId) {
+    if (!isDeepEqual(current, scope)) {
       result = {
         outcome: "failed",
-        message: "The site audit changed during the re-check. Try again.",
+        message: "The findings changed during the re-check. Try again.",
       };
     }
   }
+  if (!(await saveOutcome(projectId, actionId, recheckId, result))) {
+    throw new Error("The action changed during the re-check.");
+  }
+}
 
+/**
+ * Writes a result that itself decides the action: a resolved one completes an
+ * open action. False when the write lost to a concurrent change.
+ */
+async function saveOutcome(
+  projectId: string,
+  actionId: string,
+  recheckId: string,
+  result: Result,
+): Promise<boolean> {
   const [action] = await GrowthActionRepository.listActions(
     projectId,
     actionId,
   );
   // Settled by an earlier attempt, or taken over.
-  if (action?.recheckId !== recheckId || action.recheckStatus === null) return;
+  if (action?.recheckId !== recheckId || action.recheckStatus === null) {
+    return true;
+  }
 
   const { status } = action;
   const now = new Date().toISOString();
@@ -154,10 +181,9 @@ async function settle(job: RecheckJob, scope: Scope | null, checked: Result) {
         recheckedAt: now,
       },
     });
-    if (skipped.length > 0) throw new Error(skipped[0].reason);
-    return;
+    return skipped.length === 0;
   }
-  const saved = await GrowthActionRepository.saveRecheckResult({
+  return GrowthActionRepository.saveRecheckResult({
     projectId,
     actionId,
     recheckId,
@@ -169,7 +195,6 @@ async function settle(job: RecheckJob, scope: Scope | null, checked: Result) {
         ? action.lastEventId
         : undefined,
   });
-  if (!saved) throw new Error("The action changed during the re-check.");
 }
 
 /**
@@ -210,14 +235,28 @@ export async function settleRecheck(
     return false;
   }
 
-  const sources = await GrowthActionRepository.listSources(projectId, actionId);
-  const readOutcome = () => readSchemaOutcome(projectId, recheckId, sources);
+  const [sources, targets] = await Promise.all([
+    GrowthActionRepository.listSources(projectId, actionId),
+    GrowthActionRepository.listTargets(projectId, actionId),
+  ]);
+  const readOutcome = () =>
+    readSchemaOutcome(action, recheckId, sources, targets);
   let result = await readOutcome();
   if (result === null || result === "running") {
     if (!(await stoppedJob())) return true;
     // It may have finished after the first read.
     result = await readOutcome();
   }
-  await save(result === null || result === "running" ? stopped : result);
+  if (result === null || result === "running") result = stopped;
+  // A resolved recommendation completes its action in the next sync; without
+  // one, nothing else does. A lost write leaves the re-check to the next read.
+  if (
+    result.outcome === "resolved" &&
+    !(await readSchemaTarget(projectId, sources))
+  ) {
+    await saveOutcome(projectId, actionId, recheckId, result);
+  } else {
+    await save(result);
+  }
   return false;
 }

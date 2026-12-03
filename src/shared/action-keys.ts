@@ -1,6 +1,10 @@
 // The only place that builds an action's `dedupe_key`. A key names the problem
 // and its target, never the source, so two sources of one problem share it.
 import { normalizeUrl } from "@/server/lib/audit/url-utils";
+import {
+  SCHEMA_GENERATABLE_TYPES,
+  type SchemaGeneratableType,
+} from "@/types/schemas/schemaMarkup";
 
 /**
  * Host without `www` (port kept), path without a trailing slash, then the
@@ -39,6 +43,15 @@ export const actionKeySchema = (
   urlKey: string | null,
   domain: string,
 ) => `schema:${schemaType}:${urlKey ?? `site:${domain}`}`;
+
+/** The type in an `actionKeySchema` key; null for any other key. */
+export function schemaTypeOfKey(
+  dedupeKey: string,
+): SchemaGeneratableType | null {
+  const [kind, schemaType] = dedupeKey.split(":");
+  if (kind !== "schema") return null;
+  return SCHEMA_GENERATABLE_TYPES.find((t) => t === schemaType) ?? null;
+}
 
 export const actionKeyTechnical = (issueType: string, host: string) =>
   `technical:${issueType}:${host}`;

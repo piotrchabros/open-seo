@@ -110,13 +110,13 @@ Open an action and its **Next step** panel offers the one thing to do next. Prop
 
 Starting a Content, Optimize or Indexing step moves an Open action to In progress. Without a model key the article buttons are disabled, with a link to set one up.
 
-Technical and Schema actions that come only from an analysis have no **Re-check**. Follow the steps, then mark the action done.
+Technical and Schema actions that come only from an analysis can have a **Re-check** too. Technical ones that come from an AI readiness check are re-checked page by page, free. Schema ones use the schema page check, which asks first because it may use credits. Some have none: crawl access, bot errors, more than 50 pages, a site with 500 or more checked pages, and Schema actions that span several pages. The step says what to do instead.
 
 ### Technical re-check
 
-**Re-check** fetches the affected pages again, up to 50, in the background. If every page passes, the action becomes Done. If some still fail you see "Still detected on N pages" and the status stays as it was. It also stays when a page can't be read, and the panel says why. A page that now redirects or needs JavaScript counts as unreadable, except that for a broken or error page a redirect to a working page counts as fixed.
+**Re-check** fetches the affected pages again, up to 50, in the background. If every page passes, the action becomes Done. If some still fail you see "Still detected on N pages" and the status stays as it was. It also stays when a page can't be read, and the panel says why. A page that now redirects, needs JavaScript, is too large to read in full, or where the check no longer applies counts as unreadable. For a broken or error page a redirect to a working page counts as fixed, and a large page is still read.
 
-A re-check can confirm missing or badly sized titles and meta descriptions, H1 and heading problems, thin content, images without alt text, noindex and canonical problems, and broken or error pages. It cannot confirm other issue types, actions with more than 50 pages, or an audit that had to render JavaScript. For those you see "A single page check can't confirm this one. Fix it, then run a new site audit."
+A re-check can confirm missing or badly sized titles and meta descriptions, H1 and heading problems, thin content, images without alt text, noindex and canonical problems, and broken or error pages. It can also confirm AI readiness issues other than crawl access, without rendering JavaScript. It cannot confirm other issue types, actions with more than 50 pages, or an audit that had to render JavaScript. For those you see "A single page check can't confirm this one. Fix it, then run a new site audit."
 
 ### Schema
 

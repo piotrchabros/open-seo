@@ -19,7 +19,7 @@ import {
   validateJsonLd,
 } from "@/server/lib/schema-org/extract";
 import {
-  matchesType,
+  pagePassesType,
   recommendationTypeFor,
 } from "@/server/lib/schema-org/rules";
 import { pgStep } from "@/server/workflows/pgStep";
@@ -29,7 +29,6 @@ import { AuditStatus } from "@/shared/audit-status";
 import {
   SCHEMA_OPEN_STAGES,
   type SchemaGeneratableType,
-  type SchemaHistoryPage,
   type SchemaReasonKey,
 } from "@/types/schemas/schemaMarkup";
 
@@ -40,13 +39,6 @@ export const CHECK_STOPPED_ERROR =
 
 const domainOf = (url: string) =>
   new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-
-/** The page has a node of this type and none of its required properties are missing. */
-const passes = (page: SchemaHistoryPage, type: SchemaGeneratableType) =>
-  page.types.some((t) => matchesType(type, t)) &&
-  !page.issues.some(
-    (i) => i.severity === "critical" && matchesType(type, i.type),
-  );
 
 const keyOf = (type: string, pageUrl: string | null) =>
   `${type}\n${pageUrl ?? ""}`;
@@ -281,7 +273,7 @@ export async function runSchemaCheckJob(
         const targets = rec.pageUrl
           ? checked.filter((p) => p.url === rec.pageUrl)
           : checked;
-        if (targets.some((p) => passes(p, rec.schemaType))) {
+        if (targets.some((p) => pagePassesType(p, rec.schemaType))) {
           await SchemaMarkupRepository.transitionRecommendation(
             projectId,
             rec.id,
@@ -308,14 +300,14 @@ export async function runSchemaCheckJob(
         reasonKey: SchemaReasonKey;
       }[] = [];
       if (ownSite && checked.length > 0) {
-        if (!checked.some((p) => passes(p, "Organization")))
+        if (!checked.some((p) => pagePassesType(p, "Organization")))
           candidates.push({
             schemaType: "Organization",
             pageUrl: null,
             priority: 5,
             reasonKey: "missing_organization",
           });
-        if (!checked.some((p) => passes(p, "WebSite")))
+        if (!checked.some((p) => pagePassesType(p, "WebSite")))
           candidates.push({
             schemaType: "WebSite",
             pageUrl: null,
@@ -324,7 +316,10 @@ export async function runSchemaCheckJob(
           });
       }
       for (const page of checked) {
-        if (!isHome(new URL(page.url)) && !passes(page, "BreadcrumbList"))
+        if (
+          !isHome(new URL(page.url)) &&
+          !pagePassesType(page, "BreadcrumbList")
+        )
           candidates.push({
             schemaType: "BreadcrumbList",
             pageUrl: page.url,
