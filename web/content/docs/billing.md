@@ -42,6 +42,7 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - Rendering JavaScript-only pages in [AI readiness](/docs/ai-readiness) audits, billed as used
 - Building [content topics](/docs/content-studio#topics), billed as used
 - Outreach drafts written by a model in [Actions](/docs/actions#outreach), billed as used
+- The [AI Agent](/docs/actions#ai-agent): each reply is billed as used, and lookups it makes cost the same as in the app
 
 **Uses no credits:**
 
@@ -54,6 +55,7 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - [AI readiness](/docs/ai-readiness) audits, apart from rendering JavaScript-only pages
 - Reading saved metrics in [AI visibility](/docs/ai-visibility)
 - Reading [actions](/docs/actions), their impact and the content plan
+- Running a growth [analysis](/docs/actions#analysis)
 
 Running the same lookup again soon after is free, because the result is reused within the same project. Keyword research and Prompt Research results are reused for 24 hours, SERPs and domain data for 12 hours, backlinks for 6 hours, and Prompt Explorer answers for 7 days.
 

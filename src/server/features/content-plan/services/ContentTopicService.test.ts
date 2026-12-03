@@ -15,6 +15,7 @@ import {
 import type { runBatch } from "@/db/runBatch";
 import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { seedFanOutAnswers } from "@/server/features/ai-visibility/services/aiFanOutTestSupport";
+import { growthActionTestSupport } from "@/server/features/growth-actions/services/growthActionTestSupport";
 import type { GscSearchAnalyticsRequest } from "@/server/lib/gscClient";
 import type { ContentTopicAction } from "@/types/schemas/contentPlan";
 import { ContentTopicService } from "./ContentTopicService";
@@ -74,6 +75,7 @@ vi.mock("@/server/lib/gscClient", () => ({
 }));
 
 const { db } = h.testDb;
+const { audit, exec } = growthActionTestSupport(h.testDb);
 const NOW = "2026-03-10T00:00:00.000Z";
 const projectId = "project";
 // The first 5 characters differ, so the rule grouping gives each its own topic.
@@ -96,8 +98,8 @@ async function seedSearch(...queries: string[]) {
   });
 }
 
-async function build() {
-  await ContentTopicService.startBuild({
+const startBuild = () =>
+  ContentTopicService.startBuild({
     customer: {
       organizationId: "organization",
       userId: "person",
@@ -106,6 +108,9 @@ async function build() {
     },
     maxCostUsd: 100,
   });
+
+async function build() {
+  await startBuild();
   for (const job of h.queue.splice(0)) await runTopicBuildJob(job, step);
 }
 
@@ -156,6 +161,39 @@ beforeEach(async () => {
   h.queue.length = 0;
   h.batches.length = 0;
   h.search.length = 0;
+});
+
+it("merges a redirected page into the page it leads to, also as the topic's target", async () => {
+  await seedSearch("alpha");
+  h.search.push(["alpha", "/new"]);
+  await audit("a1", 1, {});
+  await exec(`INSERT INTO audit_pages (id, audit_id, url, redirect_url)
+    VALUES ('page', 'a1', 'https://openseo.so/0', 'https://openseo.so/new')`);
+
+  await build();
+
+  const urlKey = "openseo.so/new";
+  expect(await db.select().from(contentKeywordPages)).toMatchObject([
+    {
+      urlKey,
+      url: "https://openseo.so/new",
+      clicks: 2,
+      impressions: 1000,
+      position: 8,
+    },
+  ]);
+  expect(await topicRows()).toMatchObject([{ targetUrlKey: urlKey }]);
+});
+
+it("interrupts a build whose workflow still reports running after 3 hours", async () => {
+  await startBuild();
+  const statusAfter = async (minutes: number) => {
+    vi.setSystemTime(Date.parse(NOW) + minutes * 60_000);
+    return (await ContentTopicService.getTopics({ projectId })).build?.status;
+  };
+
+  expect(await statusAfter(179)).toBe("queued");
+  expect(await statusAfter(181)).toBe("interrupted");
 });
 
 it("merges into the target, which keeps the source's action link and every keyword", async () => {

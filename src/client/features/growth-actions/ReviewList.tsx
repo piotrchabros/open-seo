@@ -4,13 +4,17 @@ import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import { EmptyState } from "@/client/components/EmptyState";
 import { Badge } from "@/client/components/ui/badge";
 import { Input } from "@/client/components/ui/input";
-import { groupBy } from "remeda";
+import { useQuery } from "@tanstack/react-query";
+import { groupBy, sortBy } from "remeda";
+import { ExportMenu } from "@/client/components/ExportMenu";
 import {
+  EFFORT_LEVELS,
   GROWTH_ACTION_TYPES,
   OPPORTUNITY_LEVELS,
   type ActionsSearch,
 } from "@/types/schemas/growthActions";
 import { EvidenceList, RankFactors } from "./ActionEvidence";
+import { exportActions } from "./exportActions";
 import { FilterSelect } from "./FilterSelect";
 import {
   EFFORT_LABELS,
@@ -19,6 +23,7 @@ import {
   TYPE_LABELS,
 } from "./labels";
 import {
+  assignableMembersQueryOptions,
   useChangeActionStatus,
   type ActionList,
   type ActionRow,
@@ -34,6 +39,31 @@ const OPPORTUNITY_OPTIONS = OPPORTUNITY_LEVELS.map((value) => ({
   value,
   label: OPPORTUNITY_LABELS[value],
 }));
+
+type ReviewSort = "score" | "effort" | "detected" | "title";
+
+const SORT_OPTIONS: { value: ReviewSort; label: string }[] = [
+  { value: "score", label: "Highest score" },
+  { value: "effort", label: "Smallest effort" },
+  { value: "detected", label: "Newest detected" },
+  { value: "title", label: "Title" },
+];
+
+// Unset sort keeps the server's order. Missing scores and dates go last.
+function sortRows(rows: ActionRow[], sort: ReviewSort | undefined) {
+  switch (sort) {
+    case "score":
+      return sortBy(rows, [(a) => a.score ?? -Infinity, "desc"]);
+    case "effort":
+      return sortBy(rows, (a) => EFFORT_LEVELS.indexOf(a.effort));
+    case "detected":
+      return sortBy(rows, [(a) => a.detectedAt ?? "", "desc"]);
+    case "title":
+      return sortBy(rows, (a) => a.title.toLowerCase());
+    default:
+      return rows;
+  }
+}
 
 function ReviewItem({
   projectId,
@@ -145,17 +175,20 @@ export function ReviewList({
   const [query, setQuery] = useState(search.q ?? "");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [pending, setPending] = useState<Pending | null>(null);
+  const [sort, setSort] = useState<ReviewSort | undefined>();
+  const members = useQuery(assignableMembersQueryOptions(projectId)).data;
 
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return list.actions.filter(
+    const filtered = list.actions.filter(
       (a) =>
         (!search.type || a.type === search.type) &&
         (!search.opportunity || a.opportunity === search.opportunity) &&
         (!needle ||
           `${a.title} ${a.reason} ${a.theme}`.toLowerCase().includes(needle)),
     );
-  }, [list.actions, query, search.type, search.opportunity]);
+    return sortRows(filtered, sort);
+  }, [list.actions, query, search.type, search.opportunity, sort]);
 
   // Themes in the order the server ranked their first action.
   const groups = useMemo(
@@ -211,31 +244,50 @@ export function ReviewList({
             value={search.opportunity}
             onChange={(opportunity) => onSearchChange({ opportunity })}
           />
+          <FilterSelect
+            label="Recommended order"
+            options={SORT_OPTIONS}
+            value={sort}
+            onChange={setSort}
+          />
           {isFiltered ? (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
               Clear filters
             </Button>
           ) : null}
         </div>
-        {rows.length > 0 ? (
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              disabled={change.isPending}
-              onClick={() => runMany(rows, "open", shownWhat)}
-            >
-              Keep all {rows.length}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={change.isPending}
-              onClick={() => runMany(rows, "dismissed", shownWhat)}
-            >
-              Dismiss all {rows.length}
-            </Button>
-          </div>
-        ) : null}
+        <div className="flex gap-2">
+          <ExportMenu
+            actions={["csv"]}
+            disabled={rows.length === 0}
+            onExport={() =>
+              // Every filtered row in displayed order, including collapsed ones.
+              void exportActions(
+                groups.flatMap(([, items]) => items),
+                members,
+              )
+            }
+          />
+          {rows.length > 0 ? (
+            <>
+              <Button
+                size="sm"
+                disabled={change.isPending}
+                onClick={() => runMany(rows, "open", shownWhat)}
+              >
+                Keep all {rows.length}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={change.isPending}
+                onClick={() => runMany(rows, "dismissed", shownWhat)}
+              >
+                Dismiss all {rows.length}
+              </Button>
+            </>
+          ) : null}
+        </div>
       </div>
 
       {rows.length === 0 ? (

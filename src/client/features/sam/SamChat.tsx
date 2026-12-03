@@ -1,9 +1,14 @@
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Brain } from "lucide-react";
 import { QueryError } from "@/client/components/QueryState";
 import { StatusScreen } from "@/client/components/StatusScreen";
 import { Button } from "@/client/components/ui/button";
+import { formatDay } from "@/client/features/growth-actions/labels";
+import { growthAnalysesQueryOptions } from "@/client/features/growth-actions/queries";
+import { analysisToOffer } from "./analysisToOffer";
+import { DiscussAnalysisButton } from "./DiscussAnalysisButton";
 import { useSamAccess } from "./useSamAccess";
 import { useSamSessions } from "./useSamSessions";
 import { SamSetupGate } from "./SamSetupGate";
@@ -12,8 +17,9 @@ import { SamConversation } from "./SamConversation";
 /**
  * The SAM route's content: the active conversation, full-width. The chat
  * history list lives in the app sidebar (SamSidebarPanel); this component gates
- * on the OpenRouter key, then lands the user in the most recent session,
- * creating one when the project has none.
+ * on the OpenRouter key, then offers the newest finished analysis if no chat is
+ * newer. Otherwise it lands the user in the most recent session, creating one
+ * when the project has none.
  */
 export function SamChat({
   projectId,
@@ -47,11 +53,27 @@ export function SamChat({
     createSessionMutate();
   }, [createSessionMutate]);
 
-  // Landing without a session: open the most recent one, or start a fresh
-  // chat when the project has none.
+  const analysesQuery = useQuery({
+    ...growthAnalysesQueryOptions(projectId),
+    enabled: !activeSessionId && access.status === "ready",
+    // A cached list can predate the end of a run, so every landing reads it
+    // again. A failed read must not hold up the chat, so it is not retried.
+    staleTime: 0,
+    retry: false,
+  });
+  const analysesLoading = analysesQuery.isPending || analysesQuery.isFetching;
+  const offer =
+    analysesQuery.data && sessionsQuery.data
+      ? analysisToOffer(analysesQuery.data, sessionsQuery.data)
+      : undefined;
+  const hasOffer = offer !== undefined;
+
+  // Landing without a session: wait for the user when there is an analysis to
+  // offer. Else open the most recent chat, or start one when there is none.
   const firstSessionId = sessions[0]?.id;
   useEffect(() => {
     if (activeSessionId || access.status !== "ready") return;
+    if (hasOffer || analysesLoading) return;
     if (firstSessionId) {
       goToSession(firstSessionId);
       return;
@@ -61,6 +83,8 @@ export function SamChat({
   }, [
     activeSessionId,
     access.status,
+    hasOffer,
+    analysesLoading,
     firstSessionId,
     sessionsQuery.isSuccess,
     goToSession,
@@ -120,9 +144,32 @@ export function SamChat({
   }
 
   if (!activeSessionId) {
-    // Sessions are loading or a fresh chat is being created; the effect above
-    // redirects into it. Either request can fail, and neither retries itself.
     const loadFailed = sessionsQuery.isError && !sessionsQuery.data;
+    if (offer && !createError && !createSession.isPending) {
+      return (
+        <StatusScreen
+          title={`Your analysis of ${formatDay(offer.createdAt)} is ready to discuss`}
+        >
+          <div className="flex flex-wrap justify-center gap-2">
+            <DiscussAnalysisButton
+              projectId={projectId}
+              analysisId={offer.id}
+            />
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                firstSessionId ? goToSession(firstSessionId) : startChat()
+              }
+            >
+              {firstSessionId ? "Open latest chat" : "New chat"}
+            </Button>
+          </div>
+        </StatusScreen>
+      );
+    }
+    // The lists are loading or a fresh chat is being created; the effect above
+    // redirects into it. Either chat request can fail, and neither retries itself.
     return (
       <StatusScreen pending={!loadFailed && !createError}>
         {loadFailed ? (
@@ -165,7 +212,9 @@ export function SamChat({
     }
     return (
       <StatusScreen description="This chat was archived or does not exist.">
-        <Button onClick={() => goToSession()}>Go to your latest chat</Button>
+        <Button onClick={() => goToSession(firstSessionId)}>
+          Go to your latest chat
+        </Button>
       </StatusScreen>
     );
   }

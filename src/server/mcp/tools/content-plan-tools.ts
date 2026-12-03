@@ -7,13 +7,20 @@ import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
-import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
+import {
+  formatMcpTable,
+  sectionTableBudget,
+  truncatedCell,
+  type McpTableColumn,
+} from "@/server/mcp/table";
 import {
   contentPlanActionSchema,
   contentPlanListSchema,
   contentTopicActionSchema,
   contentTopicListSchema,
   type ContentPlanItem,
+  type ContentTopicRow,
+  type TopicKeywordRow,
 } from "@/types/schemas/contentPlan";
 
 const contentMeta = (
@@ -120,6 +127,12 @@ const getInputSchema = {
 
 type GetArgs = z.infer<z.ZodObject<typeof getInputSchema>>;
 
+const readAnnotations = {
+  readOnlyHint: true,
+  openWorldHint: false,
+  destructiveHint: false,
+};
+
 const topicRowSchema = z.looseObject({
   id: z.string(),
   name: z.string(),
@@ -127,18 +140,46 @@ const topicRowSchema = z.looseObject({
   score: z.number(),
 });
 
+const setAsideSchema = z.looseObject({ id: z.string(), keyword: z.string() });
+
+const topicSummaryColumns: McpTableColumn<ContentTopicRow>[] = [
+  { header: "ID", value: (t) => t.id },
+  { header: "Topic", value: (t) => t.name, format: truncatedCell(60) },
+  { header: "Recommendation", value: (t) => t.recommendation },
+  { header: "Score", value: (t) => t.score },
+  { header: "Keywords", value: (t) => t.keywordCount },
+];
+
+const topicColumns: McpTableColumn<ContentTopicRow>[] = [
+  ...topicSummaryColumns,
+  { header: "Main keyword", value: (t) => t.mainKeyword },
+  { header: "Volume", value: (t) => t.volume },
+  { header: "Difficulty", value: (t) => t.difficulty },
+  { header: "Clicks", value: (t) => t.searchClicks },
+  { header: "Position", value: (t) => t.position },
+];
+
+const setAsideColumns: McpTableColumn<TopicKeywordRow>[] = [
+  { header: "ID", value: (k) => k.id },
+  { header: "Keyword", value: (k) => k.keyword, format: truncatedCell(60) },
+  { header: "Reason", value: (k) => k.setAsideReason },
+  { header: "Volume", value: (k) => k.volume },
+  { header: "Difficulty", value: (k) => k.difficulty },
+  { header: "Intent", value: (k) => k.intent },
+];
+
 export const getContentTopicsTool = {
   name: "get_content_topics",
   config: {
     title: "Get content topics",
     description:
-      "Read the project's content topics from the latest build: each with recommendation (new_page, optimize or skip), score, main keyword, search volume, difficulty and Search Console clicks; plus keywords set aside (brands, off-offer), the latest build's status and cost, and what data is missing. Pass topicId for one topic in full, with its keywords, pages, cannibalization, related prompts and a writing brief. A null value means no data, not zero. Build topics first with build_content_topics. Uses no credits.",
+      "Read the project's content topics from the latest build: each with recommendation (new_page, optimize or skip), score, main keyword, search volume, difficulty and Search Console clicks; plus keywords set aside (brands, off-offer), the latest build's status and cost, and what data is missing. Pass topicId for one topic in full, with its keywords, pages, cannibalization, related prompts and a writing brief. limit and cursor page the topics and the set-aside keywords together, so follow nextCursor to read all of both; the filters do not apply to setAside. A null value means no data, not zero. Build topics first with build_content_topics. Uses no credits.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       topics: z.array(topicRowSchema).optional(),
       total: z.number().optional(),
       nextCursor: z.string().nullable().optional(),
-      setAside: z.array(z.looseObject({ keyword: z.string() })).optional(),
+      setAside: z.array(setAsideSchema).optional(),
       setAsideTotal: z.number().optional(),
       market: z
         .looseObject({ locationCode: z.number(), languageCode: z.string() })
@@ -151,11 +192,7 @@ export const getContentTopicsTool = {
       detail: z.looseObject({ topic: topicRowSchema }).optional(),
       ...optionalMetaOutputSchema,
     }),
-    annotations: {
-      readOnlyHint: true,
-      openWorldHint: false,
-      destructiveHint: false,
-    },
+    annotations: readAnnotations,
   },
   handler: withMcpProjectAuth(async (args: GetArgs, context) => {
     const { projectId, topicId, limit, cursor, ...filters } = args;
@@ -178,40 +215,35 @@ export const getContentTopicsTool = {
     });
     const offset = Number(cursor ?? 0);
     const total = result.topics.length;
-    const topics = result.topics.slice(offset, offset + limit);
-    const nextCursor = offset + limit < total ? String(offset + limit) : null;
-    const setAside = result.setAside.slice(0, limit);
+    const end = offset + limit;
+    const topics = result.topics.slice(offset, end);
+    const setAside = result.setAside.slice(offset, end);
+    const setAsideTotal = result.setAside.length;
+    const nextCursor =
+      end < Math.max(total, setAsideTotal) ? String(end) : null;
+    const budget = sectionTableBudget(setAside.length > 0 ? 2 : 1);
     const table =
       topics.length > 0
-        ? formatMcpTable(topics, [
-            { header: "ID", value: (t) => t.id },
-            {
-              header: "Topic",
-              value: (t) => t.name,
-              format: truncatedCell(60),
-            },
-            { header: "Recommendation", value: (t) => t.recommendation },
-            { header: "Score", value: (t) => t.score },
-            { header: "Main keyword", value: (t) => t.mainKeyword },
-            { header: "Keywords", value: (t) => t.keywordCount },
-            { header: "Volume", value: (t) => t.volume },
-            { header: "Difficulty", value: (t) => t.difficulty },
-            { header: "Clicks", value: (t) => t.searchClicks },
-            { header: "Position", value: (t) => t.position },
-          ])
-        : "No topics match. Build them with build_content_topics.";
+        ? formatMcpTable(topics, topicColumns, budget)
+        : total > 0
+          ? "No more topics on this page."
+          : "No topics match. Build them with build_content_topics.";
+    const setAsideTable =
+      setAside.length > 0
+        ? `\n\nKeywords set aside:\n${formatMcpTable(setAside, setAsideColumns, budget)}`
+        : "";
     const buildText = result.build
       ? `Latest build ${result.build.status} (${result.build.groupingMode} grouping)${result.build.partialReason ? `, partial: ${result.build.partialReason}` : ""}.`
       : "No build yet.";
     return mcpResponse({
-      text: `${buildText} Market: location ${result.market.locationCode}, language ${result.market.languageCode}. Search Console period: ${result.searchPeriod.from ? `${result.searchPeriod.from} to ${result.searchPeriod.to}` : "no data"}. Showing ${topics.length} of ${total} topics; ${result.setAside.length} keywords set aside.${result.missing.length > 0 ? ` Missing: ${result.missing.join(", ")}.` : ""}${nextCursor ? ` Next cursor ${nextCursor}.` : ""}\n\n${table}`,
+      text: `${buildText} Market: location ${result.market.locationCode}, language ${result.market.languageCode}. Search Console period: ${result.searchPeriod.from ? `${result.searchPeriod.from} to ${result.searchPeriod.to}` : "no data"}. Showing ${topics.length} of ${total} topics. Showing ${setAside.length} of ${setAsideTotal} keywords set aside.${result.missing.length > 0 ? ` Missing: ${result.missing.join(", ")}.` : ""}${nextCursor ? ` Next cursor ${nextCursor}.` : ""}\n\n${table}${setAsideTable}`,
       meta,
       structuredContent: {
         topics,
         total,
         nextCursor,
         setAside,
-        setAsideTotal: result.setAside.length,
+        setAsideTotal,
         market: result.market,
         searchPeriod: result.searchPeriod,
         build: result.build,
@@ -270,11 +302,7 @@ export const getContentPlanTool = {
       nextCursor: z.string().nullable(),
       ...optionalMetaOutputSchema,
     }),
-    annotations: {
-      readOnlyHint: true,
-      openWorldHint: false,
-      destructiveHint: false,
-    },
+    annotations: readAnnotations,
   },
   handler: withMcpProjectAuth(async (args: PlanArgs, context) => {
     const { projectId, limit, cursor, ...filters } = args;
@@ -391,15 +419,8 @@ export const updateContentTopicTool = {
     });
     const meta = contentMeta(context, projectId, "topics");
     const emptied = topics.filter((t) => t.keywordCount === 0).length;
-    const table = formatMcpTable(topics, [
-      { header: "ID", value: (t) => t.id },
-      { header: "Topic", value: (t) => t.name, format: truncatedCell(60) },
-      { header: "Recommendation", value: (t) => t.recommendation },
-      { header: "Score", value: (t) => t.score },
-      { header: "Keywords", value: (t) => t.keywordCount },
-    ]);
     return mcpResponse({
-      text: `Updated ${topics.length} topics.${emptied > 0 ? ` ${emptied} now have 0 keywords because the change moved them out.` : ""}\n\n${table}`,
+      text: `Updated ${topics.length} topics.${emptied > 0 ? ` ${emptied} now have 0 keywords because the change moved them out.` : ""}\n\n${formatMcpTable(topics, topicSummaryColumns)}`,
       meta,
       structuredContent: { topics },
     });

@@ -270,6 +270,13 @@ export interface AiAnswer {
   requestedLanguageCode: string;
   truncated: boolean;
 }
+interface AiAnswerFanOut {
+  /** "not_collected" is not zero searches: the engine listed none. */
+  status: "collected" | "not_collected" | "not_supported";
+  /** In the engine's order. */
+  queries: string[];
+}
+export type AiAnswerDetail = AiAnswer & { fanOut: AiAnswerFanOut };
 export interface AiSourceRow {
   key: string;
   url: string | null;

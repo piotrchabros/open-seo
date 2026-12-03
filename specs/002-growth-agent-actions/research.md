@@ -299,7 +299,7 @@ Two parts follow the 2026-12-03 spec changes. SC-009 and FR-102 use a measured u
 - **Start**: a quiet last step of `AiVisibilityWorkflow`, after the late reads, settlement and late assessment, classifies and starts the job if pages are due. There is also a button. `findLiveRecentGrowthJob` prevents parallel jobs.
 - **Stale takeover: not needed.** The job moves no status row through queued or running. `cited_pages.check_status = unchecked` means "work is due" and blocks nothing. A dead instance leaves its pages due, and the next start picks them up; `findLiveRecentGrowthJob` clears the dead registry row. Because this kind carries no customer, A2 widens that function's parameter from `GrowthJobParams["kind"]` to `GrowthJobPayload["kind"]`.
 - **Proposal**: class listicle or directory, `checked`, at least one competitor, brand absent. If a later check finds the brand, the source is `resolved`.
-- **Draft**: template with fill-in fields when there is no key. With a key, `generateOutreachDraft` is paid, shows its estimate and stores an editable text. Nothing is sent.
+- **Draft**: template with fill-in fields when there is no key. With a key, `generateOutreachDraft` is paid, shows its estimate and stores an editable text. Nothing is sent. **Accepted behaviour** (T449): the template exists in Polish and English only. Projects in any other language get the English one, and a model draft follows the project language.
 - **Rationale**: classification and the brand check are deterministic and free, and an unreadable page never produces a false "brand missing".
 - **Alternatives**: model classification (forbidden); a SERP or backlink provider (paid, unneeded).
 
@@ -361,7 +361,7 @@ The Search Console lag handling (provisional values for 3 days, then final) foll
 - **Set aside** (recoverable, with reason): `competitor_brand`, `own_brand`, `off_offer` (competitor-only keywords sharing no token with the offer vocabulary: context sections, research keywords, prompts, saved keywords, own queries), `user`.
 - **Without a key** (labelled "Simple grouping"): tokens without stopwords, cut to 5-character stems. Keywords join the first topic with the same intent class and either the same own best page or a token Jaccard ≥ 0.6. Keywords are processed by volume desc, impressions desc, text asc.
 - **With a key**: batches of 150 keywords plus existing topic names. The output maps keyword ids to topics. Missing or invalid ids fall back to the rule. Off-offer can also be decided here. The model never supplies numbers.
-- **User decisions win**: keywords with `placement='user'`, and topics that are pinned, rejected, accepted, merged or edited, are not changed. Refresh only adds new keywords, or re-groups rule- and model-placed ones into undecided topics.
+- **User decisions win**: keywords with `placement='user'`, and topics that are pinned, rejected, accepted, merged or edited, are not changed. Refresh adds new keywords and regroups the rule-placed ones in undecided topics. Keywords a model placed keep their topic. (T449)
 - **Recommendation**:
   - `skip`: best own page at position ≤ 3, with no cannibalization
   - `optimize`: an own page with impressions
@@ -370,6 +370,7 @@ The Search Console lag handling (provisional values for 3 days, then final) foll
 - **Score** `= round(100 × S × (0.6 + 0.4·C))` with `S = 0.35·demand + 0.15·(1 − difficulty/100) + 0.20·competitor gap + 0.15·offer fit + 0.15·AI visibility`. Demand is the larger of normalized volume and normalized impressions, not their sum. Neutral 0.5 and confidence as in R6.
 - **Rationale**: the rule mode works with no key and is repeatable. The model mode only improves the grouping and never supplies a number.
 - **Alternatives**: embeddings (new dependency and cost).
+- **Accepted behaviour** (T449): a build never regroups keywords that a model placed. Asking again would pay a second time for the same keywords and could move them between topics with no new data. A person can still move, split or merge them.
 - Two grouping modes can give different topics. The mode is stored and labelled, and user decisions survive both.
 
 ## R16. Plan and calendar
@@ -381,7 +382,7 @@ The Search Console lag handling (provisional values for 3 days, then final) foll
 - It runs on accept, un-accept (`removePlanItem`), capacity change and refresh. Plan status is derived from the action and content item: planned, writing, ready, published, dropped. Nothing is stored twice.
 - **Un-accept**: `removePlanItem` (input `planItemId`, output `{ topicId, actionId: string | null }`) deletes the plan item, sets the topic back to `active` and refills the calendar. The action is unchanged and the topic keeps `action_id`, so accepting again links the same action. The user can dismiss the action separately. A started article is not touched. Accepting creates the action as `open`; if the linked action is still `proposed`, it moves to `open`. Over MCP, `update_content_topic` gets the operation `unaccept { topicId }` in C3, calling the same service.
 - **Merge**: the source topic becomes `merged` and keeps its action. `merged_into_topic_id` is a plain id with no foreign key: the Every App move inserts one row per statement in rowid order with no deferred checks, and the Postgres copy reads in primary-key order, so a topic merged into a later topic would fail its foreign key. Topics are never deleted one by one, only with their project, so it cannot dangle. If both topics have an action or article, the caller must name `keepActionId`, else `CONFLICT`. **Split**: the existing links stay with the original topic unless the user moves them.
-- **Brief**: `buildTopicBrief` writes keywords with data, intent, related prompts, fan-out queries, question keywords and knowledge excerpts, and names every empty part. It is saved as a `brief` version when writing starts. Built in C1, saved in C3.
+- **Brief**: `buildTopicBrief` writes keywords with data, intent, related prompts, fan-out queries, question keywords and knowledge excerpts, and names every empty part. It is saved as a `brief` version when writing starts. Built in C1, saved in C3. **Accepted behaviour** (T449): the brief's headings and rule-based notes are in English, like the rest of the interface. Its keywords, prompts and knowledge excerpts stay in the market language.
 - **Rationale**: a pure fill function is easy to test, and deriving the plan status keeps one truth.
 - **Alternatives**: storing the status on the plan item (drifts).
 

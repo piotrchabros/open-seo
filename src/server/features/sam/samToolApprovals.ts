@@ -31,6 +31,7 @@ import {
 } from "@/server/mcp/tools/schema-markup-tools";
 import { estimateRenderingCredits } from "@/shared/audit-rendering";
 import { creditsForProviderUsd } from "@/shared/billing";
+import type { GrowthActionPatch } from "@/types/schemas/growthActions";
 import type { SamToolApproval } from "@/types/schemas/samApprovals";
 import { SCHEMA_OPEN_STAGES } from "@/types/schemas/schemaMarkup";
 import {
@@ -139,23 +140,33 @@ async function assigneeName(organizationId: string, userId: string) {
   return member.name;
 }
 
+async function targetLabels(
+  projectId: string,
+  targets: NonNullable<GrowthActionPatch["targets"]>,
+): Promise<string[]> {
+  const prompts = await listPromptLabels(
+    projectId,
+    targets.flatMap((t) => (t.kind === "prompt" ? t.promptId : [])),
+  );
+  const labels = targets.map((target) => {
+    if (target.kind === "page") return target.url;
+    if (target.kind === "keyword") return target.keyword;
+    const prompt = prompts.find((row) => row.id === target.promptId);
+    if (!prompt) throw new AppError("NOT_FOUND", "Prompt not found.");
+    return prompt.text;
+  });
+  return [...new Set(labels)];
+}
+
 async function describeCreateAction(
   args: ApprovalArgs,
 ): Promise<SamToolApproval> {
   const input = parseInput(createActionTool, args);
-  const targets = input.targets ?? [];
-  const prompts = await listPromptLabels(
-    args.projectId,
-    targets.flatMap((t) => (t.kind === "prompt" ? t.promptId : [])),
-  );
   return {
     ...FREE,
     effect: `Adds the action "${input.title}" to Tasks.`,
     items: [
-      ...prompts.map((prompt) => prompt.text),
-      ...targets.flatMap((t) =>
-        t.kind === "page" ? t.url : t.kind === "keyword" ? t.keyword : [],
-      ),
+      ...(await targetLabels(args.projectId, input.targets ?? [])),
       ...(input.assigneeUserId
         ? [
             `Assigned to ${await assigneeName(args.organizationId, input.assigneeUserId)}`,
@@ -187,13 +198,24 @@ async function describeUpdateAction(
   if (!status && !patch)
     throw new AppError("VALIDATION_ERROR", "Provide status, patch or both.");
   const ids = new Set(actionIds ?? [actionId]);
+  const { targets, ...fields } = patch ?? {};
+  if (targets && ids.size !== 1)
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Targets can be added to one action at a time.",
+    );
   const actions = (
     await GrowthActionRepository.listActions(args.projectId)
   ).filter((action) => ids.has(action.id));
   if (actions.length === 0)
     throw new AppError("NOT_FOUND", "Action not found.");
 
-  const changes = Object.entries(patch ?? {}).map(([field, value]) => ({
+  const newTargets = await targetLabels(args.projectId, targets ?? []);
+  const hasTargets =
+    targets !== undefined &&
+    (await GrowthActionRepository.listTargets(args.projectId, actions[0].id))
+      .length > 0;
+  const changes = Object.entries(fields).map(([field, value]) => ({
     label: FIELD_LABELS[field] ?? field,
     value,
   }));
@@ -211,6 +233,7 @@ async function describeUpdateAction(
   const what = [
     ...(status ? [`status to ${status.replace("_", " ")}`] : []),
     ...changes.map((change) => change.label),
+    ...(targets ? ["targets"] : []),
   ].join(", ");
   return {
     ...FREE,
@@ -221,7 +244,9 @@ async function describeUpdateAction(
         ({ label, value }) =>
           `New ${label}: ${label === "assignee" ? (assignee ?? "none") : (value ?? "none")}`,
       ),
+      ...newTargets.map((label) => `New target: ${label}`),
     ],
+    blocked: hasTargets ? "This action already has targets." : null,
   };
 }
 

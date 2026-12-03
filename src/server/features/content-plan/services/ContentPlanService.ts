@@ -61,6 +61,34 @@ async function getPlan(
 }
 
 /**
+ * The action of the topics merged into this one, through chains, when there is
+ * exactly one: it is linked rather than duplicated.
+ */
+function mergedAction(
+  topicId: string,
+  allTopics: StoredTopic[],
+  actions: StoredAction[],
+) {
+  const ids = new Set([topicId]);
+  for (let size = 0; size !== ids.size; ) {
+    size = ids.size;
+    for (const t of allTopics)
+      if (
+        t.status === "merged" &&
+        t.mergedIntoTopicId &&
+        ids.has(t.mergedIntoTopicId)
+      )
+        ids.add(t.id);
+  }
+  const found = actions.filter((a) =>
+    allTopics.some(
+      (t) => t.id !== topicId && ids.has(t.id) && t.actionId === a.id,
+    ),
+  );
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/**
  * The kind and key of each topic's action, and the stored action if there is
  * one. Throws when an action would belong to two topics.
  */
@@ -74,7 +102,8 @@ function resolveActions(
     const own = topicActionKey(topic);
     const action =
       actions.find((a) => a.id === topic.actionId) ??
-      actions.find((a) => a.dedupeKey === own.dedupeKey);
+      actions.find((a) => a.dedupeKey === own.dedupeKey) ??
+      mergedAction(topic.id, allTopics, actions);
     const dedupeKey = action?.dedupeKey ?? own.dedupeKey;
 
     const twin = topicByKey.get(dedupeKey);

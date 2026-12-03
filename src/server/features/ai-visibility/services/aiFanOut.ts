@@ -1,15 +1,42 @@
 import { sortBy } from "remeda";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
 import { AppError } from "@/server/lib/errors";
-import { AI_FAN_OUT_ENGINES } from "@/shared/ai-visibility";
+import {
+  AI_FAN_OUT_ENGINES,
+  type AiAnswerDetail,
+} from "@/shared/ai-visibility";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import { aiEngineSchema } from "@/types/schemas/ai-visibility";
 import type { FanOutInput, FanOutList } from "@/types/schemas/fanOut";
 import {
   getFanOutStart,
+  listAnswerFanOutQueries,
   listFanOutCoverage,
   listFanOutRows,
 } from "../repositories/aiFanOutRepository";
+import { loadAiAnswer } from "./aiVisibilityResults";
+
+/** One answer with the searches its engine listed. */
+export async function getAnswerWithFanOut(input: {
+  projectId: string;
+  observationId: string;
+}): Promise<AiAnswerDetail> {
+  // Rejects an answer from another project before its queries are read.
+  const answer = await loadAiAnswer(input);
+  if (!AI_FAN_OUT_ENGINES.some((e) => e === answer.observation.engine))
+    return { ...answer, fanOut: { status: "not_supported", queries: [] } };
+  const queries = await listAnswerFanOutQueries(
+    input.projectId,
+    input.observationId,
+  );
+  return {
+    ...answer,
+    fanOut: {
+      status: queries.length > 0 ? "collected" : "not_collected",
+      queries,
+    },
+  };
+}
 
 export async function getFanOutQueries(
   input: FanOutInput,

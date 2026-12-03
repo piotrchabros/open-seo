@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { groupBy } from "remeda";
+import { groupBy, sortBy } from "remeda";
 import {
   checkUsageCreditsDepleted,
   type BillingCustomerContext,
@@ -55,6 +55,10 @@ import type { z } from "zod";
 
 const repo = ContentTopicRepository;
 
+// A frozen workflow reports "running" for good. With every step at its time
+// limit, a build of a large project takes about 2 h.
+const STUCK_AFTER_MS = 3 * 60 * 60_000;
+
 async function getProject(projectId: string) {
   const project = await AiVisibilityRepository.getProject(projectId);
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
@@ -65,7 +69,9 @@ async function getProject(projectId: string) {
 async function takeOverStaleBuild(projectId: string) {
   const build = await repo.getActiveBuild(projectId);
   if (!build?.instanceId) return;
-  if (!(await growthJobStopped(env, build.instanceId, build.createdAt))) return;
+  const { instanceId, createdAt } = build;
+  if (!(await growthJobStopped(env, instanceId, createdAt, STUCK_AFTER_MS)))
+    return;
   console.warn(`[content-topics] ${build.id} workflow stopped; interrupting`);
   const finished = await repo.finishBuild(projectId, build.id, {
     status: "interrupted",
@@ -250,15 +256,17 @@ async function getTopics(
   const searched = plan.keywords.find((k) => k.searchFrom);
   return {
     topics: filterTopics(rows, keywordTexts, filters),
-    setAside: plan.keywords
-      .filter((k) => !k.topicId && k.setAsideReason)
-      .map((k) =>
-        toKeywordRow(
-          k,
-          plan.sourcesByKeyword[k.id] ?? [],
-          plan.pagesByKeyword[k.id] ?? [],
-        ),
+    // Sorted, so the MCP tool can page it.
+    setAside: sortBy(
+      plan.keywords.filter((k) => !k.topicId && k.setAsideReason),
+      (k) => k.keyword,
+    ).map((k) =>
+      toKeywordRow(
+        k,
+        plan.sourcesByKeyword[k.id] ?? [],
+        plan.pagesByKeyword[k.id] ?? [],
       ),
+    ),
     market: plan.market,
     build,
     searchPeriod: {

@@ -23,7 +23,7 @@ import { getAiVisibilityAnswer } from "@/serverFunctions/ai-visibility";
 import {
   aiObservationStatusLabel,
   aiBrandLabel,
-  type AiAnswer,
+  type AiAnswerDetail,
 } from "@/shared/ai-visibility";
 import { DomainFavicon } from "./DomainFavicon";
 import {
@@ -60,7 +60,7 @@ export function AnswerContent({
   return <AnswerEvidence answer={query.data} />;
 }
 
-function AnswerEvidence({ answer }: { answer: AiAnswer }) {
+function AnswerEvidence({ answer }: { answer: AiAnswerDetail }) {
   const [view, setView] = useState("answer");
   const citations = answer.sources;
   const answered = answer.observation.answerStatus === "answered";
@@ -139,6 +139,7 @@ function AnswerEvidence({ answer }: { answer: AiAnswer }) {
               a negative brand result.
             </p>
           )}
+          <AnswerFanOut fanOut={answer.fanOut} />
         </article>
         <aside
           className={`min-w-0 bg-muted/20 p-4 lg:block lg:border-l border-border ${view === "answer" ? "hidden" : ""}`}
@@ -257,6 +258,29 @@ function AnswerEvidence({ answer }: { answer: AiAnswer }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+function AnswerFanOut({ fanOut }: { fanOut: AiAnswerDetail["fanOut"] }) {
+  return (
+    <section className="space-y-2 border-t pt-5 border-border">
+      <h3 className="font-medium">Fan-out queries</h3>
+      {fanOut.status === "collected" ? (
+        <ul className="list-disc space-y-1 pl-5">
+          {fanOut.queries.map((query) => (
+            <li key={query} className="break-words">
+              {query}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">
+          {fanOut.status === "not_supported"
+            ? "This engine does not provide queries"
+            : "Not collected"}
+        </p>
+      )}
+    </section>
   );
 }
 

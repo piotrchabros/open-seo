@@ -279,10 +279,15 @@ export function useUpdateAction(projectId: string) {
       );
     },
     onError: (error, { patch }) => {
+      const code = getErrorCode(error);
       toast.error(
-        patch.assigneeUserId && getErrorCode(error) === "VALIDATION_ERROR"
-          ? "Could not assign that person. They may no longer be a member."
-          : getStandardErrorMessage(error, "Could not save the action."),
+        patch.targets && code === "CONFLICT"
+          ? "The targets were not added. This action already has targets, or another action covers the same work."
+          : patch.targets && code === "VALIDATION_ERROR"
+            ? "Could not save the action. Check the assignee and the page URLs."
+            : patch.assigneeUserId && code === "VALIDATION_ERROR"
+              ? "Could not assign that person. They may no longer be a member."
+              : getStandardErrorMessage(error, "Could not save the action."),
       );
     },
     onSettled: () => {

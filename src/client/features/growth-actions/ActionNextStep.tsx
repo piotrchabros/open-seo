@@ -42,7 +42,7 @@ function StartContent({
     <div className="space-y-2">
       <Button
         size="sm"
-        disabled={access.status !== "ready"}
+        disabled={!action.contentItemId && access.status !== "ready"}
         pending={start.isPending}
         onClick={() =>
           start.mutate(action.id, {
@@ -57,7 +57,7 @@ function StartContent({
       >
         {label}
       </Button>
-      {access.status === "setup" ? (
+      {!action.contentItemId && access.status === "setup" ? (
         <p className="text-xs text-muted-foreground">
           Needs an OpenRouter API key to write the article.{" "}
           <Link

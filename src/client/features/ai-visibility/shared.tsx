@@ -7,6 +7,7 @@ import { Spinner } from "@/client/components/Spinner";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
 import { Progress } from "@/client/components/ui/progress";
+import { isHostedClientAuthMode } from "@/lib/auth-mode";
 import {
   getAiResearchSetup,
   getAiVisibilityRun,
@@ -20,6 +21,7 @@ import {
   getAiVisibilityMovers,
 } from "@/serverFunctions/aiVisibilityMetrics";
 import type { AiRun, AiTrackerState } from "@/shared/ai-visibility";
+import { creditsForProviderUsd } from "@/shared/billing";
 import type { AiMetricsInput } from "@/types/schemas/ai-visibility";
 
 export const aiVisibilityKey = (projectId: string) => [
@@ -260,6 +262,13 @@ export function aiMoney(value: number) {
     minimumFractionDigits: 2,
     maximumFractionDigits: value > 0 && value < 1 ? 4 : 2,
   }).format(value);
+}
+
+/** A raw provider cost as the user pays it: credits on hosted, USD elsewhere. */
+export function providerCost(usd: number): string {
+  return isHostedClientAuthMode()
+    ? `${creditsForProviderUsd(usd).toLocaleString("en-US")} credits`
+    : aiMoney(usd);
 }
 
 export function AiRunStatus({ run }: { run: AiRun }) {

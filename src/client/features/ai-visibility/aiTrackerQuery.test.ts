@@ -1,8 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setRuntimeAuthMode } from "@/lib/auth-mode";
 import { getAiVisibilityTracker } from "@/serverFunctions/ai-visibility";
 import type { AiRun, AiTrackerState } from "@/shared/ai-visibility";
-import { aiTrackerQueryOptions, aiVisibilityKey } from "./shared";
+import { aiTrackerQueryOptions, aiVisibilityKey, providerCost } from "./shared";
 
 vi.mock("@/serverFunctions/ai-visibility", () => ({
   getAiVisibilityTracker: vi.fn(),
@@ -38,5 +39,17 @@ describe("AI visibility tracker query", () => {
     vi.mocked(getAiVisibilityTracker).mockResolvedValue(tracker("running"));
     await client.fetchQuery({ ...aiTrackerQueryOptions("p1"), staleTime: 0 });
     expect(client.getQueryState(trend)?.isInvalidated).toBe(false);
+  });
+});
+
+describe("providerCost", () => {
+  afterEach(() => setRuntimeAuthMode(undefined));
+
+  it("shows billed credits on hosted and raw USD elsewhere", () => {
+    setRuntimeAuthMode("hosted");
+    expect(providerCost(1)).toBe("1,280 credits");
+    expect(providerCost(0)).toBe("0 credits");
+    setRuntimeAuthMode("local_noauth");
+    expect(providerCost(1)).toBe("$1.00");
   });
 });

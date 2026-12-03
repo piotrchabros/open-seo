@@ -18,7 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/client/components/ui/select";
-import { aiMoney } from "@/client/features/ai-visibility/shared";
+import { providerCost } from "@/client/features/ai-visibility/shared";
 import { formatDay } from "@/client/features/growth-actions/labels";
 import {
   getErrorCode,
@@ -236,7 +236,7 @@ function BuildStatus({ build }: { build: Build }) {
     build.keywordCount === null
       ? null
       : `${build.keywordCount.toLocaleString()} keywords.`,
-    `Cost ${aiMoney(build.actualCostUsd)} of up to ${aiMoney(build.estimatedCostUsd)}.`,
+    `Cost ${providerCost(build.actualCostUsd)} of up to ${providerCost(build.estimatedCostUsd)}.`,
   ]
     .filter(Boolean)
     .join(" ");
