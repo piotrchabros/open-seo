@@ -47,6 +47,10 @@ import {
   runAiReadinessAuditTool,
 } from "@/server/mcp/tools/ai-readiness-tools";
 import {
+  buildContentTopicsTool,
+  getContentTopicsTool,
+} from "@/server/mcp/tools/content-plan-tools";
+import {
   createActionTool,
   getActionTool,
   listActionsTool,
@@ -427,6 +431,8 @@ export function registerOpenSeoTools(
   register(getActionTool);
   register(createActionTool);
   register(updateActionTool);
+  register(buildContentTopicsTool);
+  register(getContentTopicsTool);
 }
 
 export function createOpenSeoMcpServer(

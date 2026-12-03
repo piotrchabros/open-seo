@@ -6,6 +6,7 @@ import { ContentTopicRepository as repo } from "@/server/features/content-plan/r
 import {
   loadOfferContext,
   selectSearchKeywords,
+  staleCompetitors,
 } from "@/server/features/content-plan/services/topicBuildPlan";
 import {
   findSetAside,
@@ -13,6 +14,11 @@ import {
   isDecidedTopic,
   keywordStems,
 } from "@/server/features/content-plan/services/topicGrouping";
+import {
+  buyCompetitor,
+  buyMetrics,
+  groupBatch,
+} from "@/server/features/content-plan/services/topicPurchases";
 import {
   isRelatedPrompt,
   scoreTopic,
@@ -26,10 +32,12 @@ import type {
   StoredKeyword,
 } from "@/server/features/content-plan/types";
 import { AppError, asAppError, describeError } from "@/server/lib/errors";
+import { hasDataforseoAccess } from "@/server/lib/provider-access";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
-import { FREE_STEP } from "@/server/workflows/stepConfigs";
+import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
+import { isLabsLocationCode } from "@/shared/keyword-locations";
 import { TOPIC_BUILD_PARTIAL_REASONS } from "@/types/schemas/contentPlan";
 
 const DAY_MS = 86_400_000;
@@ -38,17 +46,22 @@ const AI_WINDOW_DAYS = 28;
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 type Window = { from: string; to: string };
+type Purchase = Awaited<ReturnType<typeof buyMetrics>>;
 
 /**
- * Collects keywords from free sources, then groups them by rules and scores
- * the topics. A failed source ends the build as partial. Data stays in the
- * database: steps return only short values.
+ * Collects keywords, buys what is missing within the cap, then groups and
+ * scores topics. A failed source or purchase ends the build as partial. Data
+ * stays in the database: steps return only cursors, outcomes and short lists.
  */
 export async function runTopicBuildJob(
   {
     projectId,
+    organizationId,
+    customer,
     buildId,
-  }: Pick<GrowthJobParams, "projectId"> & { buildId: string },
+  }: Pick<GrowthJobParams, "projectId" | "organizationId" | "customer"> & {
+    buildId: string;
+  },
   step: WorkflowStep,
 ): Promise<void> {
   try {
@@ -57,7 +70,17 @@ export async function runTopicBuildJob(
     );
     if (!build) return;
     const { market, window } = build;
-    const outcomes: string[] = [];
+    const job = {
+      projectId,
+      organizationId,
+      customer: { ...customer, projectId },
+      buildId,
+    };
+    const outcomes: Purchase["outcome"][] = [];
+    const canBuy = () =>
+      !outcomes.some(
+        (o) => o === "cap_reached" || o === "credits" || o === "stopped",
+      );
 
     let searchRead = false;
     try {
@@ -79,9 +102,48 @@ export async function runTopicBuildJob(
       collectStored(projectId, market),
     );
 
+    for (const [i, domain] of build.competitors.entries()) {
+      if (!canBuy()) break;
+      const { outcome } = await pgStep(
+        step,
+        `competitor-${i}`,
+        SINGLE_ATTEMPT,
+        () => buyCompetitor(job, domain),
+      );
+      outcomes.push(outcome);
+    }
+    let cursor: string | null = null;
+    for (let i = 0; build.dataAccess && canBuy(); i++) {
+      const after = cursor;
+      const result: Purchase = await pgStep(
+        step,
+        `metrics-${i}`,
+        SINGLE_ATTEMPT,
+        () => buyMetrics(job, after),
+      );
+      outcomes.push(result.outcome);
+      if (result.outcome === "done") break;
+      // A failed batch stays without data; the next one still runs.
+      cursor = result.cursor;
+    }
+
     await pgStep(step, "set-aside", FREE_STEP, () =>
       setAside(projectId, market),
     );
+    cursor = null;
+    for (let i = 0; build.groupingMode === "model" && canBuy(); i++) {
+      const after = cursor;
+      const result: Purchase = await pgStep(
+        step,
+        `group-${i}`,
+        SINGLE_ATTEMPT,
+        () => groupBatch(job, after),
+      );
+      outcomes.push(result.outcome);
+      // After a failed call the rules group the rest.
+      if (result.outcome !== "ok") break;
+      cursor = result.cursor;
+    }
     await pgStep(step, "group-rules", FREE_STEP, () =>
       groupRest(projectId, market),
     );
@@ -127,9 +189,16 @@ async function startBuild(projectId: string, buildId: string) {
   const { locationCode, languageCode, searchFrom, searchTo } = build;
   if (!searchFrom || !searchTo) throw new AppError("INTERNAL_ERROR");
   const market = { locationCode, languageCode };
+  const dataAccess = await hasDataforseoAccess();
   return {
     market,
     window: { from: searchFrom, to: searchTo },
+    dataAccess,
+    competitors:
+      dataAccess && isLabsLocationCode(locationCode)
+        ? await staleCompetitors(projectId, market)
+        : [],
+    groupingMode: build.groupingMode,
   };
 }
 
@@ -145,7 +214,7 @@ async function collectSearch(
     repo.listKeywords(projectId, market),
     repo.listSources(projectId),
   ]);
-  // Best queries first, up to the keyword limit.
+  // The same selection as planTopicBuild, which set the cap.
   const known = new Set(stored.map((k) => k.keyword));
   const added = new Set(selectSearchKeywords(stored, sources, search.rows));
   const queries = search.rows.filter(

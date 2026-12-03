@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { ErrorCode } from "@/shared/error-codes";
 import type { KeywordIntent } from "@/types/keywords";
 
 export const TOPIC_BUILD_STATUSES = [
@@ -63,5 +65,148 @@ export const TOPIC_REASON_KEYS = [
   "own_pages_unknown",
 ] as const;
 
+export const TOPIC_MISSING = [
+  "search_console",
+  "keyword_data",
+  "competitors",
+  "model",
+] as const;
+
+export type TopicBuildStatus = (typeof TOPIC_BUILD_STATUSES)[number];
+export type TopicGroupingMode = (typeof TOPIC_GROUPING_MODES)[number];
+export type TopicBuildPartialReason =
+  (typeof TOPIC_BUILD_PARTIAL_REASONS)[number];
+export type ContentTopicStatus = (typeof CONTENT_TOPIC_STATUSES)[number];
+export type TopicRecommendation = (typeof TOPIC_RECOMMENDATIONS)[number];
+export type TopicKeywordPlacement = (typeof TOPIC_KEYWORD_PLACEMENTS)[number];
 export type KeywordSetAsideReason = (typeof KEYWORD_SET_ASIDE_REASONS)[number];
 export type KeywordSource = (typeof KEYWORD_SOURCES)[number];
+export type TopicReasonKey = (typeof TOPIC_REASON_KEYS)[number];
+export type TopicMissing = (typeof TOPIC_MISSING)[number];
+
+export const contentTopicListSchema = z.object({
+  status: z.enum(CONTENT_TOPIC_STATUSES).optional(),
+  recommendation: z.enum(TOPIC_RECOMMENDATIONS).optional(),
+  intent: z.enum(KEYWORD_INTENTS).optional(),
+  source: z.enum(KEYWORD_SOURCES).optional(),
+  q: z.string().trim().max(200).optional(),
+  sort: z.enum(["score", "volume", "name"]).optional(),
+});
+
+export type TopicBuildEstimate = {
+  costUsd: number;
+  /** Null on self-hosted installs, which have no credits. */
+  costCredits: number | null;
+  dataCostUsd: number;
+  modelCostUsd: number;
+  freshKeywords: number;
+  staleKeywords: number;
+  /** Domains whose keywords would be bought. */
+  competitors: string[];
+  groupingMode: TopicGroupingMode;
+  market: { locationCode: number; languageCode: string };
+  missing: TopicMissing[];
+};
+
+// In the types below, null means "no data", never 0.
+export type ContentTopicRow = {
+  id: string;
+  name: string;
+  status: ContentTopicStatus;
+  origin: (typeof CONTENT_TOPIC_ORIGINS)[number];
+  pinned: boolean;
+  editedByUser: boolean;
+  intent: string | null;
+  recommendation: TopicRecommendation;
+  reasonKey: TopicReasonKey;
+  targetUrl: string | null;
+  score: number;
+  factors: {
+    demand: number | null;
+    difficulty: number | null;
+    competitorGap: number | null;
+    fit: number | null;
+    aiVisibility: number | null;
+    confidence: number | null;
+  };
+  mainKeyword: string | null;
+  keywordCount: number;
+  volume: number | null;
+  keywordsWithoutVolume: number;
+  volumeFetchedAt: string | null;
+  difficulty: number | null;
+  searchClicks: number | null;
+  searchImpressions: number | null;
+  position: number | null;
+  searchFrom: string | null;
+  searchTo: string | null;
+  sources: { source: KeywordSource; detail: string; collectedAt: string }[];
+  cannibalized: boolean;
+};
+
+type TopicKeywordPage = {
+  url: string;
+  clicks: number;
+  impressions: number;
+  position: number;
+};
+
+export type TopicKeywordRow = {
+  id: string;
+  keyword: string;
+  isMain: boolean;
+  placement: TopicKeywordPlacement;
+  volume: number | null;
+  difficulty: number | null;
+  intent: KeywordIntent;
+  volumeFetchedAt: string | null;
+  searchClicks: number | null;
+  searchImpressions: number | null;
+  searchPosition: number | null;
+  searchFrom: string | null;
+  searchTo: string | null;
+  setAsideReason: KeywordSetAsideReason | null;
+  sources: {
+    source: KeywordSource;
+    detail: string;
+    position: number | null;
+    collectedAt: string;
+  }[];
+  pages: TopicKeywordPage[];
+};
+
+export type ContentTopicList = {
+  topics: ContentTopicRow[];
+  setAside: TopicKeywordRow[];
+  market: TopicBuildEstimate["market"];
+  /** The latest build. */
+  build: {
+    id: string;
+    status: TopicBuildStatus;
+    groupingMode: TopicGroupingMode;
+    keywordCount: number | null;
+    estimatedCostUsd: number;
+    actualCostUsd: number;
+    partialReason: TopicBuildPartialReason | null;
+    error: ErrorCode | null;
+    createdAt: string;
+    completedAt: string | null;
+  } | null;
+  searchPeriod: { from: string | null; to: string | null; days: number };
+  missing: TopicMissing[];
+};
+
+export type TopicBrief = {
+  languageCode: string;
+  markdown: string;
+  /** Names of the empty sections. */
+  missing: string[];
+};
+
+export type ContentTopicDetail = {
+  topic: ContentTopicRow;
+  keywords: TopicKeywordRow[];
+  cannibalization: { keyword: string; pages: TopicKeywordPage[] }[];
+  prompts: { id: string; text: string; topic: string | null }[];
+  brief: TopicBrief;
+};

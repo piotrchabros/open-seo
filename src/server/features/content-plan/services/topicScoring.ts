@@ -43,7 +43,9 @@ export function isRelatedPrompt(
 }
 
 /** Keywords that two or more own pages receive impressions for. */
-function cannibalizedKeywords(pages: StoredPage[]): Map<string, StoredPage[]> {
+export function cannibalizedKeywords(
+  pages: StoredPage[],
+): Map<string, StoredPage[]> {
   const byKeyword = groupBy(
     pages.filter((p) => p.impressions > 0),
     (p) => p.keywordId,

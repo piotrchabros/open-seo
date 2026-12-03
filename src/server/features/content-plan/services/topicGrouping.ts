@@ -45,7 +45,7 @@ export function isDecidedTopic(
 }
 
 /** Whether a build may place this keyword. */
-function isGroupable(
+export function isGroupable(
   keyword: Pick<StoredKeyword, "setAsideReason" | "placement" | "topicId">,
   topicById: TopicById,
 ): boolean {
