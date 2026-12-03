@@ -89,7 +89,7 @@ export function buildUpdateProjectContextTool(author: ContextAuthor) {
     config: {
       title: "Update project context",
       description:
-        "Add, edit, or delete entries in a project's shared memory, which the app, SAM, and other agents all read. Sections are prose (~4,000 characters max), competitors and key pages are curated shortlists (100 max each), and appendResearchLog records research already bought. Confirm facts with the user before storing them. Uses no credits. Call get_project_context first to find entries to remove; for report templates, use save_report_template.",
+        "Add, edit, or delete entries in a project's shared memory, which the app, the AI Agent, and other agents all read. Sections are prose (~4,000 characters max), competitors and key pages are curated shortlists (100 max each), and appendResearchLog records research already bought. Confirm facts with the user before storing them. Uses no credits. Call get_project_context first to find entries to remove; for report templates, use save_report_template.",
       inputSchema: updateInputSchema,
       outputSchema: contextOutputSchema,
       annotations: {

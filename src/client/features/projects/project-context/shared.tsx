@@ -46,7 +46,7 @@ export function useContextUpdate(projectId: string) {
 
 const AUTHOR_LABELS: Record<ContextAuthor, string> = {
   user: "you",
-  sam: "SAM",
+  sam: "the AI Agent",
   mcp: "your AI client",
 };
 

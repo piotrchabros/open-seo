@@ -24,6 +24,6 @@ describe("buildSamSkillSource", () => {
     ]);
 
     const loaded = await source.load("seo-project-setup");
-    expect(loaded?.body).toContain("Surface note: you are SAM");
+    expect(loaded?.body).toContain("Surface note: you are the AI Agent");
   });
 });

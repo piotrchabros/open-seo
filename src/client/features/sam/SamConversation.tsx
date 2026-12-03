@@ -2,12 +2,17 @@ import { useAgent } from "agents/react";
 // Think speaks the same chat protocol as @cloudflare/ai-chat, but its hook
 // variant skips the client->server transcript sync Think doesn't support.
 import { useAgentChat } from "@cloudflare/think/react";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { findLast } from "remeda";
 import { toast } from "sonner";
 import { SamApprovalCard } from "@/client/features/sam/SamApprovalCard";
 import { ChatComposer } from "@/client/features/sam/ChatComposer";
-import { invalidateSamSessions } from "@/client/features/sam/samQueries";
+import {
+  invalidateSamSessions,
+  samSuggestionsQueryOptions,
+} from "@/client/features/sam/samQueries";
+import { SAM_SUGGESTIONS } from "@/shared/sam-suggestions";
 import {
   getErrorCode,
   getStandardErrorMessage,
@@ -20,13 +25,6 @@ import {
   messageHasVisibleContent,
 } from "@/client/components/chat/ChatMessage";
 import { useStickToBottom } from "@/client/components/chat/useStickToBottom";
-
-const SUGGESTIONS = [
-  "What keywords should I focus on next?",
-  "Who are my top SERP competitors?",
-  "How is my Search Console traffic trending?",
-  "Find quick-win keywords I already rank for",
-];
 
 // Only a known code has copy of its own. Anything else, including raw text
 // stored before the server sent codes, gets the generic sentence.
@@ -181,7 +179,16 @@ export function SamConversation({
       (part) => "state" in part && part.state === "approval-requested",
     ),
   );
-  const showSuggestions = messages.length === 0 && !isBusy;
+  // Shown until the user has said something, so an imported analysis message
+  // gets them too. Nothing renders until the query settles, to avoid a jump.
+  const suggestionsQuery = useQuery(samSuggestionsQueryOptions(projectId));
+  const suggestions = suggestionsQuery.isPending
+    ? []
+    : (suggestionsQuery.data?.questions ?? SAM_SUGGESTIONS);
+  const showSuggestions =
+    !messages.some((message) => message.role === "user") &&
+    !isBusy &&
+    !awaitingApproval;
 
   return (
     <div className="relative flex min-w-0 flex-1 flex-col">
@@ -286,9 +293,9 @@ export function SamConversation({
             />
           ) : null}
 
-          {showSuggestions ? (
+          {showSuggestions && suggestions.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {SUGGESTIONS.map((question) => (
+              {suggestions.map((question) => (
                 <Button
                   key={question}
                   variant="outline"

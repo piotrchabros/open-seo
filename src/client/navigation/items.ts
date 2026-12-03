@@ -20,6 +20,7 @@ import {
   PenLine,
   ScanSearch,
   Search,
+  Sparkles,
   Split,
   TrendingUp,
 } from "lucide-react";
@@ -151,6 +152,11 @@ const projectNavItems = [
     label: "Content",
     icon: PenLine,
   },
+  {
+    to: "/p/$projectId/sam" as const,
+    label: "AI Agent",
+    icon: Sparkles,
+  },
 ] as const;
 
 // Project-independent. Rendered inside the project "AI Tools" group when a project
@@ -189,7 +195,11 @@ export function getProjectNavGroups(projectId: string) {
   return [
     {
       label: "Overview",
-      items: [byPath("/p/$projectId"), byPath("/p/$projectId/actions")],
+      items: [
+        byPath("/p/$projectId"),
+        byPath("/p/$projectId/actions"),
+        byPath("/p/$projectId/sam"),
+      ],
     },
     {
       label: "Research",

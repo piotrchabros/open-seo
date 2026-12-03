@@ -5,6 +5,8 @@ import { samSessions } from "@/db/schema";
 type CreateSamSessionInput = {
   projectId: string;
   userId: string;
+  /** "New chat" when omitted; the first turn replaces only that one. */
+  title?: string;
 };
 
 async function createSession(input: CreateSamSessionInput) {
@@ -15,6 +17,10 @@ async function createSession(input: CreateSamSessionInput) {
       id,
       projectId: input.projectId,
       userId: input.userId,
+      title: input.title,
+      // The format touch() writes. SQLite's default sorts below it as text, so
+      // a new chat would be listed under every chat used the same day.
+      updatedAt: new Date().toISOString(),
     })
     .returning();
   return row;

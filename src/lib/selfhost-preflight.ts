@@ -290,7 +290,7 @@ function checkOptionalFeatures(env: EnvRecord, items: PreflightItem[]): void {
             name: "AI features",
             level: "info",
             message:
-              "OPENROUTER_API_KEY not set (optional) — SAM, the in-app SEO agent, is disabled.",
+              "OPENROUTER_API_KEY not set (optional) — the AI Agent, the in-app SEO agent, is disabled.",
           },
   );
 

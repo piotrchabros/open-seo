@@ -63,7 +63,7 @@ docker compose up -d --force-recreate init web crawl-gateway
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | `DATAFORSEO_API_KEY`                       | Base64-encoded `login:password`; keyword, backlink, rank and site data                                                     |
 | `TREG_API_TOKEN`                           | Optional, instead of `DATAFORSEO_API_KEY`: the same data, bought per call through treg (see the DataForSEO key guide)      |
-| `OPENROUTER_API_KEY`                       | SAM conversations, website research and summaries                                                                          |
+| `OPENROUTER_API_KEY`                       | AI Agent conversations, website research and summaries                                                                     |
 | `OPENROUTER_BASE_URL`                      | Optional base URL of another OpenAI-compatible server (vLLM, LiteLLM, Ollama); set `OPENROUTER_MODEL` to a model it serves |
 | `OPENROUTER_MODEL`                         | Optional model override                                                                                                    |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Optional Search Console and Analytics linking with your own Google OAuth app                                               |
@@ -79,7 +79,7 @@ MCP clients connect to `/mcp` and sign in with your OpenSEO account, or use an A
 
 ## Public HTTPS
 
-Set `BETTER_AUTH_URL=https://seo.example.com` before the first start, or run `docker compose up -d --force-recreate init web crawl-gateway` after changing it. Put an HTTPS reverse proxy in front of `127.0.0.1:3001` and forward WebSocket upgrades for SAM. Plain HTTP is accepted only for `localhost`.
+Set `BETTER_AUTH_URL=https://seo.example.com` before the first start, or run `docker compose up -d --force-recreate init web crawl-gateway` after changing it. Put an HTTPS reverse proxy in front of `127.0.0.1:3001` and forward WebSocket upgrades for the AI Agent. Plain HTTP is accepted only for `localhost`.
 
 Only Nginx is published, and only on the host's loopback address; storage, the crawl gateway and the runtime stay private. Crawls reach public addresses on ports 80 and 443 only; crawling private sites is intentionally unsupported.
 
@@ -125,9 +125,9 @@ The `config` volume holds the secrets generated at the first start. Keep it in y
 
 ## Move from the old Docker image
 
-The older image (`ghcr.io/every-app/open-seo`) keeps its data in a volume named `open_seo_data`, in a format this setup cannot read directly. A one-time `migrate` service copies it over. It carries projects, saved keywords, rank trackers and their history, audits, reports and SAM conversations. It does not carry Google connections, sessions, API keys or MCP connections, provider caches, or work that is still running.
+The older image (`ghcr.io/every-app/open-seo`) keeps its data in a volume named `open_seo_data`, in a format this setup cannot read directly. A one-time `migrate` service copies it over. It carries projects, saved keywords, rank trackers and their history, audits, reports and AI Agent conversations. It does not carry Google connections, sessions, API keys or MCP connections, provider caches, or work that is still running.
 
-1. Update the old installation and start it once (`docker compose pull && docker compose up -d` in its directory). Let running audits, rank checks and SAM replies finish.
+1. Update the old installation and start it once (`docker compose pull && docker compose up -d` in its directory). Let running audits, rank checks and AI Agent replies finish.
 2. Stop it with `docker compose down`. The data volume stays; find its name with `docker volume ls`. For a checkout in a directory called `open-seo` it is `open-seo_open_seo_data`.
 3. Update the checkout (`git pull`), then prepare `deploy/standalone/.env` as in [Install](#install), but do not start it yet. Set `LEGACY_VOLUME` to the volume name. Set `AUTH_MODE=local_noauth` to keep working without sign-in, or leave `AUTH_MODE=password` to switch to accounts.
 4. Start it with the migration file added:

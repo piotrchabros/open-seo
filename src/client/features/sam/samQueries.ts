@@ -1,6 +1,10 @@
 import { queryOptions } from "@tanstack/react-query";
 import { queryClient } from "@/client/tanstack-db";
-import { getSamToolApproval, listSamSessions } from "@/serverFunctions/sam";
+import {
+  getAgentSuggestions,
+  getSamToolApproval,
+  listSamSessions,
+} from "@/serverFunctions/sam";
 
 export const samSessionsQueryOptions = (projectId: string) =>
   queryOptions({
@@ -13,6 +17,14 @@ export function invalidateSamSessions(projectId: string) {
     queryKey: samSessionsQueryOptions(projectId).queryKey,
   });
 }
+
+export const samSuggestionsQueryOptions = (projectId: string) =>
+  queryOptions({
+    queryKey: ["samSuggestions", projectId],
+    queryFn: () => getAgentSuggestions({ data: { projectId } }),
+    staleTime: 5 * 60 * 1000,
+    retry: false,
+  });
 
 // The approval card's effect and cost: always read fresh, never cached across
 // cards, so the user decides on the figure the server computes right now.

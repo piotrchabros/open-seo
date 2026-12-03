@@ -1,65 +1,18 @@
 import { Link, useLocation } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { Archive, Plus, X } from "lucide-react";
+import { Archive, ChevronLeft, Plus } from "lucide-react";
 import { archiveSamSession } from "@/serverFunctions/sam";
 import {
   invalidateSamSessions,
   samSessionsQueryOptions,
 } from "@/client/features/sam/samQueries";
 import { QueryState } from "@/client/components/QueryState";
-import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
 import {
   SidebarMenu,
   SidebarMenuSkeleton,
 } from "@/client/components/ui/sidebar";
-import { useSamBetaOptIn } from "./samBetaOptIn";
 import { useSamSessions } from "./useSamSessions";
-
-const BETA_NOTICE_DISMISSED_KEY = "sam-beta-notice-dismissed";
-
-// The MCP nudge for users who already opted into SAM: SamBetaGate carries it
-// before opt-in, and this card keeps it in view afterwards. Dismissible per
-// browser; localStorage is read in an effect so SSR and the first client
-// render stay identical.
-function BetaNotice() {
-  const [dismissed, setDismissed] = useState(true);
-  useEffect(() => {
-    setDismissed(localStorage.getItem(BETA_NOTICE_DISMISSED_KEY) === "1");
-  }, []);
-  if (dismissed) return null;
-
-  return (
-    <div className="mx-2 mb-2 rounded-lg border border-border bg-card p-3">
-      <div className="flex items-center justify-between">
-        <Badge>Beta</Badge>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Dismiss"
-          className="text-muted-foreground"
-          onClick={() => {
-            localStorage.setItem(BETA_NOTICE_DISMISSED_KEY, "1");
-            setDismissed(true);
-          }}
-        >
-          <X />
-        </Button>
-      </div>
-      <p className="mt-1.5 text-xs text-muted-foreground">
-        For more powerful AI workflows, use the OpenSEO MCP with your own agent
-        like Claude Code or Hermes.
-      </p>
-      <Link
-        to="/ai"
-        className="mt-1.5 inline-block text-xs text-primary underline-offset-4 hover:underline"
-      >
-        Set up the MCP →
-      </Link>
-    </div>
-  );
-}
 
 // Compact age label for the session list (PostHog-style "3h" / "12d").
 // Timestamps come back as UTC from both backends: D1 as "YYYY-MM-DD HH:MM:SS"
@@ -87,9 +40,29 @@ export function SamChatListSkeleton() {
 }
 
 /**
- * The sidebar while the SAM route is open: the active project's chat history
- * plus a new-chat button. Selecting (or creating) a session navigates to the
- * SAM route; the conversation itself renders in the main content panel.
+ * The way back from the chat list to the main navigation. It leaves the mobile
+ * sheet open, so a phone user lands on the menu they asked for.
+ */
+export function SamMainMenuLink({ projectId }: { projectId: string }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="w-full justify-start gap-2 font-normal text-muted-foreground"
+      nativeButton={false}
+      render={<Link to="/p/$projectId" params={{ projectId }} />}
+    >
+      <ChevronLeft />
+      Main menu
+    </Button>
+  );
+}
+
+/**
+ * The sidebar while the SAM route is open: a way back to the main navigation,
+ * the active project's chat history and a new-chat button. Selecting (or
+ * creating) a session navigates to the SAM route; the conversation itself
+ * renders in the main content panel.
  */
 export function SamSidebarPanel({
   projectId,
@@ -101,7 +74,6 @@ export function SamSidebarPanel({
   const queryClient = useQueryClient();
   const location = useLocation();
   const activeSessionId = (location.search as { s?: string }).s;
-  const optedIn = useSamBetaOptIn();
   const { sessionsQuery, goToSession, createSession } = useSamSessions(
     projectId,
     { onNavigate },
@@ -122,19 +94,10 @@ export function SamSidebarPanel({
     },
   });
 
-  // Until the user opts in, the chat route shows SamBetaGate, so there is no
-  // chat list that can be used yet.
-  if (!optedIn) {
-    return (
-      <p className="px-4 py-6 text-center text-xs text-muted-foreground">
-        Your chats will show here once you opt in to the beta.
-      </p>
-    );
-  }
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="px-2 pb-1">
+        <SamMainMenuLink projectId={projectId} />
         {/* Ghost row styled like a list item so the sidebar header doesn't
             stack three heavy full-width controls. */}
         <Button
@@ -203,8 +166,6 @@ export function SamSidebarPanel({
           }
         </QueryState>
       </div>
-
-      <BetaNotice />
     </div>
   );
 }

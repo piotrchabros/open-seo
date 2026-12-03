@@ -1,19 +1,39 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { waitUntil } from "cloudflare:workers";
 import { z } from "zod";
 import {
   requireAuthenticatedContext,
   requireProjectContext,
 } from "@/serverFunctions/middleware";
+import {
+  getAgentSuggestions as listAgentSuggestions,
+  startAnalysisConversation as startConversation,
+} from "@/server/features/growth-analysis/services/analysisConversation";
 import { AppError } from "@/server/lib/errors";
 import { captureServerEvent } from "@/server/lib/posthog";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { getPublicOrigin } from "@/server/mcp/public-origin";
 import { samToolApprovalSchema } from "@/types/schemas/samApprovals";
 
 // The ensure-user middleware authorizes `projectId` against the caller's org
 // (ADR 0001); requireProjectContext exposes the verified project.
 const projectScopedSchema = z.object({ projectId: z.string().min(1) });
+
+function captureSessionCreate(
+  context: { userId: string; organizationId: string; projectId: string },
+  sessionId: string,
+) {
+  waitUntil(
+    captureServerEvent({
+      distinctId: context.userId,
+      event: "sam:session_create",
+      organizationId: context.organizationId,
+      properties: { project_id: context.projectId, session_id: sessionId },
+    }),
+  );
+}
 
 // Lists the SAM chat sessions for a project (newest first) for the side-panel.
 export const listSamSessions = createServerFn({ method: "GET" })
@@ -39,16 +59,30 @@ export const createSamSession = createServerFn({ method: "POST" })
     if (!session) {
       throw new AppError("INTERNAL_ERROR", "Failed to create chat session");
     }
-    waitUntil(
-      captureServerEvent({
-        distinctId: context.userId,
-        event: "sam:session_create",
-        organizationId: context.organizationId,
-        properties: { project_id: context.projectId, session_id: session.id },
-      }),
-    );
+    captureSessionCreate(context, session.id);
     return { id: session.id };
   });
+
+// Opens a chat that already holds the results of a finished growth analysis.
+export const startAnalysisConversation = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(projectScopedSchema.extend({ analysisId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    const result = await startConversation({
+      projectId: context.projectId,
+      userId: context.userId,
+      analysisId: data.analysisId,
+      origin: getPublicOrigin(getRequest()),
+    });
+    captureSessionCreate(context, result.sessionId);
+    return result;
+  });
+
+// Starter questions that the project's data can answer.
+export const getAgentSuggestions = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(projectScopedSchema)
+  .handler(({ context }) => listAgentSuggestions(context.projectId));
 
 const archiveSchema = z.object({ sessionId: z.string().min(1) });
 

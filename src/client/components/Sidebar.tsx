@@ -1,4 +1,4 @@
-import { Link, useLocation, useMatchRoute } from "@tanstack/react-router";
+import { Link, useMatchRoute } from "@tanstack/react-router";
 import type { LinkOptions } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useState, type ComponentType } from "react";
@@ -24,6 +24,7 @@ import {
 import { ProjectSwitcher } from "@/client/features/projects/ProjectSwitcher";
 import {
   SamChatListSkeleton,
+  SamMainMenuLink,
   SamSidebarPanel,
 } from "@/client/features/sam/SamSidebarPanel";
 import { ThemePreferenceRadio } from "@/client/components/ThemePreferenceMenuItems";
@@ -138,11 +139,10 @@ export function Sidebar({
     projectId !== null || navPlaceholder
       ? getProjectNavGroups(projectId ?? "")
       : [connectNavGroup];
-  const { pathname } = useLocation();
+  const matchRoute = useMatchRoute();
   const { setOpenMobile } = useSidebar();
-  // SAM is hidden from navigation: the chat route is only reachable by URL,
-  // and while it is open its chat list takes the nav's place.
-  const onSamRoute = pathname.includes("/sam");
+  // While the AI Agent is open, its chat list takes the nav's place.
+  const onSamRoute = Boolean(matchRoute({ to: "/p/$projectId/sam" }));
 
   return (
     <UiSidebar variant="inset" collapsible="offcanvas" className="md:!p-0">
@@ -172,7 +172,8 @@ export function Sidebar({
               onNavigate={() => setOpenMobile(false)}
             />
           ) : (
-            <div className="px-2 py-1">
+            <div className="px-2 pb-1">
+              <SamMainMenuLink projectId={projectId} />
               <SamChatListSkeleton />
             </div>
           )

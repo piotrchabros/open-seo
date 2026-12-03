@@ -31,7 +31,7 @@ const manifest = {
     "sessions, API keys, OAuth grants and verification tokens",
     "Google connections (reconnect after import)",
     "provider caches, billing and telemetry state",
-    "running workflows, crawl scratchpads and pending SAM turns",
+    "running workflows, crawl scratchpads and pending AI Agent turns",
   ],
 };
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
