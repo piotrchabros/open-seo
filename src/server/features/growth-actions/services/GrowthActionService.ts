@@ -224,8 +224,10 @@ async function readAction(input: { projectId: string; actionId: string }) {
 
 async function getAction(input: { projectId: string; actionId: string }) {
   // First, so the sync sees what a finished re-check left behind.
-  await settleRecheck(input.projectId, input.actionId);
-  await syncActions(input.projectId, SYSTEM_ACTOR);
+  const live = await settleRecheck(input.projectId, input.actionId);
+  // The client polls every 3 s during a re-check, and a sync reads the whole
+  // audit each time. The poll that finds it finished still syncs.
+  if (!live) await syncActions(input.projectId, SYSTEM_ACTOR);
   return readAction(input);
 }
 

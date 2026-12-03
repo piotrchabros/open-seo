@@ -8,6 +8,7 @@ import {
   growthActionSources,
   growthActions,
   growthActionTargets,
+  growthSettings,
   projectContextSections,
 } from "@/db/schema";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
@@ -195,6 +196,33 @@ describe("technical", () => {
         ([{ params }]) => params.kind === "actionRecheck",
       ),
     ).toHaveLength(1);
+  });
+
+  it("lets a person start again after a re-check hung for an hour", async () => {
+    const actionId = await keptAction(2);
+    const recheck = () =>
+      GrowthActionService.recheckAction({ customer, actionId });
+    expect(await recheck()).toEqual({ started: true });
+
+    // The mocked workflow instance still reports "running".
+    vi.setSystemTime(Date.now() + 61 * 60_000);
+
+    expect(await recheck()).toEqual({ started: true });
+  });
+
+  it("does not sync while a re-check is live", async () => {
+    const actionId = await keptAction(2);
+    await GrowthActionService.recheckAction({ customer, actionId });
+    const syncedAt = async () =>
+      (await testDb.db.select().from(growthSettings))[0]?.actionsSyncedAt;
+    const before = await syncedAt();
+    expect(before).toBe(day(2));
+
+    vi.setSystemTime(Date.now() + 5_000);
+    const { recheck } = await getAction(actionId);
+
+    expect(recheck.status).toBe("queued");
+    expect(await syncedAt()).toBe(before);
   });
 
   it("offers a new audit instead of a re-check for more than 50 pages", async () => {

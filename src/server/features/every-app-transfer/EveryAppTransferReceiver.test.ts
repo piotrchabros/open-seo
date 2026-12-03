@@ -123,23 +123,37 @@ async function rows(sql: string) {
   return (await client.execute(sql)).rows.map((row) => ({ ...row }));
 }
 
+type Send = Awaited<ReturnType<typeof startMove>>;
+
+// Sends rows from records: the first record's keys are the columns.
+function sendRows(
+  send: Send,
+  table: string,
+  ...records: Record<string, unknown>[]
+) {
+  return send({
+    command: "rows",
+    table,
+    columns: Object.keys(records[0]),
+    rows: records.map((record) => Object.values(record)),
+  });
+}
+
+const acme = {
+  id: "acme",
+  organization_id: "delegated-old-admin",
+  name: "Acme",
+};
+
 it("gives moved work to the member with the same email, else to the code's maker", async () => {
   const send = await startMove();
-  await send({
-    command: "rows",
-    table: "projects",
-    columns: ["id", "organization_id", "name", "domain"],
-    rows: [["acme", "delegated-old-admin", "Acme", "acme.com"]],
-  });
-  await send({
-    command: "rows",
-    table: "sam_sessions",
-    columns: ["id", "project_id", "user_id"],
-    rows: [
-      ["chat-ann", "acme", "old-ann"],
-      ["chat-bob", "acme", "old-bob"],
-    ],
-  });
+  await sendRows(send, "projects", { ...acme, domain: "acme.com" });
+  await sendRows(
+    send,
+    "sam_sessions",
+    { id: "chat-ann", project_id: "acme", user_id: "old-ann" },
+    { id: "chat-bob", project_id: "acme", user_id: "old-bob" },
+  );
 
   expect(
     await rows("SELECT id, organization_id FROM projects WHERE id = 'acme'"),
@@ -158,75 +172,38 @@ it("gives moved work to the member with the same email, else to the code's maker
 
 it("remaps the people on a moved growth action and its event", async () => {
   const send = await startMove();
-  await send({
-    command: "rows",
-    table: "projects",
-    columns: ["id", "organization_id", "name"],
-    rows: [["acme", "delegated-old-admin", "Acme"]],
+  await sendRows(send, "projects", acme);
+  await sendRows(send, "growth_actions", {
+    id: "act-1",
+    project_id: "acme",
+    dedupe_key: "k",
+    type: "content",
+    origin: "system",
+    status: "open",
+    title: "Title",
+    theme: "content",
+    reason: "Reason",
+    steps: "[]",
+    opportunity: "high",
+    effort: "low",
+    assignee_user_id: "old-ann",
+    last_event_id: "evt-1",
+    created_at: "2026-01-01",
+    updated_at: "2026-01-01",
   });
-  await send({
-    command: "rows",
-    table: "growth_actions",
-    columns: [
-      "id",
-      "project_id",
-      "dedupe_key",
-      "type",
-      "origin",
-      "status",
-      "title",
-      "theme",
-      "reason",
-      "steps",
-      "opportunity",
-      "effort",
-      "assignee_user_id",
-      "last_event_id",
-      "created_at",
-      "updated_at",
-    ],
-    rows: [
-      [
-        "act-1",
-        "acme",
-        "k",
-        "content",
-        "system",
-        "open",
-        "Title",
-        "content",
-        "Reason",
-        "[]",
-        "high",
-        "low",
-        "old-ann",
-        "evt-1",
-        "2026-01-01",
-        "2026-01-01",
-      ],
-    ],
+  await sendRows(send, "growth_action_events", {
+    id: "evt-1",
+    action_id: "act-1",
+    to_status: "open",
+    actor_kind: "user",
+    actor_user_id: "old-bob",
+    reason: "created",
+    created_at: "2026-01-01",
   });
-  await send({
-    command: "rows",
-    table: "growth_action_events",
-    columns: [
-      "id",
-      "action_id",
-      "to_status",
-      "actor_kind",
-      "actor_user_id",
-      "reason",
-      "created_at",
-    ],
-    rows: [
-      ["evt-1", "act-1", "open", "user", "old-bob", "created", "2026-01-01"],
-    ],
-  });
-  await send({
-    command: "rows",
-    table: "growth_action_baselines",
-    columns: ["id", "action_id", "done_at"],
-    rows: [["base-1", "act-1", "2026-01-02"]],
+  await sendRows(send, "growth_action_baselines", {
+    id: "base-1",
+    action_id: "act-1",
+    done_at: "2026-01-02",
   });
 
   expect(await rows("SELECT assignee_user_id FROM growth_actions")).toEqual([
@@ -240,61 +217,80 @@ it("remaps the people on a moved growth action and its event", async () => {
   ]);
 });
 
+it("remaps the people in older columns, and keeps a report's client label", async () => {
+  const send = await startMove();
+  await sendRows(send, "projects", acme);
+  await sendRows(send, "content_items", {
+    id: "item-1",
+    project_id: "acme",
+    origin: "title",
+    title: "Title",
+    author_id: "old-ann",
+    created_at: "2026-01-01",
+    updated_at: "2026-01-01",
+  });
+  await sendRows(send, "content_versions", {
+    id: "ver-1",
+    item_id: "item-1",
+    kind: "edited",
+    body_markdown: "Body",
+    created_by: "old-gone",
+    created_at: "2026-01-01",
+  });
+  await sendRows(send, "reports", {
+    id: "rep-1",
+    project_id: "acme",
+    title: "Title",
+    summary: "Summary",
+    html: "",
+    created_by: "Claude Code",
+    created_by_user_id: "old-ann",
+    size_bytes: 0,
+  });
+
+  expect(await rows("SELECT author_id FROM content_items")).toEqual([
+    { author_id: "gw-ann" },
+  ]);
+  expect(await rows("SELECT created_by FROM content_versions")).toEqual([
+    { created_by: "maker" },
+  ]);
+  expect(await rows("SELECT created_by FROM reports")).toEqual([
+    { created_by: "Claude Code" },
+  ]);
+});
+
 it("moves a topic merged into a later topic", async () => {
   const send = await startMove();
-  await send({
-    command: "rows",
-    table: "projects",
-    columns: ["id", "organization_id", "name"],
-    rows: [["acme", "delegated-old-admin", "Acme"]],
-  });
+  await sendRows(send, "projects", acme);
   // merged_into_topic_id has no FK: the sender sends in rowid order, so the
   // target can arrive after the topic that points at it.
-  await send({
-    command: "rows",
-    table: "content_topics",
-    columns: [
-      "id",
-      "project_id",
-      "name",
-      "origin",
-      "status",
-      "merged_into_topic_id",
-      "recommendation",
-      "reason_key",
-      "score",
-      "created_at",
-      "updated_at",
-    ],
-    rows: [
-      [
-        "early",
-        "acme",
-        "Early",
-        "user",
-        "merged",
-        "late",
-        "new_page",
-        "not_scored",
-        0,
-        "2026-01-01",
-        "2026-01-01",
-      ],
-      [
-        "late",
-        "acme",
-        "Late",
-        "user",
-        "active",
-        null,
-        "new_page",
-        "not_scored",
-        0,
-        "2026-01-01",
-        "2026-01-01",
-      ],
-    ],
-  });
+  const topic = {
+    project_id: "acme",
+    origin: "user",
+    recommendation: "new_page",
+    reason_key: "not_scored",
+    score: 0,
+    created_at: "2026-01-01",
+    updated_at: "2026-01-01",
+  };
+  await sendRows(
+    send,
+    "content_topics",
+    {
+      id: "early",
+      name: "Early",
+      status: "merged",
+      merged_into_topic_id: "late",
+      ...topic,
+    },
+    {
+      id: "late",
+      name: "Late",
+      status: "active",
+      merged_into_topic_id: null,
+      ...topic,
+    },
+  );
 
   expect(
     await rows(
@@ -308,11 +304,12 @@ it("moves a topic merged into a later topic", async () => {
 
 it("renames a moved Default project beside this workspace's own", async () => {
   const send = await startMove();
-  const response = await send({
-    command: "rows",
-    table: "projects",
-    columns: ["id", "organization_id", "name", "domain", "archived_at"],
-    rows: [["old-default", "delegated-old-admin", "Default", null, null]],
+  const response = await sendRows(send, "projects", {
+    id: "old-default",
+    organization_id: "delegated-old-admin",
+    name: "Default",
+    domain: null,
+    archived_at: null,
   });
 
   expect(response.status).toBe(200);
@@ -327,20 +324,15 @@ it("moves auto-numbered rows beside this install's own, once", async () => {
     "INSERT INTO keyword_metrics (id, project_id, keyword, location_code) VALUES (1, 'own-default', 'own keyword', 2840)",
   );
   const send = await startMove();
-  await send({
-    command: "rows",
-    table: "projects",
-    columns: ["id", "organization_id", "name"],
-    rows: [["acme", "delegated-old-admin", "Acme"]],
-  });
-  const metrics = {
-    command: "rows",
-    table: "keyword_metrics",
-    columns: ["id", "project_id", "keyword", "location_code"],
-    rows: [[1, "acme", "moved keyword", 2840]],
+  await sendRows(send, "projects", acme);
+  const metric = {
+    id: 1,
+    project_id: "acme",
+    keyword: "moved keyword",
+    location_code: 2840,
   };
-  await send(metrics);
-  await send(metrics);
+  await sendRows(send, "keyword_metrics", metric);
+  await sendRows(send, "keyword_metrics", metric);
 
   expect(
     await rows("SELECT project_id, keyword FROM keyword_metrics ORDER BY id"),
@@ -352,11 +344,12 @@ it("moves auto-numbered rows beside this install's own, once", async () => {
 
 it("refuses excluded tables in any case", async () => {
   const send = await startMove();
-  const response = await send({
-    command: "rows",
-    table: "MEMBER",
-    columns: ["id", "organization_id", "user_id", "role", "created_at"],
-    rows: [["m1", "shared-workspace", "maker", "owner", 0]],
+  const response = await sendRows(send, "MEMBER", {
+    id: "m1",
+    organization_id: "shared-workspace",
+    user_id: "maker",
+    role: "owner",
+    created_at: 0,
   });
 
   expect(response.status).toBe(400);
@@ -405,11 +398,10 @@ it("stops taking requests once the move finishes", async () => {
   const send = await startMove();
   expect((await send({ command: "finish" })).status).toBe(200);
 
-  const after = await send({
-    command: "rows",
-    table: "projects",
-    columns: ["id", "organization_id", "name"],
-    rows: [["late", "x", "Late"]],
+  const after = await sendRows(send, "projects", {
+    id: "late",
+    organization_id: "x",
+    name: "Late",
   });
   expect(after.status).toBe(401);
   expect(await rows("SELECT id FROM projects WHERE id = 'late'")).toEqual([]);

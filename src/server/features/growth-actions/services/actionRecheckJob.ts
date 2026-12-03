@@ -16,6 +16,11 @@ const STOPPED_MESSAGE = "The re-check stopped before it finished. Try again.";
 const SCOPE_MESSAGE =
   "This issue can no longer be re-checked. Run a new site audit.";
 
+// A re-check reads at most 50 pages, about 13 minutes at the 15 s page timeout.
+// A frozen step on Docker reports "running" for good, so give up well before
+// the 12 h default.
+const RECHECK_STUCK_AFTER_MS = 60 * 60_000;
+
 type RecheckJob = { projectId: string; actionId: string; subjectId: string };
 type Scope = NonNullable<Awaited<ReturnType<typeof readRecheckScope>>>;
 type Result = Pick<
@@ -170,18 +175,20 @@ async function settle(job: RecheckJob, scope: Scope | null, checked: Result) {
 /**
  * On read: settles a schema re-check whose check is over, and fails any
  * re-check whose job stopped without settling it. A live one is left alone,
- * and every write loses to one that settled the re-check first.
+ * and every write loses to one that settled the re-check first. Resolves true
+ * only while a re-check is still live; false when there is none or it was
+ * settled.
  */
 export async function settleRecheck(
   projectId: string,
   actionId: string,
-): Promise<void> {
+): Promise<boolean> {
   const [action] = await GrowthActionRepository.listActions(
     projectId,
     actionId,
   );
   if (!action?.recheckStatus || !action.recheckId || !action.recheckStartedAt) {
-    return;
+    return false;
   }
   const { recheckId, recheckStartedAt } = action;
   const save = (result: Result) =>
@@ -192,22 +199,25 @@ export async function settleRecheck(
       ...result,
       now: new Date().toISOString(),
     });
+  const stoppedJob = () =>
+    growthJobStopped(env, recheckId, recheckStartedAt, RECHECK_STUCK_AFTER_MS);
   const stopped: Result = { outcome: "failed", message: STOPPED_MESSAGE };
 
   if (action.type !== "schema") {
-    if (!(await growthJobStopped(env, recheckId, recheckStartedAt))) return;
+    if (!(await stoppedJob())) return true;
     await save(stopped);
     await finishGrowthJob(projectId, recheckId);
-    return;
+    return false;
   }
 
   const sources = await GrowthActionRepository.listSources(projectId, actionId);
   const readOutcome = () => readSchemaOutcome(projectId, recheckId, sources);
   let result = await readOutcome();
   if (result === null || result === "running") {
-    if (!(await growthJobStopped(env, recheckId, recheckStartedAt))) return;
+    if (!(await stoppedJob())) return true;
     // It may have finished after the first read.
     result = await readOutcome();
   }
   await save(result === null || result === "running" ? stopped : result);
+  return false;
 }
