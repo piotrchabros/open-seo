@@ -8,7 +8,7 @@ New columns:
 
 | Column | Type | Rules |
 |---|---|---|
-| `topic_id` | text, nullable | references `content_topics.id`, on delete set null. Index `(project_id, topic_id)`. |
+| `topic_id` | text, nullable | the content plan topic. **Not a foreign key**: `content_topics.action_id → growth_actions.content_item_id → content_items` would close a cycle, and the Every App move and the D1-to-Postgres script need an acyclic graph. Validated in code (the topic must belong to the same project); deleting a topic sets it to null in the same batch. Index `(project_id, topic_id)`. |
 | `focus_keyphrase` | text, nullable | trimmed, 1–100 characters, NUL removed. |
 | `seo_title` | text, nullable | at most 200 characters. Null means "use the title". |
 | `meta_description` | text, nullable | at most 320 characters. |

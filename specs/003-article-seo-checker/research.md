@@ -34,7 +34,7 @@ All code facts were read in the repository on 2026-12-03. There were no NEEDS CL
 
 ## R6. Linking an article to its topic
 
-- **Decision**: the nullable `topic_id` on `content_items`. `startActionContent` and the new "use this title" path set it. The default keyphrase (FR-002) and "previously used keyphrase" read it.
+- **Decision**: the nullable `topic_id` on `content_items`, without a foreign key, because one would close the cycle `content_topics → growth_actions → content_items → content_topics`. `startActionContent` and the new "use this title" path set it. The default keyphrase (FR-002) and "previously used keyphrase" read it.
 - **Rationale**: today the link goes topic → action → `growth_actions.content_item_id`, which does not exist for an article started from a title without an action.
 - **Alternatives**: always creating an action (forces the Actions flow on a simple title choice).
 
