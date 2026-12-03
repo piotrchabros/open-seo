@@ -836,6 +836,18 @@
         "destructive_justification": "Only reads topics."
       }
     },
+    "update_content_topic": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Pins, renames, merges, splits or moves keywords between the project's content topics.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Edits topic grouping only; keywords are kept and can be moved back, and it never deletes user-authored data."
+      }
+    },
     "get_action": {
       "annotations": {
         "readOnlyHint": true,

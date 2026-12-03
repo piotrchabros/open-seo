@@ -116,6 +116,7 @@ export function toTopicRow(
     recommendation: topic.recommendation,
     reasonKey: topic.reasonKey,
     targetUrl: topic.targetUrl,
+    actionId: topic.actionId,
     score: topic.score,
     factors: {
       demand: topic.factorDemand,

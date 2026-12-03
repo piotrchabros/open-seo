@@ -1,0 +1,325 @@
+import type { WorkflowStep } from "cloudflare:workers";
+import { asc, eq } from "drizzle-orm";
+import { beforeEach, expect, it, vi } from "vitest";
+import {
+  contentKeywordPages,
+  contentTopicKeywords,
+  contentTopics,
+  gscConnections,
+  growthActions,
+  savedKeywords,
+} from "@/db/schema";
+import type { runBatch } from "@/db/runBatch";
+import type { GscSearchAnalyticsRequest } from "@/server/lib/gscClient";
+import type { ContentTopicAction } from "@/types/schemas/contentPlan";
+import { ContentTopicService } from "./ContentTopicService";
+import { runTopicBuildJob } from "./topicBuildJob";
+
+type Job = Parameters<typeof runTopicBuildJob>[0];
+
+// `queue` holds the started jobs until a test runs them, `batches` the
+// statement count of every batch the repositories ran.
+const h = await vi.hoisted(async () => {
+  const { createTestDb } = await import("@/db/testDb");
+  return {
+    testDb: await createTestDb(),
+    queue: new Array<Job>(),
+    batches: new Array<number>(),
+    search: new Array<[query: string, path: string]>(),
+  };
+});
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    AUTH_MODE: "local_noauth",
+    DATABASE_PROVIDER: "d1",
+    DATAFORSEO_API_KEY: "",
+    OPENROUTER_API_KEY: "",
+    GROWTH_JOB_WORKFLOW: {
+      create: async ({ params }: { params: Job }) => void h.queue.push(params),
+      get: async () => ({ status: async () => ({ status: "running" }) }),
+    },
+  },
+}));
+vi.mock("@/db", () => ({
+  db: h.testDb.db,
+  withPgClient: <T>(fn: () => Promise<T>) => fn(),
+}));
+vi.mock("@/db/runBatch", () => ({
+  runBatch: ((statements) =>
+    h.testDb.runBatch((tx) => {
+      const built = statements(tx);
+      h.batches.push(built.length);
+      return built;
+    })) satisfies typeof runBatch,
+  DB_BATCH_SIZE: 100,
+}));
+vi.mock("@/server/lib/gscClient", () => ({
+  createGscClient: () => ({
+    querySearchAnalytics: async (
+      _siteUrl: string,
+      { dimensions = [] }: GscSearchAnalyticsRequest,
+    ) =>
+      h.search.map(([query, page]) => ({
+        keys: [query, `https://openseo.so${page}`].slice(0, dimensions.length),
+        clicks: 1,
+        impressions: 500,
+        position: 8,
+      })),
+  }),
+}));
+
+const { db } = h.testDb;
+const NOW = "2026-03-10T00:00:00.000Z";
+const projectId = "project";
+// The first 5 characters differ, so the rule grouping gives each its own topic.
+const word = (i: number) => i.toString(36).padStart(5, "0");
+
+const step = {
+  do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
+} as unknown as WorkflowStep;
+
+/** Connects Search Console with these queries, each on its own page. */
+async function seedSearch(...queries: string[]) {
+  queries.forEach((query, i) => h.search.push([query, `/${i}`]));
+  await db.insert(gscConnections).values({
+    id: "connection",
+    projectId,
+    organizationId: "organization",
+    siteUrl: "sc-domain:openseo.so",
+    connectedByUserId: "person",
+  });
+}
+
+async function build() {
+  await ContentTopicService.startBuild({
+    customer: {
+      organizationId: "organization",
+      userId: "person",
+      userEmail: "person@openseo.so",
+      projectId,
+    },
+    maxCostUsd: 100,
+  });
+  for (const job of h.queue.splice(0)) await runTopicBuildJob(job, step);
+}
+
+const update = (action: ContentTopicAction) =>
+  ContentTopicService.updateTopic({ projectId, action });
+const refresh = () =>
+  ContentTopicService.refreshSearchData({ projectId, days: 28 });
+
+const topicRows = () =>
+  db.select().from(contentTopics).orderBy(asc(contentTopics.id));
+const keywordRows = () =>
+  db.select().from(contentTopicKeywords).orderBy(asc(contentTopicKeywords.id));
+const idOf = async (name: string) =>
+  (await topicRows()).find((t) => t.name === name)?.id ?? "";
+const keywordId = async (keyword: string) =>
+  (await keywordRows()).find((k) => k.keyword === keyword)?.id ?? "";
+
+/** Gives the topic named `name` an action and returns the action's id. */
+async function addAction(name: string) {
+  const id = `action-${name}`;
+  await db.insert(growthActions).values({
+    id,
+    projectId,
+    dedupeKey: id,
+    type: "content",
+    origin: "user",
+    status: "open",
+    title: name,
+    theme: name,
+    reason: name,
+    steps: "",
+    opportunity: "low",
+    effort: "small",
+    lastEventId: "event",
+    createdAt: NOW,
+    updatedAt: NOW,
+  });
+  await db
+    .update(contentTopics)
+    .set({ actionId: id })
+    .where(eq(contentTopics.name, name));
+  return id;
+}
+
+beforeEach(async () => {
+  vi.setSystemTime(NOW);
+  await h.testDb.seedProject();
+  h.queue.length = 0;
+  h.batches.length = 0;
+  h.search.length = 0;
+});
+
+it("merges into the target, which keeps the source's action link and every keyword", async () => {
+  await seedSearch("alpha", "beta");
+  await build();
+  const actionId = await addAction("alpha");
+  const [alpha, beta] = [await idOf("alpha"), await idOf("beta")];
+
+  await update({ type: "merge", topicId: alpha, intoTopicId: beta });
+
+  const topics = Object.fromEntries((await topicRows()).map((t) => [t.id, t]));
+  expect(topics[alpha]).toMatchObject({
+    status: "merged",
+    mergedIntoTopicId: beta,
+    actionId,
+  });
+  expect(topics[beta]).toMatchObject({ actionId: null, editedByUser: true });
+  const keywords = await keywordRows();
+  expect(keywords.map((k) => [k.topicId, k.placement])).toEqual([
+    [beta, "rule"],
+    [beta, "rule"],
+  ]);
+  expect(keywords.filter((k) => k.isMain)).toHaveLength(1);
+});
+
+it("asks which action a merge keeps when both topics have one, and swaps them for the source's", async () => {
+  await seedSearch("alpha", "beta");
+  await build();
+  const [sourceAction, targetAction] = [
+    await addAction("alpha"),
+    await addAction("beta"),
+  ];
+  const [topicId, intoTopicId] = [await idOf("alpha"), await idOf("beta")];
+  const before = await topicRows();
+
+  await expect(
+    update({ type: "merge", topicId, intoTopicId }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+  await expect(
+    update({ type: "merge", topicId, intoTopicId, keepActionId: "other" }),
+  ).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+  expect(await topicRows()).toEqual(before);
+
+  await update({
+    type: "merge",
+    topicId,
+    intoTopicId,
+    keepActionId: sourceAction,
+  });
+
+  const actions = Object.fromEntries(
+    (await topicRows()).map((t) => [t.id, t.actionId]),
+  );
+  expect(actions).toEqual({
+    [topicId]: targetAction,
+    [intoTopicId]: sourceAction,
+  });
+});
+
+it("keeps every decision through a Search Console refresh and the next build", async () => {
+  await seedSearch(
+    "pins",
+    "rejects",
+    "edits",
+    "merges",
+    "host",
+    "splitter",
+    "aside",
+    "vanish",
+  );
+  await build();
+  await update({ type: "pin", topicId: await idOf("pins") });
+  await update({ type: "reject", topicId: await idOf("rejects") });
+  await update({
+    type: "rename",
+    topicId: await idOf("edits"),
+    name: "renamed",
+  });
+  await update({
+    type: "merge",
+    topicId: await idOf("merges"),
+    intoTopicId: await idOf("host"),
+  });
+  await update({
+    type: "split",
+    keywordIds: [await keywordId("splitter")],
+    name: "split off",
+  });
+  await update({
+    type: "moveKeywords",
+    keywordIds: [await keywordId("aside")],
+    topicId: null,
+  });
+  const decisions = async () => ({
+    topics: (await topicRows()).map(
+      ({ id, name, status, pinned, editedByUser, mergedIntoTopicId }) => ({
+        id,
+        name,
+        status,
+        pinned,
+        editedByUser,
+        mergedIntoTopicId,
+      }),
+    ),
+    keywords: (await keywordRows()).map(
+      ({ id, topicId, placement, setAsideReason }) => ({
+        id,
+        topicId,
+        placement,
+        setAsideReason,
+      }),
+    ),
+  });
+  const before = await decisions();
+
+  // One query vanished and a new one appeared.
+  h.search.splice(
+    0,
+    h.search.length,
+    ...h.search.filter(([query]) => query !== "vanish"),
+    ["newcomer", "/new"],
+  );
+  expect(await refresh()).toEqual({ refreshed: true });
+
+  expect(await decisions()).toEqual(before);
+  const vanish = (await keywordRows()).find((k) => k.keyword === "vanish");
+  expect(vanish).toMatchObject({ searchClicks: null, searchFrom: null });
+  expect(await keywordId("newcomer")).toBe("");
+
+  await build();
+  const after = await decisions();
+  expect(after.topics).toEqual(expect.arrayContaining(before.topics));
+  expect(after.keywords).toEqual(expect.arrayContaining(before.keywords));
+  expect(await keywordId("newcomer")).not.toBe("");
+});
+
+it("writes 1,000 Search Console queries and 200 saved keywords within D1's limits", async () => {
+  await seedSearch(...Array.from({ length: 1000 }, (_, i) => word(i)));
+  await db.insert(savedKeywords).values(
+    Array.from({ length: 200 }, (_, i) => ({
+      id: `saved-${i}`,
+      projectId,
+      keyword: word(1000 + i),
+    })),
+  );
+  const execute = vi.spyOn(h.testDb.client, "execute");
+  await build();
+
+  expect(Math.max(...h.batches)).toBeLessThanOrEqual(100);
+  // D1 takes 100 bound parameters per statement; the test database takes more.
+  // Typed as the `execute(sql, args)` overload; Drizzle passes one object.
+  const calls: unknown[][] = execute.mock.calls;
+  const parameters = calls.map(([statement]) =>
+    statement instanceof Object &&
+    "args" in statement &&
+    Array.isArray(statement.args)
+      ? statement.args.length
+      : 0,
+  );
+  execute.mockRestore();
+  expect(Math.max(...parameters)).toBeGreaterThan(50);
+  expect(Math.max(...parameters)).toBeLessThanOrEqual(100);
+  const keywords = await keywordRows();
+  expect(keywords).toHaveLength(1200);
+  expect(keywords.every((k) => k.topicId)).toBe(true);
+  const searched = keywords.filter((k) => k.searchFrom);
+  expect(searched).toHaveLength(1000);
+  expect(
+    searched.every((k) => k.searchClicks === 1 && k.searchImpressions === 500),
+  ).toBe(true);
+  expect(await db.select().from(contentKeywordPages)).toHaveLength(1000);
+}, 30_000);

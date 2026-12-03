@@ -12,6 +12,12 @@ import {
   keywordMetrics,
 } from "@/db/schema";
 import {
+  mergeTopics,
+  placeKeywords,
+  setCannibalizationDays,
+  updateTopicRow,
+} from "@/server/features/content-plan/repositories/topicDecisionWrites";
+import {
   addKeywords,
   saveGrouping,
   savePurchase,
@@ -230,4 +236,8 @@ export const ContentTopicRepository = {
   savePurchase,
   saveGrouping,
   saveScores,
+  setCannibalizationDays,
+  updateTopicRow,
+  placeKeywords,
+  mergeTopics,
 };
