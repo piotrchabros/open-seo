@@ -12,6 +12,7 @@ import {
   keywordMetrics,
 } from "@/db/schema";
 import {
+  addFanOutKeyword,
   mergeTopics,
   placeKeywords,
   setCannibalizationDays,
@@ -190,6 +191,26 @@ function listSources(projectId: string): Promise<StoredSource[]> {
     .where(eq(kw.projectId, projectId));
 }
 
+/** The topic of every keyword that has a fan_out source. */
+function listFanOutTopics(projectId: string) {
+  return db
+    .selectDistinct({
+      keyword: kw.keyword,
+      id: contentTopics.id,
+      name: contentTopics.name,
+      status: contentTopics.status,
+    })
+    .from(contentKeywordSources)
+    .innerJoin(kw, eq(kw.id, contentKeywordSources.keywordId))
+    .innerJoin(contentTopics, eq(contentTopics.id, kw.topicId))
+    .where(
+      and(
+        eq(kw.projectId, projectId),
+        eq(contentKeywordSources.source, "fan_out"),
+      ),
+    );
+}
+
 function listPages(projectId: string): Promise<StoredPage[]> {
   return db
     .select(getTableColumns(contentKeywordPages))
@@ -229,6 +250,7 @@ export const ContentTopicRepository = {
   listTopics,
   listKeywords,
   listSources,
+  listFanOutTopics,
   listPages,
   listFreshFetches,
   addKeywords,
@@ -240,4 +262,5 @@ export const ContentTopicRepository = {
   updateTopicRow,
   placeKeywords,
   mergeTopics,
+  addFanOutKeyword,
 };

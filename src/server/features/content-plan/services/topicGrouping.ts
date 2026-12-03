@@ -2,6 +2,7 @@ import { sortBy, unique } from "remeda";
 import { aiMentionSpans } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import type {
   StoredKeyword,
+  StoredPage,
   StoredSource,
   StoredTopic,
 } from "@/server/features/content-plan/types";
@@ -117,6 +118,31 @@ function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
   return union === 0 ? 0 : shared / union;
 }
 
+/** The fields grouping reads from a keyword. */
+export type GroupableKeyword = Pick<
+  StoredKeyword,
+  | "id"
+  | "keyword"
+  | "topicId"
+  | "isMain"
+  | "placement"
+  | "setAsideReason"
+  | "searchVolume"
+  | "searchImpressions"
+  | "intent"
+>;
+
+/** The own page with the most impressions per keyword id. */
+export function bestPages(pages: StoredPage[]): Map<string, string> {
+  return new Map(
+    sortBy(
+      pages.filter((p) => p.impressions > 0),
+      (p) => p.impressions,
+      [(p) => p.urlKey, "desc"],
+    ).map((p) => [p.keywordId, p.urlKey]),
+  );
+}
+
 /**
  * Places keywords a build may move. Topics that already hold kept keywords
  * (user or model placed, or decided) act as fixed groups first, shaped by the
@@ -131,7 +157,7 @@ export function groupByRules({
   newId,
 }: {
   topics: StoredTopic[];
-  keywords: StoredKeyword[];
+  keywords: GroupableKeyword[];
   bestPageOf: (keywordId: string) => string | null;
   newId: () => string;
 }): {
@@ -213,7 +239,7 @@ export function groupByRules({
         ? !claimed.has(k.topicId)
         : false;
     const topicId = reuse && k.topicId ? k.topicId : newId();
-    if (!reuse) newTopics.push({ id: topicId, name: k.keyword });
+    if (!reuse) newTopics.push({ id: topicId, name: k.keyword.slice(0, 120) });
     addGroup({ topicId, stems, intentClass: cls, page });
     if (k.topicId !== topicId) placements.push({ keywordId: k.id, topicId });
   }

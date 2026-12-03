@@ -447,3 +447,11 @@ export const AI_AD_ENGINES = [
   "google_ai_overview",
   "google_ai_mode",
 ] as const satisfies readonly AiEngine[];
+
+/** Engines whose provider payload can list the searches behind an answer (research R17). */
+export const AI_FAN_OUT_ENGINES = [
+  "chatgpt",
+  "gemini",
+  "claude",
+  "perplexity",
+] as const satisfies readonly AiEngine[];

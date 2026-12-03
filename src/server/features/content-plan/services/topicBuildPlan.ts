@@ -4,6 +4,10 @@ import { AiVisibilityRepository } from "@/server/features/ai-visibility/reposito
 import { aiBrandNames } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
 import {
+  readFanOutKeys,
+  selectFanOutKeywords,
+} from "@/server/features/content-plan/services/topicFanOut";
+import {
   isGroupable,
   keywordStems,
   selectNewKeywords,
@@ -221,17 +225,27 @@ export async function planTopicBuild(project: PlanProject) {
   };
   const days = await ContentTopicRepository.getCannibalizationDays(project.id);
   const window = searchWindow(days);
-  const [stored, sources, topics, search, offer, competitors, hasData, hosted] =
-    await Promise.all([
-      ContentTopicRepository.listKeywords(project.id, market),
-      ContentTopicRepository.listSources(project.id),
-      ContentTopicRepository.listTopics(project.id),
-      readSearchQueries(project.id, window),
-      loadOfferContext(project, market),
-      staleCompetitors(project.id, market),
-      hasDataforseoAccess(),
-      isHostedServerAuthMode(),
-    ]);
+  const [
+    stored,
+    sources,
+    topics,
+    search,
+    offer,
+    competitors,
+    fanOutKeys,
+    hasData,
+    hosted,
+  ] = await Promise.all([
+    ContentTopicRepository.listKeywords(project.id, market),
+    ContentTopicRepository.listSources(project.id),
+    ContentTopicRepository.listTopics(project.id),
+    readSearchQueries(project.id, window),
+    loadOfferContext(project, market),
+    staleCompetitors(project.id, market),
+    readFanOutKeys(project.id, market.locationCode),
+    hasDataforseoAccess(),
+    isHostedServerAuthMode(),
+  ]);
   const topicById = new Map(topics.map((t) => [t.id, t]));
   const storedSet = new Set(stored.map((k) => k.keyword));
 
@@ -247,6 +261,8 @@ export async function planTopicBuild(project: PlanProject) {
     ...selected,
     ...offer.savedKeywords,
     ...offer.researchKeywords,
+    // The same selection as the build's collect-stored step.
+    ...selectFanOutKeywords(stored, sources, fanOutKeys),
   ]).filter((keyword) => !storedSet.has(keyword));
   for (const keyword of added) {
     candidates.set(keyword, {

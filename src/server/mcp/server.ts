@@ -47,6 +47,10 @@ import {
   runAiReadinessAuditTool,
 } from "@/server/mcp/tools/ai-readiness-tools";
 import {
+  addFanOutQueryTool,
+  getFanOutQueriesTool,
+} from "@/server/mcp/tools/fan-out-tools";
+import {
   buildContentTopicsTool,
   getContentTopicsTool,
   updateContentTopicTool,
@@ -436,6 +440,8 @@ export function registerOpenSeoTools(
   register(updateActionTool);
   register(buildContentTopicsTool);
   register(getContentTopicsTool);
+  register(getFanOutQueriesTool);
+  register(addFanOutQueryTool);
   register(getActionImpactTool);
   register(updateContentTopicTool);
   register(runActionStepTool);
