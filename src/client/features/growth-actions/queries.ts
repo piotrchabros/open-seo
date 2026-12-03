@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   queryOptions,
   useMutation,
   useQueryClient,
@@ -68,8 +69,23 @@ export const growthActionsQueryOptions = (
 export const growthActionQueryOptions = (projectId: string, actionId: string) =>
   queryOptions({
     queryKey: [...growthActionsQueryKey(projectId), "detail", actionId],
-    queryFn: () => getGrowthAction({ data: { projectId, actionId } }),
+    queryFn: async ({ client, queryKey }) => {
+      const previous = client.getQueryData<ActionDetail>(queryKey);
+      const action = await getGrowthAction({ data: { projectId, actionId } });
+      // A settled re-check can move the action to another list. The details are
+      // left out, because refetching this query would cancel this very read.
+      if (previous?.recheck.status && !action.recheck.status) {
+        void client.invalidateQueries({
+          queryKey: growthActionsQueryKey(projectId),
+          predicate: (query) => query.queryKey[2] !== "detail",
+        });
+        void client.invalidateQueries({ queryKey: schemaQueryKey(projectId) });
+      }
+      return action;
+    },
     staleTime: STALE_TIME_MS,
+    refetchInterval: (query) =>
+      query.state.data?.recheck.status ? 3000 : false,
   });
 
 export const growthIssuesQueryOptions = (projectId: string) =>
@@ -111,6 +127,18 @@ export const assignableMembersQueryOptions = (projectId: string) =>
     queryKey: ["assignableMembers", projectId],
     queryFn: () => listAssignableMembers({ data: { projectId } }),
   });
+
+/** Reloads the actions and the features their steps write to. */
+export function invalidateActionData(
+  queryClient: QueryClient,
+  projectId: string,
+) {
+  void queryClient.invalidateQueries({ queryKey: contentQueryKey(projectId) });
+  void queryClient.invalidateQueries({ queryKey: schemaQueryKey(projectId) });
+  return queryClient.invalidateQueries({
+    queryKey: growthActionsQueryKey(projectId),
+  });
+}
 
 const changedText = (to: UserActionStatus, changed: number) =>
   `${changed} action${changed === 1 ? "" : "s"} set to ${STATUS_LABELS[to]}.`;
@@ -160,17 +188,7 @@ export function useChangeActionStatus(projectId: string) {
       );
     },
     // Also after an error: an earlier batch may have been written.
-    onSettled: () => {
-      void queryClient.invalidateQueries({
-        queryKey: contentQueryKey(projectId),
-      });
-      void queryClient.invalidateQueries({
-        queryKey: schemaQueryKey(projectId),
-      });
-      return queryClient.invalidateQueries({
-        queryKey: growthActionsQueryKey(projectId),
-      });
-    },
+    onSettled: () => invalidateActionData(queryClient, projectId),
   });
 }
 

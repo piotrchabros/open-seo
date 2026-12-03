@@ -4,6 +4,7 @@ import { EmptyState } from "@/client/components/EmptyState";
 import { FormDialog } from "@/client/components/FormDialog";
 import { PageHeader } from "@/client/components/PageHeader";
 import { QueryState } from "@/client/components/QueryState";
+import { Alert, AlertDescription } from "@/client/components/ui/alert";
 import { Button } from "@/client/components/ui/button";
 import { Card, CardContent } from "@/client/components/ui/card";
 import {
@@ -14,11 +15,13 @@ import { projectsQueryOptions } from "@/client/features/projects/projectQueries"
 import type {
   SchemaOverview,
   SchemaOverviewFilters,
+  SchemaSearch,
 } from "@/types/schemas/schemaMarkup";
 import { SchemaCheckForm } from "./SchemaCheckForm";
 import { SchemaHistory } from "./SchemaHistory";
 import { SchemaLoopBanner } from "./SchemaLoopBanner";
 import { SchemaRecommendations } from "./SchemaRecommendations";
+import { SchemaTypeGenerator } from "./SchemaTypeGenerator";
 import { schemaOverviewQueryOptions } from "./queries";
 
 function formatDate(iso: string) {
@@ -29,7 +32,15 @@ function formatDate(iso: string) {
   });
 }
 
-export function SchemaPage({ projectId }: { projectId: string }) {
+export function SchemaPage({
+  projectId,
+  search,
+  onCloseRecommendation,
+}: {
+  projectId: string;
+  search: SchemaSearch;
+  onCloseRecommendation: () => void;
+}) {
   const [filters, setFilters] = useState<SchemaOverviewFilters>({});
   const [editingProfile, setEditingProfile] = useState(false);
   const overviewQuery = useQuery(schemaOverviewQueryOptions(projectId));
@@ -54,6 +65,25 @@ export function SchemaPage({ projectId }: { projectId: string }) {
       >
         {(overview) => (
           <>
+            {search.recommendation &&
+              !overview.recommendations.some(
+                (rec) => rec.id === search.recommendation,
+              ) && (
+                <Alert variant="info">
+                  <AlertDescription>
+                    This recommendation is no longer in the list. It may have
+                    been dismissed. Check the page again to see what is missing.
+                  </AlertDescription>
+                </Alert>
+              )}
+            {!search.recommendation && (search.type || search.url) && (
+              <SchemaTypeGenerator
+                key={`${search.type} ${search.url}`}
+                projectId={projectId}
+                defaultType={search.type ?? null}
+                defaultUrl={search.url ?? defaultUrl}
+              />
+            )}
             <SchemaLoopBanner recommendations={overview.recommendations} />
             {needsProfile && (
               <Card>
@@ -90,6 +120,8 @@ export function SchemaPage({ projectId }: { projectId: string }) {
                 <SchemaRecommendations
                   projectId={projectId}
                   recommendations={overview.recommendations}
+                  linkedId={search.recommendation}
+                  onCloseLinked={onCloseRecommendation}
                 />
                 <SchemaHistory
                   projectId={projectId}

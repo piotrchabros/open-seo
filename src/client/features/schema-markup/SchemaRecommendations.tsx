@@ -3,7 +3,6 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createColumnHelper, type SortingState } from "@tanstack/react-table";
 import { Check, Code, Download, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
-import { CopyButton } from "@/client/components/CopyButton";
 import { ExportMenu } from "@/client/components/ExportMenu";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
 import { DataTable, useDataTable } from "@/client/components/table/DataTable";
@@ -11,13 +10,6 @@ import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/client/components/ui/dialog";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { Input } from "@/client/components/ui/input";
 import { growthActionsQueryKey } from "@/client/features/growth-actions/queryKey";
@@ -34,6 +26,7 @@ import {
   type SchemaRecommendationStage,
   type SchemaRecommendationView,
 } from "@/types/schemas/schemaMarkup";
+import { SchemaMarkupDialog } from "./SchemaMarkupDialog";
 import { schemaQueryKey } from "./queries";
 
 const MAX_PRIORITY = 5;
@@ -107,9 +100,14 @@ function exportRecommendations(
 export function SchemaRecommendations({
   projectId,
   recommendations,
+  linkedId,
+  onCloseLinked,
 }: {
   projectId: string;
   recommendations: SchemaRecommendationView[];
+  /** The recommendation the page URL asks to open. */
+  linkedId: string | undefined;
+  onCloseLinked: () => void;
 }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
@@ -288,7 +286,8 @@ export function SchemaRecommendations({
     onSortingChange: setSorting,
     withSorting: true,
   });
-  const viewing = recommendations.find((rec) => rec.id === viewingId) ?? null;
+  const openId = viewingId ?? linkedId;
+  const viewing = recommendations.find((rec) => rec.id === openId);
 
   return (
     <>
@@ -317,54 +316,18 @@ export function SchemaRecommendations({
           </DataTableToolbar>
         }
       />
-      <Dialog
-        open={viewing?.generatedMarkup != null}
-        onOpenChange={(open) => {
-          if (!open) setViewingId(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-3xl">
-          {viewing?.generatedMarkup != null && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{viewing.schemaType} markup</DialogTitle>
-                <DialogDescription>
-                  Add this to your site, then mark it deployed to re-check.
-                </DialogDescription>
-              </DialogHeader>
-              <pre className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-3 text-xs">
-                {viewing.generatedMarkup}
-              </pre>
-              <ol className="list-decimal space-y-1 pl-5 text-sm">
-                {viewing.instructions.map((step) => (
-                  <li key={step}>{step}</li>
-                ))}
-              </ol>
-              <div className="flex justify-end gap-2">
-                <CopyButton
-                  value={viewing.generatedMarkup}
-                  successMessage="Markup copied"
-                  label="Copy code"
-                />
-                <Button
-                  variant="outline"
-                  size="xs"
-                  onClick={() =>
-                    downloadFile(
-                      viewing.generatedMarkup ?? "",
-                      schemaFilename(viewing),
-                      "text/html",
-                    )
-                  }
-                >
-                  <Download data-icon="inline-start" />
-                  Download
-                </Button>
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      {viewing && (
+        <SchemaMarkupDialog
+          recommendation={viewing}
+          filename={schemaFilename(viewing)}
+          generating={generateMutation.isPending}
+          onGenerate={() => generateMutation.mutate(viewing.id)}
+          onClose={() => {
+            setViewingId(null);
+            if (linkedId) onCloseLinked();
+          }}
+        />
+      )}
     </>
   );
 }

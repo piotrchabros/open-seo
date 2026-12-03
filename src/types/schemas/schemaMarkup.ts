@@ -132,6 +132,20 @@ export const schemaRecommendationInputSchema = z.object({
   recommendationId: z.string().min(1),
 });
 
+export const generateSchemaForTypeSchema = z.object({
+  projectId: z.string().min(1),
+  type: z.enum(SCHEMA_GENERATABLE_TYPES),
+  url: schemaUrlSchema.optional(),
+});
+
+/** URL state of the Schema markup page. */
+export const schemaSearchSchema = z.object({
+  recommendation: z.string().min(1).optional().catch(undefined),
+  type: z.enum(SCHEMA_GENERATABLE_TYPES).optional().catch(undefined),
+  url: schemaUrlSchema.optional().catch(undefined),
+});
+export type SchemaSearch = z.infer<typeof schemaSearchSchema>;
+
 export const schemaOverviewFiltersSchema = z.object({
   result: z.enum(SCHEMA_PAGE_STATUSES).optional(),
   type: z.string().max(100).optional(),

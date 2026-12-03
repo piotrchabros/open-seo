@@ -11,6 +11,8 @@ import {
   growthImpactSchema,
   growthIssuePagesSchema,
   growthProjectSchema,
+  recheckGrowthActionSchema,
+  submitActionIndexingSchema,
   updateGrowthActionSchema,
 } from "@/types/schemas/growthActions";
 
@@ -114,5 +116,55 @@ export const listAssignableMembers = createServerFn({ method: "GET" })
   .handler(async ({ context }) =>
     GrowthActionService.listAssignableMembers({
       organizationId: context.organizationId,
+    }),
+  );
+
+export const startActionContent = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(growthActionRefSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.startActionContent({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      actionId: data.actionId,
+      actor: { kind: "user", userId: context.userId, label: null },
+    }),
+  );
+
+export const submitActionIndexing = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(submitActionIndexingSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.submitActionIndexing({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      actionId: data.actionId,
+      urls: data.urls,
+      confirmed: data.confirmed,
+      actor: { kind: "user", userId: context.userId, label: null },
+    }),
+  );
+
+export const recheckGrowthAction = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(recheckGrowthActionSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.recheckAction({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      actionId: data.actionId,
+      confirmed: data.confirmed,
     }),
   );
