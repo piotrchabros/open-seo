@@ -73,7 +73,7 @@ function providerLanguageCode(engine: AiEngine, languageCode: string) {
   return languageCode;
 }
 
-function aiTrackingTaskBody(
+export function aiTrackingTaskBody(
   engine: AiEngine,
   market: AiTrackingMarket,
   task: AiTrackingTaskInput,
