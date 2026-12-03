@@ -21,6 +21,8 @@ import { ContentChart } from "./ContentChart";
 import { ContentLoopBanner } from "./ContentLoopBanner";
 import { LibraryTable } from "./LibraryTable";
 import { NewArticleMenu } from "./NewArticleMenu";
+import { ContentOverviewTab } from "./plan/ContentOverviewTab";
+import { PlanCalendar } from "./plan/PlanCalendar";
 import { TopicsTab } from "./plan/TopicsTab";
 import {
   contentOverviewQueryOptions,
@@ -63,8 +65,14 @@ export function ContentPage({
         className="gap-4"
       >
         <TabsList aria-label="Content" className="h-9">
+          <TabsTrigger value="overview" className="px-3">
+            Overview
+          </TabsTrigger>
           <TabsTrigger value="topics" className="px-3">
             Topics
+          </TabsTrigger>
+          <TabsTrigger value="plan" className="px-3">
+            Plan
           </TabsTrigger>
           <TabsTrigger value="content" className="px-3">
             Library
@@ -73,8 +81,14 @@ export function ContentPage({
             Templates
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="overview">
+          <ContentOverviewTab projectId={projectId} />
+        </TabsContent>
         <TabsContent value="topics">
           <TopicsTab projectId={projectId} />
+        </TabsContent>
+        <TabsContent value="plan">
+          <PlanCalendar projectId={projectId} />
         </TabsContent>
         <TabsContent value="content" className="space-y-6">
           <QueryState

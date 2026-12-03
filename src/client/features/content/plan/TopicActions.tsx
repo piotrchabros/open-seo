@@ -2,8 +2,10 @@ import { useState } from "react";
 import { Button } from "@/client/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/client/components/ui/radio-group";
 import { useUpdateTopic } from "../queries";
+import { useAcceptTopics, useRemovePlanItem } from "./planQueries";
 import { NameField, TopicDialog, TopicPicker } from "./KeywordMoveDialog";
 import type { TopicRow } from "./labels";
+import { WriteButton } from "./WriteButton";
 
 function RenameDialog({
   projectId,
@@ -51,7 +53,12 @@ function MergeDialog({
   const update = useUpdateTopic(projectId);
   const [targetId, setTargetId] = useState<string | null>(null);
   const [keepActionId, setKeepActionId] = useState<string | null>(null);
-  const others = topics.filter((other) => other.id !== topic.id);
+  // An accepted topic merges only into accepted ones, so the plan stays whole.
+  const others = topics.filter(
+    (other) =>
+      other.id !== topic.id &&
+      (topic.status !== "accepted" || other.status === "accepted"),
+  );
   const target = others.find((other) => other.id === targetId) ?? null;
   // Only one action can stay with the merged topic, so the person names it.
   const choices =
@@ -88,6 +95,12 @@ function MergeDialog({
         All keywords of <span data-ph-mask>{topic.name}</span> move to the topic
         you choose. Merging is final and cannot be undone.
       </p>
+      {topic.status === "accepted" ? (
+        <p className="text-sm text-muted-foreground">
+          This topic is in the plan, so you can merge it only into another
+          accepted topic.
+        </p>
+      ) : null}
       <TopicPicker topics={others} value={target} onChange={setTargetId} />
       {choices.length > 0 ? (
         <div className="space-y-2 text-sm">
@@ -127,6 +140,8 @@ export function TopicActions({
   mergeDisabled: boolean;
 }) {
   const update = useUpdateTopic(projectId);
+  const accept = useAcceptTopics(projectId);
+  const unaccept = useRemovePlanItem(projectId);
   const [dialog, setDialog] = useState<"rename" | "merge" | null>(null);
   if (topic.status === "merged") return null;
 
@@ -145,6 +160,35 @@ export function TopicActions({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap gap-2">
+        {topic.status === "active" ? (
+          <Button
+            size="sm"
+            pending={accept.isPending}
+            disabled={accept.isPending}
+            onClick={() => accept.mutate([topic.id])}
+          >
+            Accept
+          </Button>
+        ) : null}
+        {topic.status === "accepted" && topic.plan ? (
+          <>
+            <Button
+              size="sm"
+              variant="outline"
+              pending={unaccept.isPending}
+              disabled={unaccept.isPending}
+              onClick={() => unaccept.mutate(topic.plan!.id)}
+            >
+              Un-accept
+            </Button>
+            <WriteButton
+              projectId={projectId}
+              actionId={topic.actionId}
+              contentItemId={topic.plan.contentItemId}
+              status={topic.plan.status}
+            />
+          </>
+        ) : null}
         {decisions.map(({ type, label }) => (
           <Button
             key={type}

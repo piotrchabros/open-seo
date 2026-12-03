@@ -14,7 +14,8 @@ import { actionUrlKey } from "@/shared/action-keys";
 // Search Console reports a day about three days late.
 const SEARCH_LAG_DAYS = 3;
 const QUERY_ROWS = 1000;
-const PAGE_ROWS = 25_000;
+// The most rows Search Console returns per request.
+export const PAGE_ROWS = 25_000;
 const DAY_MS = 86_400_000;
 
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -28,7 +29,7 @@ export function searchWindow(days: number, now = new Date()) {
 type Window = ReturnType<typeof searchWindow>;
 type Totals = { clicks: number; impressions: number; positions: number };
 
-function sumRows(rows: Totals[]): Totals {
+export function sumRows(rows: Totals[]): Totals {
   const total = { clicks: 0, impressions: 0, positions: 0 };
   for (const row of rows) {
     total.clicks += row.clicks;
@@ -39,7 +40,7 @@ function sumRows(rows: Totals[]): Totals {
 }
 
 /** Position is weighted by impressions. */
-function toMetrics({ clicks, impressions, positions }: Totals) {
+export function toMetrics({ clicks, impressions, positions }: Totals) {
   return {
     clicks,
     impressions,
@@ -47,7 +48,7 @@ function toMetrics({ clicks, impressions, positions }: Totals) {
   };
 }
 
-const weigh = (row: {
+export const weigh = (row: {
   clicks: number;
   impressions: number;
   position: number;

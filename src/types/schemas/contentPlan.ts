@@ -167,7 +167,14 @@ export type ContentTopicAction = z.infer<typeof contentTopicActionSchema>;
 
 export const DEFAULT_PLAN_CAPACITY = 4;
 // Two statements per topic, and one more, in one D1 batch of 100.
-const MAX_ACCEPT_TOPICS = 40;
+export const MAX_ACCEPT_TOPICS = 40;
+
+const acceptTopicIdsSchema = z
+  .array(topicIdSchema)
+  .min(1)
+  .max(MAX_ACCEPT_TOPICS);
+const authorUserIdSchema = z.string().min(1).nullable().optional();
+const perMonthSchema = z.number().int().min(1).max(60);
 
 export const contentPlanListSchema = z.object({
   from: z.iso.date().optional(),
@@ -179,20 +186,51 @@ export const contentPlanListSchema = z.object({
 export const contentPlanActionSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("accept"),
-    topicIds: z.array(topicIdSchema).min(1).max(MAX_ACCEPT_TOPICS),
+    topicIds: acceptTopicIdsSchema,
   }),
   z.object({
     type: z.literal("move"),
     topicId: topicIdSchema,
     dueDate: z.iso.date(),
-    authorUserId: z.string().min(1).nullable().optional(),
+    authorUserId: authorUserIdSchema,
   }),
   z.object({
     type: z.literal("capacity"),
-    perMonth: z.number().int().min(1).max(60),
+    perMonth: perMonthSchema,
   }),
   z.object({ type: z.literal("unaccept"), topicId: topicIdSchema }),
 ]);
+
+export const contentPlanQuerySchema = contentProjectSchema.extend(
+  contentPlanListSchema.shape,
+);
+
+export const acceptContentTopicsSchema = contentProjectSchema.extend({
+  topicIds: acceptTopicIdsSchema,
+});
+
+export const planItemRefSchema = contentProjectSchema.extend({
+  planItemId: z.string().min(1),
+});
+
+export const updatePlanItemSchema = planItemRefSchema
+  .extend({
+    dueDate: z.iso.date().optional(),
+    authorUserId: authorUserIdSchema,
+  })
+  .refine(
+    (value) => value.dueDate !== undefined || value.authorUserId !== undefined,
+    { message: "Provide a date or an author." },
+  );
+
+export const setPlanCapacitySchema = contentProjectSchema.extend({
+  perMonth: perMonthSchema,
+});
+
+export const contentPlanOverviewSchema = contentProjectSchema.extend({
+  from: z.iso.date(),
+  to: z.iso.date(),
+});
 
 export type TopicBuildEstimate = {
   costUsd: number;
@@ -231,6 +269,29 @@ export type ContentPlanItem = {
 };
 
 export type ContentPlan = { capacity: number; items: ContentPlanItem[] };
+
+export type ContentPlanOverview = {
+  /** The Search Console period; `to` is at most its last final day. */
+  period: { from: string; to: string };
+  /** Of all published articles. Null with `impressionsReason`. */
+  impressions: number | null;
+  impressionsReason:
+    | "not_connected"
+    | "failed"
+    | "no_published_pages"
+    | "no_data"
+    | null;
+  /** Published articles with the most impressions in the period. */
+  bestPages: {
+    url: string;
+    title: string;
+    clicks: number;
+    impressions: number;
+    position: number;
+  }[];
+  /** All plan items by their status today, whatever the period. */
+  planResults: Record<PlanStatus, number>;
+};
 
 export type ContentTopicRow = {
   id: string;

@@ -1,6 +1,7 @@
 import { exportRows } from "@/client/lib/exportRows";
 import type { ContentTopicRow } from "@/types/schemas/contentPlan";
 import {
+  PLAN_STATUS_LABELS,
   RECOMMENDATION_LABELS,
   SOURCE_LABELS,
   TOPIC_STATUS_LABELS,
@@ -15,6 +16,8 @@ export function exportTopicsCsv(rows: ContentTopicRow[]) {
     headers: [
       "Topic",
       "Status",
+      "Plan status",
+      "Due date",
       "Recommendation",
       "Score",
       "Main keyword",
@@ -36,6 +39,8 @@ export function exportTopicsCsv(rows: ContentTopicRow[]) {
     rows: rows.map((row) => [
       row.name,
       TOPIC_STATUS_LABELS[row.status],
+      row.plan ? PLAN_STATUS_LABELS[row.plan.status] : null,
+      row.plan?.dueDate ?? null,
       RECOMMENDATION_LABELS[row.recommendation],
       // A stored 0 only means that nothing was scored yet.
       row.reasonKey === "not_scored" ? null : row.score,

@@ -2,6 +2,7 @@ import { sortBy, unique } from "remeda";
 import type { z } from "zod";
 import { ContentPlanRepository as repo } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
+import { getPlanOverview } from "@/server/features/content-plan/services/planOverview";
 import { refillCalendar } from "@/server/features/content-plan/services/planRefill";
 import { toPlanItem } from "@/server/features/content-plan/services/planView";
 import type {
@@ -250,4 +251,5 @@ export const ContentPlanService = {
   unaccept,
   updateItem,
   setCapacity,
+  getOverview: getPlanOverview,
 };

@@ -1,3 +1,4 @@
+import { Markdown } from "@/client/components/Markdown";
 import { Button } from "@/client/components/ui/button";
 import { useAppForm } from "@/client/components/form/useAppForm";
 import { defaultContentBrief } from "@/shared/content-styles";
@@ -13,6 +14,11 @@ export function BriefStep(props: WizardStepProps) {
           Optimizing keeps your page's structure and meaning. The next step
           rewrites it to pass more readiness checks, and lists every change.
         </p>
+        {item.brief && (
+          <div className="rounded-md border p-3 text-sm">
+            <Markdown>{item.brief.bodyMarkdown}</Markdown>
+          </div>
+        )}
         <WizardFooter onBack={onBack}>
           <Button onClick={onNext}>Next</Button>
         </WizardFooter>

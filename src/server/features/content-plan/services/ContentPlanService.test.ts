@@ -237,6 +237,25 @@ it("shows a published article as published on the topic, plan item and action, a
   expect((await getPlan()).items[0].status).toBe("writing");
 });
 
+it("reports missing impressions with the reason, not 0, when Search Console is not connected", async () => {
+  await seedPageAction();
+  await topic("a");
+  await accept("a");
+
+  expect(
+    await ContentPlanService.getOverview({
+      projectId,
+      from: "2026-01-01",
+      to: day(3).slice(0, 10),
+    }),
+  ).toMatchObject({
+    impressions: null,
+    impressionsReason: "not_connected",
+    bestPages: [],
+    planResults: { planned: 1, published: 0 },
+  });
+});
+
 it("keeps a date the user set when the capacity changes", async () => {
   await topic("a");
   await topic("b");
