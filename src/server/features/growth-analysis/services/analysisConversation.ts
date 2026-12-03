@@ -151,8 +151,8 @@ export async function startAnalysisConversation(input: {
       // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- env.d.ts declares the DO binding untyped; it is this class
       env.SAM_CHAT as unknown as DurableObjectNamespace<SamChatAgent>;
     const agent = await getAgentByName(namespace, session.id);
-    // A history that starts with an assistant message has not been tried
-    // against a real model (a paid call). If the model rejects it, import a
+    // The default model answers a history that starts with an assistant
+    // message (checked on 2026-12-03). If another model rejects it, import a
     // short user message first ("Show me the results of this analysis").
     await agent.importTranscript([
       {
