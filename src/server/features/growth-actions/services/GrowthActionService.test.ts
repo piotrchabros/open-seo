@@ -10,7 +10,12 @@ const { testDb } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
   return { testDb: await createTestDb() };
 });
-vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    DATABASE_PROVIDER: "d1",
+    GROWTH_JOB_WORKFLOW: { create: async () => {} },
+  },
+}));
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({
   runBatch: testDb.runBatch,

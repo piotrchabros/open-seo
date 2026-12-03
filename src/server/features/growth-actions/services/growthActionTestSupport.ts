@@ -1,8 +1,11 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
 import {
+  aiMatches,
+  aiObservations,
   aiPromptOverrides,
   aiPrompts,
+  aiRuns,
   aiTrackers,
   contentRecommendations,
   growthActionEvents,
@@ -10,9 +13,14 @@ import {
   growthActions,
   growthActionSources,
   growthActionTargets,
+  rankCheckRuns,
+  rankSnapshots,
+  rankTrackingConfigs,
+  rankTrackingKeywords,
 } from "@/db/schema";
 import type { createTestDb } from "@/db/testDb";
 import { SYSTEM_ACTOR } from "@/server/features/growth-actions/types";
+import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
 import type { PageFetchClass } from "@/shared/audit-fetch-class";
 import { getIssueDescriptor } from "@/shared/audit-issues";
 import {
@@ -167,6 +175,80 @@ export function growthActionTestSupport({
     });
   }
 
+  /** One answer of `seedPrompt`'s prompt per entry, each from its own engine, in a run on day `n`. */
+  async function seedAnswers(
+    n: number,
+    answers: { mentioned: boolean; cited: boolean }[],
+  ) {
+    const engines = ["chatgpt", "gemini", "perplexity"] as const;
+    await db.insert(aiRuns).values({
+      id: `run-${n}`,
+      trackerId: "prompt-tracker",
+      projectId: "project",
+      trigger: "manual",
+      status: "completed",
+      locationCode: 2840,
+      languageCode: "en",
+      createdAt: day(n),
+    });
+    for (const [i, answer] of answers.entries()) {
+      const id = `answer-${n}-${i}`;
+      await db.insert(aiObservations).values({
+        id,
+        runId: `run-${n}`,
+        promptId: "prompt",
+        engine: engines[i],
+        branded: false,
+        status: "completed",
+        answerMarkdown: "Answer",
+      });
+      await db.insert(aiMatches).values({
+        id,
+        observationId: id,
+        name: "OpenSEO",
+        domain: "openseo.so",
+        own: true,
+        ...answer,
+      });
+    }
+  }
+
+  /** Rank checks of "seo tools": the day and the positions on both devices. */
+  async function seedRankChecks(
+    checks: [n: number, desktop: number | null, mobile: number | null][],
+    domain = "openseo.so",
+  ) {
+    await db.insert(rankTrackingConfigs).values({
+      id: domain,
+      projectId: "project",
+      domain,
+      serpDepth: 20,
+    });
+    await db.insert(rankTrackingKeywords).values({
+      id: `keyword-${domain}`,
+      configId: domain,
+      keyword: "seo tools",
+    });
+    for (const [n, desktop, mobile] of checks) {
+      await db.insert(rankCheckRuns).values({
+        id: `${domain}-${n}`,
+        configId: domain,
+        projectId: "project",
+        status: "completed",
+        startedAt: toRankTrackingTimestamp(new Date(day(n))),
+      });
+      await db.insert(rankSnapshots).values(
+        ([desktop, mobile] as const).map((position, i) => ({
+          runId: `${domain}-${n}`,
+          trackingKeywordId: `keyword-${domain}`,
+          keyword: "seo tools",
+          device: i === 0 ? ("desktop" as const) : ("mobile" as const),
+          position,
+        })),
+      );
+    }
+  }
+
   const actions = (projectId = "project") =>
     db
       .select()
@@ -289,6 +371,8 @@ export function growthActionTestSupport({
     audit,
     seedPrompt,
     seedWrite,
+    seedAnswers,
+    seedRankChecks,
     actions,
     statuses,
     sources,

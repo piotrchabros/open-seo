@@ -28,13 +28,13 @@ export type GrowthJobParams = GrowthJobBase &
     | { kind: "knowledgeIngest"; documentId: string }
   );
 
-/** Free maintenance job: no user started it, so it carries no billing customer. */
-type SitemapSyncJobParams = Omit<GrowthJobBase, "customer"> & {
-  kind: "sitemapSync";
+/** Free maintenance jobs carry no billing customer. */
+type FreeGrowthJobParams = Omit<GrowthJobBase, "customer"> & {
+  kind: "sitemapSync" | "impactCapture";
 };
 
 /** Everything a GrowthJobWorkflow instance can run. */
-export type GrowthJobPayload = GrowthJobParams | SitemapSyncJobParams;
+export type GrowthJobPayload = GrowthJobParams | FreeGrowthJobParams;
 
 /** Story services call this after inserting their status row. The instance id is the subject id. */
 export async function startGrowthJob(

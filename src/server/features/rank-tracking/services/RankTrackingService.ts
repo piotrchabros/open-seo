@@ -22,6 +22,7 @@ import {
   reconcileActiveRankCheckRun,
 } from "./rankCheckRunGuards";
 import {
+  bareDomain,
   estimateRankCheckCredits,
   isRankCheckDelayed,
   MAX_CONFIGS_PER_PROJECT,
@@ -459,19 +460,6 @@ function normalizeDomain(domain: string): string {
     throw new AppError("INTERNAL_ERROR", "Invalid domain");
   }
   return d;
-}
-
-/** The hostname part of a domain or URL, as trackers store it; "" if none. */
-function bareDomain(domain: string): string {
-  let d = domain.trim().toLowerCase();
-  // Strip protocol
-  d = d.replace(/^https?:\/\//, "");
-  // Strip path, query string, and fragment
-  d = d.replace(/[/?#].*$/, "");
-  // Strip trailing slash
-  d = d.replace(/\/+$/, "");
-  // Strip www. prefix
-  return d.replace(/^www\./, "");
 }
 
 type RunRow = NonNullable<

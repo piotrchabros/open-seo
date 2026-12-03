@@ -254,4 +254,6 @@ export const {
   growthActionTargets,
   growthActionEvidence,
   growthActionEvents,
+  growthActionBaselines,
+  growthActionMeasurements,
 } = schema;

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, ne } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aiPromptOverrides,
@@ -26,7 +26,12 @@ const { testDb, race } = await vi.hoisted(async () => {
   const hook: { beforeWrite?: () => unknown; afterWrite?: () => unknown } = {};
   return { testDb: await createTestDb(), race: hook };
 });
-vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    DATABASE_PROVIDER: "d1",
+    GROWTH_JOB_WORKFLOW: { create: async () => {} },
+  },
+}));
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({
   runBatch: async (build: Parameters<typeof testDb.runBatch>[0]) => {
@@ -242,8 +247,13 @@ describe("changeStatus", () => {
       await syncAt(n + 1);
       expect(await read()).toEqual(after);
     }
-    // A check costs money, so only a person starts one.
-    expect(await testDb.db.select().from(growthJobs)).toEqual([]);
+    // A schema action marked done starts no check: a check costs money.
+    expect(
+      await testDb.db
+        .select()
+        .from(growthJobs)
+        .where(ne(growthJobs.kind, "impactCapture")),
+    ).toEqual([]);
   });
 
   it("keeps a dismissal when a refresh withdraws and reopens its recommendation", async () => {

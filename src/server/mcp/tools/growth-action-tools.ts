@@ -147,7 +147,7 @@ export const getActionTool = {
   config: {
     title: "Get action",
     description:
-      "Read one growth action in full: reason, steps, score factors, the findings it came from, its targets and evidence, its history, and nextStep, the tool to use next (generate_article or optimize_content for content work, or null). Refreshes the actions from the project's latest data first. Uses no credits.",
+      "Read one growth action in full: reason, steps, score factors, the findings it came from, its targets and evidence, its history, and nextStep, the tool to use next (generate_article or optimize_content for content work, or null), and for a done or measured action its baseline: the values before completion (searchFinalizedAt null means Search Console values are provisional; a null value means no data). Refreshes the actions from the project's latest data first. Uses no credits.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),
@@ -159,6 +159,21 @@ export const getActionTool = {
       targets: z.array(z.looseObject({ id: z.string() })),
       evidence: z.array(z.looseObject({ id: z.string() })),
       events: z.array(z.looseObject({ id: z.string() })),
+      baseline: z
+        .looseObject({
+          doneAt: z.string(),
+          searchFinalizedAt: z.string().nullable(),
+          values: z.array(
+            z.looseObject({
+              targetLabel: z.string(),
+              metric: z.string(),
+              weeks: z.number(),
+              beforeValue: z.number().nullable(),
+              beforeSample: z.number().nullable(),
+            }),
+          ),
+        })
+        .nullable(),
       nextStep: z
         .looseObject({
           kind: z.enum(GROWTH_ACTION_TYPES),

@@ -451,3 +451,16 @@ export function isOutOfCreditsRunError(errorMessage: string | null): boolean {
 export function devicesCount(devices: RankTrackingConfig["devices"]): number {
   return devices === "both" ? 2 : 1;
 }
+
+/** The hostname part of a domain or URL, as trackers store it; "" if none. */
+export function bareDomain(domain: string): string {
+  let d = domain.trim().toLowerCase();
+  // Strip protocol
+  d = d.replace(/^https?:\/\//, "");
+  // Strip path, query string, and fragment
+  d = d.replace(/[/?#].*$/, "");
+  // Strip trailing slash
+  d = d.replace(/\/+$/, "");
+  // Strip www. prefix
+  return d.replace(/^www\./, "");
+}

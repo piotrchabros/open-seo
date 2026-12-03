@@ -1,0 +1,248 @@
+import { env } from "cloudflare:workers";
+import { groupBy, sumBy } from "remeda";
+import { getMetricTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
+import {
+  ImpactRepository,
+  type BeforeValue,
+} from "@/server/features/growth-actions/repositories/ImpactRepository";
+import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import {
+  findLiveRecentGrowthJob,
+  startGrowthJob,
+} from "@/server/workflows/growthJobs";
+import { aiDayWindow } from "@/shared/ai-visibility-metrics";
+
+const CHECKPOINT_WEEKS = [2, 4, 8];
+const DAY_MS = 86_400_000;
+const LIVE_JOB_MS = 10 * 60_000;
+// Each project captures in its own GrowthJobWorkflow instance; the cron only starts them.
+const CAPTURE_MAX_STARTS = 500;
+
+type Target = Awaited<
+  ReturnType<typeof ImpactRepository.listMissing>
+>[number]["target"];
+type Checkpoint = Awaited<ReturnType<typeof loadCheckpoints>>[number];
+type Measured = Pick<BeforeValue, "metric" | "beforeValue" | "beforeSample">;
+
+const addDays = (day: string, delta: number) =>
+  new Date(Date.parse(day) + delta * DAY_MS).toISOString().slice(0, 10);
+
+/** One decimal, as in the AI visibility metrics. Null without a sample. */
+const ratio = (part: number, whole: number) =>
+  whole > 0 ? Math.round((part / whole) * 10) / 10 : null;
+
+/**
+ * Writes the measurements of every baseline that has none, and returns how many
+ * baselines it wrote. A baseline that fails is logged and stays missing. Throws
+ * only when all of them failed.
+ */
+export async function captureMissingBaselines(
+  projectId: string,
+): Promise<number> {
+  const missing = await ImpactRepository.listMissing(projectId);
+  const baselines = Object.values(groupBy(missing, (row) => row.baselineId));
+  const withPrompts = missing.some((row) => row.target.promptId !== null);
+  // Actions completed in bulk share their day's windows and answers.
+  const checkpointsByDay = new Map<
+    string,
+    ReturnType<typeof loadCheckpoints>
+  >();
+  let captured = 0;
+  let lastError: unknown;
+  for (const rows of baselines) {
+    const { baselineId, doneAt, projectDomain } = rows[0];
+    const day = doneAt.slice(0, 10);
+    try {
+      const loading =
+        checkpointsByDay.get(day) ??
+        loadCheckpoints(projectId, day, withPrompts);
+      checkpointsByDay.set(day, loading);
+      const checkpoints = await loading;
+      const values: BeforeValue[] = [];
+      for (const { target } of rows) {
+        values.push(
+          ...(await targetValues(
+            { projectId, projectDomain },
+            day,
+            target,
+            checkpoints,
+          )),
+        );
+      }
+      await ImpactRepository.saveMeasurements({
+        projectId,
+        baselineId,
+        rows: values,
+        searchFinalizedAt: null,
+      });
+      captured += 1;
+    } catch (error) {
+      lastError = error;
+      console.error("growth_actions.baseline_failed", baselineId, error);
+    }
+  }
+  if (baselines.length > 0 && captured === 0) throw lastError;
+  return captured;
+}
+
+/** The windows around a completion day, both sides in inclusive UTC days. */
+async function loadCheckpoints(
+  projectId: string,
+  day: string,
+  withPrompts: boolean,
+) {
+  return Promise.all(
+    CHECKPOINT_WEEKS.map(async (weeks) => {
+      const window = {
+        beforeFrom: addDays(day, 1 - weeks * 7),
+        beforeTo: day,
+        afterFrom: addDays(day, 1),
+        afterTo: addDays(day, weeks * 7),
+      };
+      const { start, end } = aiDayWindow(window.beforeFrom, window.beforeTo);
+      return {
+        weeks,
+        window,
+        tallies: withPrompts
+          ? await getMetricTallies({ projectId, start, end })
+          : [],
+      };
+    }),
+  );
+}
+
+async function targetValues(
+  project: { projectId: string; projectDomain: string | null },
+  day: string,
+  target: Target,
+  checkpoints: Checkpoint[],
+): Promise<BeforeValue[]> {
+  // One read for the longest window, which contains the shorter ones.
+  const { start, end } = aiDayWindow(
+    addDays(day, 1 - Math.max(...CHECKPOINT_WEEKS) * 7),
+    day,
+  );
+  const checks =
+    target.kind === "keyword"
+      ? await ImpactRepository.listRankChecks({
+          ...project,
+          keyword: target.keyword ?? target.label,
+          start: new Date(start),
+          end: new Date(end),
+        })
+      : [];
+  // Search Console reports a day about three days late.
+  const lagDays = target.kind === "page" ? 4 : 1;
+  return checkpoints.flatMap((checkpoint) =>
+    measure(target, checkpoint, checks).map((measured) => ({
+      targetId: target.id,
+      targetKey: target.targetKey,
+      targetLabel: target.label,
+      weeks: checkpoint.weeks,
+      ...checkpoint.window,
+      ...measured,
+      reason: null,
+      dueAt: `${addDays(checkpoint.window.afterTo, lagDays)}T00:00:00.000Z`,
+    })),
+  );
+}
+
+function measure(
+  target: Target,
+  { window, tallies }: Checkpoint,
+  checks: Awaited<ReturnType<typeof ImpactRepository.listRankChecks>>,
+): Measured[] {
+  switch (target.kind) {
+    case "prompt": {
+      const rows = tallies.filter((row) => row.promptId === target.promptId);
+      const answers = sumBy(rows, (row) => row.answered);
+      const mentions = sumBy(rows, (row) => row.mentions);
+      const citations = sumBy(rows, (row) => row.citations);
+      // The answers of a deleted prompt are unknown, not zero.
+      const beforeSample = target.promptId === null ? null : answers;
+      return [
+        {
+          metric: "ai_visibility",
+          beforeValue: ratio(mentions * 100, answers),
+          beforeSample,
+        },
+        {
+          metric: "ai_citation_rate",
+          beforeValue: ratio(citations * 100, answers),
+          beforeSample,
+        },
+      ];
+    }
+    case "keyword": {
+      const inWindow = checks.filter(
+        (check) => check.startedAt.slice(0, 10) >= window.beforeFrom,
+      );
+      const positions = inWindow.flatMap((check) => check.position ?? []);
+      return [
+        {
+          metric: "rank_position",
+          beforeValue: ratio(
+            sumBy(positions, (position) => position),
+            positions.length,
+          ),
+          beforeSample: inWindow.length,
+        },
+      ];
+    }
+    case "page":
+      // The impactCapture job looks these up.
+      return (["gsc_clicks", "gsc_impressions", "gsc_position"] as const).map(
+        (metric) => ({ metric, beforeValue: null, beforeSample: null }),
+      );
+  }
+}
+
+/**
+ * Runs after a completion: captures what is stored and starts the job for the
+ * Search Console values. Logs a failure instead of throwing; the daily run
+ * captures what is missing.
+ */
+export async function captureImpactQuietly(projectId: string): Promise<void> {
+  try {
+    await captureMissingBaselines(projectId);
+    const project = await ProjectRepository.getProjectById(projectId);
+    if (project) await startImpactCapture(projectId, project.organizationId);
+  } catch (error) {
+    console.error("growth_actions.impact_capture_failed", projectId, error);
+  }
+}
+
+/** Daily: projects with baselines to repair or Search Console values to fetch. */
+export async function startDueImpactCaptures(): Promise<void> {
+  const due = await ImpactRepository.listDueProjects(CAPTURE_MAX_STARTS);
+  for (const { projectId, organizationId } of due) {
+    try {
+      await startImpactCapture(projectId, organizationId);
+    } catch (error) {
+      // The engine refused: stop; the rest stay due tomorrow.
+      console.error(
+        "growth_actions.impact_capture_start_failed",
+        projectId,
+        error,
+      );
+      break;
+    }
+  }
+}
+
+/** Skipped while a job runs: the next daily run captures what it misses. */
+async function startImpactCapture(projectId: string, organizationId: string) {
+  const live = await findLiveRecentGrowthJob(
+    env,
+    projectId,
+    "impactCapture",
+    LIVE_JOB_MS,
+  );
+  if (live) return;
+  await startGrowthJob(env, {
+    kind: "impactCapture",
+    projectId,
+    organizationId,
+    subjectId: crypto.randomUUID(),
+  });
+}

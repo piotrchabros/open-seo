@@ -1,4 +1,5 @@
 import { purgeExpiredAllowanceClaims } from "@/server/billing/allowances";
+import { startDueImpactCaptures } from "@/server/features/growth-actions/services/impactCapture";
 import { syncDueActions } from "@/server/features/growth-actions/services/syncActions";
 import { KnowledgeService } from "@/server/features/knowledge/services/KnowledgeService";
 import { TrafficService } from "@/server/features/traffic/services/TrafficService";
@@ -14,6 +15,7 @@ const JOBS: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ["sitemap sync", TrafficService.syncDueSitemaps],
   ["knowledge trash purge", KnowledgeService.purgeTrash],
   ["growth actions sync", syncDueActions],
+  ["impact capture", startDueImpactCaptures],
 ];
 
 export async function runDailyMaintenance(env: Pick<Env, "KV">): Promise<void> {

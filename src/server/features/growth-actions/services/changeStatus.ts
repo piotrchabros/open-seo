@@ -12,6 +12,7 @@ import type {
   ActionEventReason,
   UserActionStatus,
 } from "@/types/schemas/growthActions";
+import { captureImpactQuietly } from "./impactCapture";
 
 type Skipped = { actionId: string; reason: string };
 
@@ -80,7 +81,9 @@ export async function changeStatus(input: {
     skipped.push({ actionId, reason: "Changed by someone else. Try again." });
   }
 
-  return { changed: ids.length - skipped.length, skipped };
+  const changed = ids.length - skipped.length;
+  if (input.to === "done" && changed > 0) await captureImpactQuietly(projectId);
+  return { changed, skipped };
 }
 
 /** The plan for one legal move, else the reason it is not allowed. */

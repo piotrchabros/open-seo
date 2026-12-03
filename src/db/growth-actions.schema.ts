@@ -19,6 +19,9 @@ import {
   GROWTH_ACTION_ORIGINS,
   GROWTH_ACTION_STATUSES,
   GROWTH_ACTION_TYPES,
+  IMPACT_METRICS,
+  MEASUREMENT_REASONS,
+  MEASUREMENT_STATUSES,
   OPPORTUNITY_LEVELS,
 } from "@/types/schemas/growthActions";
 import { aiObservations, aiPrompts } from "./ai-visibility.schema";
@@ -251,5 +254,70 @@ export const growthActionEvents = sqliteTable(
       t.actionId,
       t.createdAt,
     ),
+  ],
+);
+
+// One baseline per completion of an action; a reopen does not delete it.
+export const growthActionBaselines = sqliteTable(
+  "growth_action_baselines",
+  {
+    id: text("id").primaryKey(),
+    actionId: text("action_id")
+      .notNull()
+      .references(() => growthActions.id, { onDelete: "cascade" }),
+    // Completion day.
+    doneAt: text("done_at").notNull(),
+    // Set once the completion day is at least 3 days old and Search Console values are final.
+    searchFinalizedAt: text("search_finalized_at"),
+    // Set when the action is completed again.
+    supersededAt: text("superseded_at"),
+  },
+  (t) => [
+    index("growth_action_baselines_action_done_idx").on(t.actionId, t.doneAt),
+  ],
+);
+
+// One row per baseline, checkpoint, metric and target.
+export const growthActionMeasurements = sqliteTable(
+  "growth_action_measurements",
+  {
+    id: text("id").primaryKey(),
+    baselineId: text("baseline_id")
+      .notNull()
+      .references(() => growthActionBaselines.id, { onDelete: "cascade" }),
+    targetId: text("target_id").references(() => growthActionTargets.id, {
+      onDelete: "set null",
+    }),
+    // Snapshots, so the row still reads after the target is deleted.
+    targetKey: text("target_key").notNull(),
+    targetLabel: text("target_label").notNull(),
+    // 2, 4 or 8.
+    weeks: integer("weeks").notNull(),
+    metric: text("metric", { enum: IMPACT_METRICS }).notNull(),
+    // UTC dates; both sides are weeks times 7 days.
+    beforeFrom: text("before_from").notNull(),
+    beforeTo: text("before_to").notNull(),
+    afterFrom: text("after_from").notNull(),
+    afterTo: text("after_to").notNull(),
+    // Null means missing, never shown as 0.
+    beforeValue: real("before_value"),
+    beforeSample: integer("before_sample"),
+    afterValue: real("after_value"),
+    afterSample: integer("after_sample"),
+    status: text("status", { enum: MEASUREMENT_STATUSES }).notNull(),
+    reason: text("reason", { enum: MEASUREMENT_REASONS }),
+    // Window end plus 1 day for prompts and keywords, plus 4 days for Search Console.
+    dueAt: text("due_at").notNull(),
+    measuredAt: text("measured_at"),
+  },
+  (t) => [
+    uniqueIndex("growth_action_measurements_baseline_key_idx").on(
+      t.baselineId,
+      t.weeks,
+      t.metric,
+      t.targetKey,
+    ),
+    index("growth_action_measurements_status_due_idx").on(t.status, t.dueAt),
+    index("growth_action_measurements_target_idx").on(t.targetId),
   ],
 );
