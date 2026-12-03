@@ -21,7 +21,7 @@ import { db, withPgClient } from "@/db";
 import { user } from "@/db/schema";
 import {
   clientErrorTransform,
-  openRouterCostUsd,
+  requireOpenRouterCostUsd,
   staticAssistantModel,
 } from "@/server/lib/chatAgent";
 import { toClientError } from "@/server/lib/errors";
@@ -34,7 +34,10 @@ import {
   SamTelemetry,
   type SamTurnStats,
 } from "@/server/features/sam/samTurnTelemetry";
-import { buildSamChatModel } from "@/server/lib/openrouter";
+import {
+  buildSamChatModel,
+  fetchGenerationCostUsd,
+} from "@/server/lib/openrouter";
 import {
   isHostedServerAuthMode,
   usesBetterAuthServer,
@@ -160,6 +163,12 @@ export class SamChatAgent extends Think {
     hold: UsageCreditHold;
   } | null = null;
 
+  // Hosted generations onStepFinish has not billed. A stopped step never gets
+  // there, but OpenRouter charges for it, so flushSpend looks up its cost. A
+  // "billed" one stays, in case its onStepFinish still comes (Think drains a
+  // failed turn's stream after the turn's hooks ran).
+  private generations = new Map<string, "open" | "lookup" | "billed">();
+
   // Turn telemetry: armed in beforeTurn, fed by the step and tool hooks,
   // reported once as `sam:turn` when the turn ends by any route (response,
   // error, or a memory-limit kill surfacing as recovery).
@@ -220,7 +229,12 @@ export class SamChatAgent extends Think {
   }
 
   private buildModel(reasoningEffort: "max" | "low") {
-    return buildSamChatModel(this.env, reasoningEffort);
+    return buildSamChatModel(this.env, reasoningEffort, (id) => {
+      // Armed means hosted: a self-hosted turn tracks and looks up nothing.
+      if (this.turnMonthlyRemaining !== null && !this.generations.has(id)) {
+        this.generations.set(id, "open");
+      }
+    });
   }
 
   override getSkills() {
@@ -256,7 +270,7 @@ export class SamChatAgent extends Think {
       model: this.buildModel("low"),
       prompt,
     });
-    this.recordSpend(openRouterCostUsd(result.providerMetadata));
+    this.recordSpend(await requireOpenRouterCostUsd(result));
     this.telemetry.compaction();
     return result.text;
   }
@@ -425,9 +439,12 @@ export class SamChatAgent extends Think {
     });
   }
 
-  onStepFinish(ctx: StepContext): void {
-    const costUsd = openRouterCostUsd(ctx.providerMetadata);
-    this.recordSpend(costUsd);
+  async onStepFinish(ctx: StepContext): Promise<void> {
+    const costUsd = await requireOpenRouterCostUsd(ctx);
+    const { id } = ctx.response;
+    if (this.generations.get(id) !== "billed") this.recordSpend(costUsd);
+    // A step that broke off without usage costs 0 here, so it is looked up.
+    if (costUsd > 0) this.generations.delete(id);
     this.telemetry.step(ctx, costUsd);
   }
 
@@ -540,6 +557,24 @@ export class SamChatAgent extends Think {
     this.recordSpend(0, { flush: true });
     this.releaseTurnHold();
     this.ctx.waitUntil(this.billing);
+    for (const [id, state] of this.generations) {
+      if (state !== "open") continue;
+      this.generations.set(id, "lookup");
+      this.ctx.waitUntil(this.billGeneration(id));
+    }
+  }
+
+  private async billGeneration(id: string): Promise<void> {
+    const costUsd = await fetchGenerationCostUsd(this.env, id);
+    // onStepFinish billed it meanwhile.
+    if (!this.generations.has(id)) return;
+    if (costUsd === null) {
+      this.generations.delete(id);
+      return;
+    }
+    this.generations.set(id, "billed");
+    this.recordSpend(costUsd, { flush: true });
+    await this.billing;
   }
 
   // After the spend queued so far, so the hold covers the turn until billed.
