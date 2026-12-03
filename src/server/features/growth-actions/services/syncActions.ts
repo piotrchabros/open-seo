@@ -34,6 +34,8 @@ type UpsertOptions = {
   maxNew?: number;
   /** The one timestamp of this sync; taken before any read. */
   now?: string;
+  /** When each live content item was published, by item id. */
+  publishedAt?: Map<string, string>;
 };
 
 /**
@@ -45,11 +47,12 @@ export async function syncActions(
   actor: ActionActor,
 ): Promise<void> {
   const now = new Date().toISOString();
-  const candidates = await importFindings(projectId);
+  const { candidates, publishedAt } = await importFindings(projectId);
   await upsertCandidates(projectId, candidates, {
     origin: "imported",
     actor,
     now,
+    publishedAt,
   });
   await GrowthSettingsRepository.setSyncedAt(projectId, now);
 }
@@ -86,7 +89,7 @@ export async function upsertCandidates(
   opts: UpsertOptions,
 ): Promise<UpsertResult[]> {
   const now = opts.now ?? new Date().toISOString();
-  const ctx = { origin: opts.origin, now, actor: opts.actor };
+  const ctx = { ...opts, now };
   const [actions, sources, targets, evidence] = await Promise.all([
     GrowthActionRepository.listActions(projectId),
     GrowthActionRepository.listSources(projectId),

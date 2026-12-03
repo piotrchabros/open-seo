@@ -1,6 +1,7 @@
-import { groupBy } from "remeda";
+import { groupBy, sortBy } from "remeda";
 import type { z } from "zod";
 import { ImpactComparisonRepository } from "@/server/features/growth-actions/repositories/ImpactComparisonRepository";
+import { checkpointWindows } from "@/server/features/growth-actions/services/impactCapture";
 import type { growthImpactSchema } from "@/types/schemas/growthActions";
 
 type StoredRow = Awaited<
@@ -30,20 +31,52 @@ function toCheckpoint(row: StoredRow) {
   };
 }
 
+/** The row of a completion without a target: no metric and nothing to compare. */
+function withoutTarget(
+  completion: Awaited<
+    ReturnType<typeof ImpactComparisonRepository.listWithoutTargets>
+  >[number],
+) {
+  return {
+    ...completion,
+    provisional: false,
+    targetKey: "",
+    targetLabel: "No linked prompt, page or keyword",
+    targetRemoved: false,
+    metric: null,
+    checkpoints: checkpointWindows(completion.doneAt.slice(0, 10)).map(
+      ({ weeks, window }): ReturnType<typeof toCheckpoint> => ({
+        weeks,
+        status: "not_enough_data",
+        reason: "no_target",
+        dueAt: completion.doneAt,
+        ...window,
+        beforeValue: null,
+        beforeSample: null,
+        afterValue: null,
+        afterSample: null,
+        change: null,
+      }),
+    ),
+  };
+}
+
 /**
  * The values before and after each completed action, one row per completion,
- * target and metric. Earlier completions stay listed. Only reads stored values.
+ * target and metric, newest completion first. A completion without a target has
+ * one row. Earlier completions stay listed. Only reads stored values.
  */
 async function listImpact(input: z.infer<typeof growthImpactSchema>) {
-  const stored = await ImpactComparisonRepository.listRows(
-    input.projectId,
-    input.actionId,
-  );
+  const { projectId, actionId } = input;
+  const [stored, targetless] = await Promise.all([
+    ImpactComparisonRepository.listRows(projectId, actionId),
+    ImpactComparisonRepository.listWithoutTargets(projectId, actionId),
+  ]);
   const groups = groupBy(
     stored,
     (row) => `${row.baselineId}:${row.metric}:${row.targetKey}`,
   );
-  const rows = Object.values(groups).map((group) => {
+  const measured = Object.values(groups).map((group) => {
     const [first] = group;
     return {
       baselineId: first.baselineId,
@@ -66,6 +99,10 @@ async function listImpact(input: z.infer<typeof growthImpactSchema>) {
     };
   });
 
+  const rows = sortBy(
+    [...measured, ...targetless.map(withoutTarget)],
+    [(row) => row.doneAt, "desc"],
+  );
   const q = input.q?.toLowerCase();
   return {
     rows: rows.filter(

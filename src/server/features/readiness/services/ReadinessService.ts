@@ -33,9 +33,9 @@ type AuditRow = NonNullable<
 type AuditStatsRow = Awaited<
   ReturnType<typeof ReadinessRepository.listAudits>
 >[number];
-type ResultWithChecks = Awaited<
-  ReturnType<typeof ReadinessRepository.listLatestCheckedResults>
->[number];
+type ResultWithChecks = NonNullable<
+  Awaited<ReturnType<typeof ReadinessRepository.getAudit>>
+>["results"][number];
 
 const ALLOWANCE = "readiness_url";
 const HISTORY_PAGE_SIZE = 50;

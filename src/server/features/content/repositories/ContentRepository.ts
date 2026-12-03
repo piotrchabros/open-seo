@@ -745,6 +745,7 @@ async function listForRules(projectId: string) {
       publicationUrl: contentItems.publicationUrl,
       publishedAt: contentItems.publishedAt,
       indexState: contentItems.indexState,
+      indexCheckedAt: contentItems.indexCheckedAt,
       updatedAt: contentItems.updatedAt,
     })
     .from(contentItems)

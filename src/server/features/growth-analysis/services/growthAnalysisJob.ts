@@ -190,8 +190,8 @@ async function collectStep(
 }
 
 /**
- * Keeps the step output small. Only stored sources can be withdrawn, so other
- * reported keys decide nothing; the last candidates go when the rest is still
+ * Keeps the step output small. Only stored sources can be withdrawn or
+ * resolved, so other keys decide nothing; the last candidates go when the rest is still
  * too long.
  */
 async function boundCollected(
@@ -208,6 +208,7 @@ async function boundCollected(
     ...found,
     candidates: [...found.candidates],
     reported: found.reported.filter((key) => decisive.has(key)),
+    cleared: found.cleared?.filter((key) => decisive.has(key)),
   };
   while (
     bounded.candidates.length > 0 &&

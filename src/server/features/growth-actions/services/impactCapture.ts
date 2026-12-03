@@ -1,15 +1,18 @@
 import { env } from "cloudflare:workers";
 import { groupBy, sumBy } from "remeda";
 import { getMetricTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
+import { aiPromptIsBranded } from "@/server/features/ai-visibility/services/aiVisibilityMatching";
 import {
   ImpactRepository,
   type BeforeValue,
 } from "@/server/features/growth-actions/repositories/ImpactRepository";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { PromptClassificationRepository } from "@/server/features/prompt-intelligence/repositories/PromptClassificationRepository";
 import {
   findLiveRecentGrowthJob,
   startGrowthJob,
 } from "@/server/workflows/growthJobs";
+import { ownBrandName } from "@/shared/ai-visibility";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 
 const CHECKPOINT_WEEKS = [2, 4, 8];
@@ -22,7 +25,8 @@ type Target = Awaited<
   ReturnType<typeof ImpactRepository.listMissing>
 >[number]["target"];
 type Checkpoint = Awaited<ReturnType<typeof loadCheckpoints>>[number];
-type Measured = Pick<BeforeValue, "metric" | "beforeValue" | "beforeSample">;
+type Measured = Pick<BeforeValue, "metric" | "beforeValue" | "beforeSample"> &
+  Partial<Pick<BeforeValue, "reason">>;
 export type Tally = Checkpoint["tallies"][number];
 export type RankCheck = Awaited<
   ReturnType<typeof ImpactRepository.listRankChecks>
@@ -51,6 +55,26 @@ export function promptValue(
   return ratio(part * 100, sums.answers);
 }
 
+/**
+ * The prompts that name the project's brand, as the app labels them now. Their
+ * answers are part of no visibility metric.
+ */
+export async function brandedPromptIds(
+  projectId: string,
+): Promise<Set<string>> {
+  const [project, prompts] = await Promise.all([
+    ProjectRepository.getProjectById(projectId),
+    PromptClassificationRepository.listForProject(projectId),
+  ]);
+  if (!project) return new Set();
+  const own = { name: ownBrandName(project), domain: project.domain ?? "" };
+  return new Set(
+    prompts
+      .filter((prompt) => aiPromptIsBranded(prompt.text, own))
+      .map((prompt) => prompt.id),
+  );
+}
+
 /** Checks that did not find the site count in the sample, not in the value. */
 export function rankFigures(checks: RankCheck[]) {
   const positions = checks.flatMap((check) => check.position ?? []);
@@ -74,6 +98,9 @@ export async function captureMissingBaselines(
   const missing = await ImpactRepository.listMissing(projectId);
   const baselines = Object.values(groupBy(missing, (row) => row.baselineId));
   const withPrompts = missing.some((row) => row.target.promptId !== null);
+  const branded = withPrompts
+    ? await brandedPromptIds(projectId)
+    : new Set<string>();
   // Actions completed in bulk share their day's windows and answers.
   const checkpointsByDay = new Map<
     string,
@@ -98,6 +125,7 @@ export async function captureMissingBaselines(
             day,
             target,
             checkpoints,
+            branded,
           )),
         );
       }
@@ -118,19 +146,26 @@ export async function captureMissingBaselines(
 }
 
 /** The windows around a completion day, both sides in inclusive UTC days. */
+export function checkpointWindows(day: string) {
+  return CHECKPOINT_WEEKS.map((weeks) => ({
+    weeks,
+    window: {
+      beforeFrom: addDays(day, 1 - weeks * 7),
+      beforeTo: day,
+      afterFrom: addDays(day, 1),
+      afterTo: addDays(day, weeks * 7),
+    },
+  }));
+}
+
+/** The checkpoints of a completion day with the answers before it. */
 async function loadCheckpoints(
   projectId: string,
   day: string,
   withPrompts: boolean,
 ) {
   return Promise.all(
-    CHECKPOINT_WEEKS.map(async (weeks) => {
-      const window = {
-        beforeFrom: addDays(day, 1 - weeks * 7),
-        beforeTo: day,
-        afterFrom: addDays(day, 1),
-        afterTo: addDays(day, weeks * 7),
-      };
+    checkpointWindows(day).map(async ({ weeks, window }) => {
       const { start, end } = aiDayWindow(window.beforeFrom, window.beforeTo);
       return {
         weeks,
@@ -148,6 +183,7 @@ async function targetValues(
   day: string,
   target: Target,
   checkpoints: Checkpoint[],
+  branded: Set<string>,
 ): Promise<BeforeValue[]> {
   // One read for the longest window, which contains the shorter ones.
   const { start, end } = aiDayWindow(
@@ -166,14 +202,14 @@ async function targetValues(
   // Search Console reports a day about three days late.
   const lagDays = target.kind === "page" ? 4 : 1;
   return checkpoints.flatMap((checkpoint) =>
-    measure(target, checkpoint, checks).map((measured) => ({
+    measure(target, checkpoint, checks, branded).map((measured) => ({
       targetId: target.id,
       targetKey: target.targetKey,
       targetLabel: target.label,
       weeks: checkpoint.weeks,
       ...checkpoint.window,
-      ...measured,
       reason: null,
+      ...measured,
       dueAt: `${addDays(checkpoint.window.afterTo, lagDays)}T00:00:00.000Z`,
     })),
   );
@@ -183,18 +219,25 @@ function measure(
   target: Target,
   { window, tallies }: Checkpoint,
   checks: RankCheck[],
+  branded: Set<string>,
 ): Measured[] {
   switch (target.kind) {
     case "prompt": {
       const sums = promptSums(
         tallies.filter((row) => row.promptId === target.promptId),
       );
-      // The answers of a deleted prompt are unknown, not zero.
-      const beforeSample = target.promptId === null ? null : sums.answers;
+      const isBranded =
+        sums.answers === 0 &&
+        target.promptId !== null &&
+        branded.has(target.promptId);
+      // The answers of a deleted or branded prompt are unknown, not zero.
+      const beforeSample =
+        target.promptId === null || isBranded ? null : sums.answers;
       return (["ai_visibility", "ai_citation_rate"] as const).map((metric) => ({
         metric,
         beforeValue: promptValue(sums, metric),
         beforeSample,
+        reason: isBranded ? "branded_prompt" : null,
       }));
     }
     case "keyword": {

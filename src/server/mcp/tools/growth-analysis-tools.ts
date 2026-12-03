@@ -137,6 +137,20 @@ const getInputSchema = {
     .describe(
       "Analysis id from run_growth_analysis or this tool's history. Omit for the newest analysis.",
     ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(20)
+    .describe("Pages history only: how many past analyses to return."),
+  cursor: z
+    .string()
+    .regex(/^\d+$/)
+    .optional()
+    .describe(
+      "Pages history only. Omit for the first page. Use only a returned nextCursor for another page.",
+    ),
 } as const;
 
 type GetArgs = z.infer<z.ZodObject<typeof getInputSchema>>;
@@ -225,7 +239,7 @@ export const getGrowthAnalysisTool = {
   config: {
     title: "Get growth analysis",
     description:
-      "Read a growth analysis, the newest by default: status (queued, running, completed, partial, interrupted or skipped), cost, summary, ranked actions and data sources, plus the history of analyses. In actions, topStep numbers the steps to do first (null for the rest) and outcome says whether the action is new, returned or existing; read one with get_action, and accept or dismiss a proposed one with update_action. In inputs, status is used, empty, missing or failed, and adds says what the source contributes, so for a missing one what connecting it would add. summarySource and textSource say whether a rule or a model wrote the text. analysis is null when none has run yet; start one with run_growth_analysis. Uses no credits.",
+      "Read a growth analysis, the newest by default: status (queued, running, completed, partial, interrupted or skipped), cost, summary, ranked actions and data sources, plus the history of analyses, paged with limit and cursor (only history is paged). In actions, topStep numbers the steps to do first (null for the rest) and outcome says whether the action is new, returned or existing; read one with get_action, and accept or dismiss a proposed one with update_action. In inputs, status is used, empty, missing or failed, and adds says what the source contributes, so for a missing one what connecting it would add. summarySource and textSource say whether a rule or a model wrote the text. analysis is null when none has run yet; start one with run_growth_analysis. Uses no credits.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       analysis: summaryRowSchema
@@ -263,6 +277,8 @@ export const getGrowthAnalysisTool = {
           sourcesUsed: z.array(z.enum(ANALYSIS_SOURCES)),
         }),
       ),
+      historyTotal: z.number(),
+      nextCursor: z.string().nullable(),
       ...optionalMetaOutputSchema,
     }),
     // Read-only for the caller; reading only marks a dead run as interrupted.
@@ -273,7 +289,7 @@ export const getGrowthAnalysisTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: GetArgs, context) => {
-    const { projectId, analysisId } = args;
+    const { projectId, analysisId, limit, cursor } = args;
     const meta = actionsMeta(context, projectId);
     // An unknown analysisId throws NOT_FOUND; null means no analysis has run.
     const result = await GrowthAnalysisService.get(projectId, analysisId);
@@ -286,14 +302,21 @@ export const getGrowthAnalysisTool = {
           inputs: [],
           actions: [],
           history: [],
+          historyTotal: 0,
+          nextCursor: null,
         },
       });
     }
-    const history = await GrowthAnalysisService.list(projectId);
+    const all = await GrowthAnalysisService.list(projectId);
+    const offset = Number(cursor ?? 0);
+    const history = all.slice(offset, offset + limit);
+    const historyTotal = all.length;
+    const nextCursor =
+      offset + limit < historyTotal ? String(offset + limit) : null;
     return mcpResponse({
-      text: `${analysisText(result)}\n\nHistory:\n${historyTable(history)}`,
+      text: `${analysisText(result)}\n\nHistory (showing ${history.length} of ${historyTotal}.${nextCursor ? ` Next cursor ${nextCursor}.` : ""}):\n${historyTable(history)}`,
       meta,
-      structuredContent: { ...result, history },
+      structuredContent: { ...result, history, historyTotal, nextCursor },
     });
   }),
 };

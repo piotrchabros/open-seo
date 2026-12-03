@@ -10,11 +10,11 @@ function formatValue(
 ) {
   if (value === null) {
     if (row.metric === "rank_position" && sample) return "not found";
-    if (row.metric.startsWith("gsc_") && sample === 0) return "no impressions";
+    if (row.metric?.startsWith("gsc_") && sample === 0) return "no impressions";
     return "no data";
   }
   const text = value.toLocaleString(undefined, { maximumFractionDigits: 1 });
-  return row.metric.startsWith("ai_") ? `${text}%` : text;
+  return row.metric?.startsWith("ai_") ? `${text}%` : text;
 }
 
 function formatChange(row: ImpactRow, change: number) {
@@ -22,7 +22,7 @@ function formatChange(row: ImpactRow, change: number) {
   const text = Math.abs(change).toLocaleString(undefined, {
     maximumFractionDigits: 1,
   });
-  const unit = row.metric.startsWith("ai_") ? " points" : "";
+  const unit = row.metric?.startsWith("ai_") ? " points" : "";
   return `Change ${change > 0 ? "+" : "-"}${text}${unit}`;
 }
 

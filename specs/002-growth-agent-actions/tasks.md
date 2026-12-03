@@ -1287,22 +1287,31 @@ O-1 to O-11 were resolved on 2026-12-03 and are written into the tasks and the d
 - [x] T421 [US5] (no PR) Ask before the chat dismisses a schema recommendation, in `src/types/schemas/samApprovals.ts` and `src/server/features/sam/samToolApprovals.ts`, because it also dismisses the action. Found in T166.
 - [x] T422 [US4] (no PR) Withdraw a click drop or visibility drop once the page or prompt recovers, in `src/server/features/growth-analysis/services/searchCandidates.ts` and `aiCandidates.ts`. With five pages losing a click, or ten prompts moving, the proposal stayed for good. Found in T166.
 - [x] T423 [US4] (no PR) Free a growth analysis that still reports "running" after 1 hour, in `src/server/features/growth-analysis/services/GrowthAnalysisService.ts`. It blocked every start for 12 hours. Found in T166.
-- [ ] T424 [US4] (no PR) Keep a readiness proposal when 500 newer results push its page out of the read, in `src/server/features/readiness/repositories/ReadinessRepository.ts`. `listLatestCheckedResults` limits the rows before it removes repeated pages, so a cut read looks complete. Needs about 20 later audits of 25 other pages, so it was only flagged. Found in T166.
+- [x] T424 [US4] (no PR) Keep a readiness proposal when 500 newer results push its page out of the read, in `src/server/features/readiness/repositories/ReadinessRepository.ts`. `listLatestCheckedResults` limits the rows before it removes repeated pages, so a cut read looks complete. Needs about 20 later audits of 25 other pages, so it was only flagged. Found in T166.
+  - Done: `listLatestCheckedResults` removes repeated pages before it limits the rows, so a cut read no longer looks complete.
+- [ ] T450 [US4] (no PR) Decide whether a drop or bot-error signal can be proven solved (compare today with the window before the drop was reported), in `src/server/features/growth-analysis/services/searchCandidates.ts`, `aiCandidates.ts` and `rankCandidates.ts`. Until then FR-107's return after a solved problem does not apply to them.
+- [ ] T451 [US2] (no PR) Store the final URL of a schema check page in `src/server/features/schema-markup/services/schemaCheckJob.ts`, because a re-check counts a page that redirects to another page with valid markup as passing.
+- [ ] T452 [US5] (no PR) Fill `engines` on imported Content evidence in `src/server/features/growth-actions/services/contentFindings.ts`, per FR-116.
 
 ## Phase 15: Convergence
 
 Where a task names two ways out, take the one that follows spec.md. "Record" means writing the accepted exception into the named document. Findings came from reading the code; confirm each before fixing it, and tick it with a note if it does not hold.
 
-- [ ] T425 Mark a vanished analysis signal as resolved after a full read, also for dismissed, done and measured actions, so that a kept action completes and a returning problem brings the action back, in `src/server/features/growth-analysis/services/proposeActions.ts` (`sourceVerdicts`); keep "withdrawn" when the source failed or was only partly read, and correct record 0024, per FR-107, FR-212, US4/AC7 (contradicts)
-- [ ] T426 Complete a kept Content action when its linked content item is published or tracked, whatever its sources are, in `src/server/features/growth-actions/services/planAction.ts` and `importFindings.ts`, per FR-211, FR-212 (partial)
+- [x] T425 Mark a vanished analysis signal as resolved after a full read, also for dismissed, done and measured actions, so that a kept action completes and a returning problem brings the action back, in `src/server/features/growth-analysis/services/proposeActions.ts` (`sourceVerdicts`); keep "withdrawn" when the source failed or was only partly read, and correct record 0024, per FR-107, FR-212, US4/AC7 (contradicts)
+  - Done: solved needs a measured healthy target, drops and bot errors stay withdrawn, see T450.
+- [x] T426 Complete a kept Content action when its linked content item is published or tracked, whatever its sources are, in `src/server/features/growth-actions/services/planAction.ts` and `importFindings.ts`, per FR-211, FR-212 (partial)
+  - Done: a kept Content action completes when its linked article is published, whatever its sources are.
 - [ ] T427 Offer the existing readiness or schema check as the re-check of Technical and Schema actions that have only analysis signals, and name the right check in the hint, in `src/server/features/growth-actions/services/nextStep.ts` and `actionSteps.ts`; a check that uses credits keeps its confirmation, per FR-216, US2/AC3 (contradicts)
-- [ ] T428 Use the GA4 rates for ranking drops in `src/server/features/growth-analysis/services/rankCandidates.ts`, and keep known factors over empty ones in `mergeByKey` of `src/server/features/growth-actions/services/importFindings.ts`, per FR-110, FR-111 (partial)
-- [ ] T429 Fill `engines` for evidence from tracked answers, and give sample size, engines and period in the message that opens an analysis conversation, in `src/server/features/growth-analysis/services/aiCandidates.ts` and `analysisConversation.ts`, per FR-116, US5/AC6 (partial)
-- [ ] T430 Map redirects and canonicals with the shared resolver before building the key of a user-created action and of a content topic, in `src/server/features/growth-actions/services/editActions.ts` and `src/server/features/content-plan/services/topicSearchData.ts`, per FR-204, SC-007 (partial)
-  - The topic half (`topicSearchData.ts`) is done. Tick this once the `editActions.ts` half is on main.
+- [x] T428 Use the GA4 rates for ranking drops in `src/server/features/growth-analysis/services/rankCandidates.ts`, and keep known factors over empty ones in `mergeByKey` of `src/server/features/growth-actions/services/importFindings.ts`, per FR-110, FR-111 (partial)
+  - Done: ranking drops use the GA4 rates, and `mergeByKey` keeps known factors over empty ones.
+- [x] T429 Fill `engines` for evidence from tracked answers, and give sample size, engines and period in the message that opens an analysis conversation, in `src/server/features/growth-analysis/services/aiCandidates.ts` and `analysisConversation.ts`, per FR-116, US5/AC6 (partial)
+  - Done: tracked-answer evidence has `engines`, and the opening message gives sample, engines and period; imported Content evidence is T452.
+- [x] T430 Map redirects and canonicals with the shared resolver before building the key of a user-created action and of a content topic, in `src/server/features/growth-actions/services/editActions.ts` and `src/server/features/content-plan/services/topicSearchData.ts`, per FR-204, SC-007 (partial)
+  - Done: user-created actions are keyed after redirects and canonicals, and so are content topics.
 - [ ] T431 Return the schema type of a signal-only Schema action in `nextStep.details.schemaType`, in `src/server/features/growth-actions/services/nextStep.ts`, per FR-215, US2/AC4 (partial)
 - [x] T432 Add CSV export of all filtered proposals and a sort control to `src/client/features/growth-actions/ReviewList.tsx`, with the FR-221 order as default, per FR-004 (partial)
-- [ ] T433 Give branded prompts their own reason instead of "n=0" and "fewer than 3 answers" in the baseline and Impact, in `src/server/features/growth-actions/services/impactCapture.ts`, per FR-005, FR-220 (partial)
+- [x] T433 Give branded prompts their own reason instead of "n=0" and "fewer than 3 answers" in the baseline and Impact, in `src/server/features/growth-actions/services/impactCapture.ts`, per FR-005, FR-220 (partial)
+  - Done: branded prompts get the reason `branded_prompt` in the baseline and Impact.
 - [x] T434 Take the language of article drafts from the project when there is no AI tracker, in `src/server/features/content/services/articleGenerationJob.ts` and `ContentService.ts`, per US7/AC4 and the market language edge case (contradicts)
 - [x] T435 Show the missing model key as visible text with a link, and keep "Open article" enabled, in `src/client/features/content/plan/WriteButton.tsx`, per FR-002 (partial)
 - [x] T436 Show an answer's fan-out queries, "not collected" or "this engine does not provide queries" in the answer view and the MCP answer read, per FR-401, FR-402, US8/AC2 (partial)
@@ -1311,11 +1320,16 @@ Where a task names two ways out, take the one that follows spec.md. "Record" mea
 - [x] T439 Free a frozen topic build sooner than after 12 hours, with a limit longer than the longest real build, in `src/server/features/content-plan/services/ContentTopicService.ts`, per US6 and T423 (partial)
 - [x] T440 Page the set-aside keywords and match topics without an intent on `unknown`, in `src/server/mcp/tools/content-plan-tools.ts` and `src/server/features/content-plan/services/topicViews.ts`, per FR-308, FR-311 (partial)
 - [x] T441 Show credits instead of provider USD for the actual cost and cap on hosted, in `src/client/features/growth-actions/AnalysisPanel.tsx`, `AnalysisHistoryTable.tsx` and `src/client/features/content/plan/TopicsTab.tsx`, per plan: R8 (partial)
-- [ ] T442 Date the Indexing input with the newest `indexCheckedAt`, in `src/server/features/growth-analysis/services/analysisCandidates.ts`, per FR-007 (partial)
-- [ ] T443 Cap or page the history that `get_growth_analysis` returns, in `src/server/mcp/tools/growth-analysis-tools.ts`, per contracts/mcp-tools.md (partial)
-- [ ] T444 List finished actions without a target in Impact as "not enough data: no linked prompt, page or keyword", in `src/server/features/growth-actions/repositories/ImpactComparisonRepository.ts` and `ImpactRepository.ts`, per FR-501, FR-503 (partial)
-- [ ] T445 Store a few citing answers as `answer` evidence of an Outreach proposal, in `src/server/features/growth-actions/services/citedPageFindings.ts`, per US3/AC2, FR-207 (partial)
+- [x] T442 Date the Indexing input with the newest `indexCheckedAt`, in `src/server/features/growth-analysis/services/analysisCandidates.ts`, per FR-007 (partial)
+  - Done: the Indexing input is dated with the newest `indexCheckedAt`.
+- [x] T443 Cap or page the history that `get_growth_analysis` returns, in `src/server/mcp/tools/growth-analysis-tools.ts`, per contracts/mcp-tools.md (partial)
+  - Done: `get_growth_analysis` pages its history with `limit` (default 20) and `cursor`.
+- [x] T444 List finished actions without a target in Impact as "not enough data: no linked prompt, page or keyword", in `src/server/features/growth-actions/repositories/ImpactComparisonRepository.ts` and `ImpactRepository.ts`, per FR-501, FR-503 (partial)
+  - Done: finished actions without a target are listed in Impact as not enough data, with the derived reason `no_target`.
+- [x] T445 Store a few citing answers as `answer` evidence of an Outreach proposal, in `src/server/features/growth-actions/services/citedPageFindings.ts`, per US3/AC2, FR-207 (partial)
+  - Done: an Outreach proposal stores up to three citing answers, the newest per prompt and engine.
 - [x] T446 Let a user add targets to an action that has none, in the edit form, server function and `update_action`, per FR-203, FR-215 (partial)
 - [x] T447 Tell "no model key" apart from "no price bound for a custom endpoint" in `src/client/features/growth-actions/OutreachPanel.tsx`, per FR-002, US3/AC4 (partial)
-- [ ] T448 Limit an event note to 500 characters in `src/types/schemas/growthActions.ts`, per data-model.md `growth_action_events.note` (contradicts)
+- [x] T448 Limit an event note to 500 characters in `src/types/schemas/growthActions.ts`, per data-model.md `growth_action_events.note` (contradicts)
+  - Done: an event note is limited to 500 characters.
 - [x] T449 Record three accepted behaviours in research.md and record 0024: brief headings stay English with content in the market language, a build never regroups model-placed keywords (R15), and the outreach template exists in Polish and English only, per FR-311, US7/AC4, plan: R15 (contradicts)

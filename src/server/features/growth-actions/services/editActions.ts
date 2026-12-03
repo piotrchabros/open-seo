@@ -7,6 +7,7 @@ import {
   type ActionActor,
   type CandidateTarget,
 } from "@/server/features/growth-actions/types";
+import { loadPageKeys } from "@/server/features/growth-analysis/services/pageKeys";
 import { AppError } from "@/server/lib/errors";
 import {
   actionKeyContentPrompt,
@@ -96,11 +97,15 @@ async function buildTargets(
   };
 }
 
-/** A key a sync also builds, when one page or prompt says what it is about. */
-function chooseDedupeKey(
+/**
+ * A key a sync also builds, when one page or prompt says what it is about. The
+ * import keys optimize and indexing by where a page moved to, so they do here. Outreach keys stay as typed: they name foreign pages.
+ */
+async function chooseDedupeKey(
+  projectId: string,
   type: GrowthActionType,
   targets: CandidateTarget[],
-): string {
+): Promise<string> {
   const only = (kind: CandidateTarget["kind"]) => {
     const ofKind = targets.filter((t) => t.kind === kind);
     return ofKind.length === 1 ? ofKind[0] : null;
@@ -111,8 +116,10 @@ function chooseDedupeKey(
     return actionKeyContentPrompt(prompt.promptId);
   }
   if (page) {
-    if (type === "optimize") return actionKeyOptimize(page.targetKey, "");
-    if (type === "indexing") return actionKeyIndexing(page.targetKey, "");
+    const { urlKeyOf } = await loadPageKeys(projectId);
+    const pageKey = urlKeyOf(page.url ?? "") ?? page.targetKey;
+    if (type === "optimize") return actionKeyOptimize(pageKey, "");
+    if (type === "indexing") return actionKeyIndexing(pageKey, "");
     if (type === "outreach") return actionKeyOutreach(page.targetKey);
   }
   return actionKeyUser(crypto.randomUUID());
@@ -132,7 +139,7 @@ export async function createAction(
     await assertAssignable(input.organizationId, input.assigneeUserId);
   }
   const { targets, topic } = await buildTargets(projectId, input.targets ?? []);
-  const dedupeKey = chooseDedupeKey(input.type, targets);
+  const dedupeKey = await chooseDedupeKey(projectId, input.type, targets);
 
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
@@ -209,7 +216,7 @@ async function planNewTargets(
     rows: diffTargets(id, [], targets, false).targets,
     // Any other key belongs to a finding, a topic or an analysis.
     dedupeKey: action.dedupeKey.startsWith(actionKeyUser(""))
-      ? chooseDedupeKey(action.type, targets)
+      ? await chooseDedupeKey(projectId, action.type, targets)
       : undefined,
   };
 }

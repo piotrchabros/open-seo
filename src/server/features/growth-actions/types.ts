@@ -70,6 +70,8 @@ export type CandidateEvidence = {
   sampleSize: number | null;
   engines: string | null;
   href: string | null;
+  /** Only an AI answer has one. */
+  observationId?: string | null;
 };
 
 export type ActionCandidate = {

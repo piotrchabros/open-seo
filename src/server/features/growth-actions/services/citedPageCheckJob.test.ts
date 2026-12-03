@@ -135,7 +135,7 @@ it("proposes one outreach action for a list that names a competitor, not the bra
     .select()
     .from(growthActionEvidence)
     .where(eq(growthActionEvidence.actionId, created.id));
-  expect(evidence).toHaveLength(2);
+  expect(evidence).toHaveLength(4);
   expect(evidence).toContainEqual(
     expect.objectContaining({
       kind: "page",
@@ -148,8 +148,17 @@ it("proposes one outreach action for a list that names a competitor, not the bra
       kind: "metric",
       valueText: "Cited in 2 answers",
       sampleSize: 2,
+      engines: "ChatGPT, Gemini",
     }),
   );
+  expect(
+    evidence
+      .filter((row) => row.kind === "answer")
+      .map((row) => [row.position, row.observationId, row.engines]),
+  ).toEqual([
+    [2, "answer-1", "ChatGPT"],
+    [3, "answer-2", "Gemini"],
+  ]);
 });
 
 describe("a list that shows the brand", () => {

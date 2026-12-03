@@ -113,6 +113,9 @@ export const MEASUREMENT_REASONS = [
   "not_connected",
   "target_removed",
   "reopened",
+  "branded_prompt",
+  // Never stored: an action without a target has no measurements.
+  "no_target",
 ] as const;
 
 export const RECHECK_STATUSES = ["queued", "running"] as const;
@@ -282,7 +285,7 @@ export const changeGrowthActionStatusSchema = z.object({
   projectId,
   actionIds: z.array(z.string().min(1)).min(1).max(MAX_STATUS_IDS),
   to: z.enum(USER_ACTION_STATUSES),
-  note: z.string().trim().max(1000).optional(),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const growthImpactSchema = z.object({

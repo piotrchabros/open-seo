@@ -2,6 +2,7 @@ import type {
   ActionCandidate,
   CandidateEvidence,
 } from "@/server/features/growth-actions/types";
+import { KEY_PAGE_BUSINESS } from "@/server/features/growth-actions/services/auditFindings";
 import type { AnalysisInput } from "@/types/schemas/growthAnalysis";
 
 export const DAY_MS = 86_400_000;
@@ -18,11 +19,25 @@ export type Collected = {
    * prefix that is not reported is gone. Empty after a failed or partial read.
    */
   judged: string[];
+  /** Source keys whose problem this read measured and found solved. Absent proves nothing. */
+  cleared?: string[];
   /** urlKey -> business factor from analytics. */
   rates?: Record<string, number>;
 };
 
 export type CollectContext = { now: string; rates: Record<string, number> };
+
+/** The business factor of a page: a key page, or its key event rate, or the higher of both. */
+export function pageBusiness(
+  urlKey: string,
+  keyPageKeys: Set<string>,
+  rates: CollectContext["rates"],
+): number | null {
+  const rate = rates[urlKey];
+  return keyPageKeys.has(urlKey)
+    ? Math.max(KEY_PAGE_BUSINESS, rate ?? 0)
+    : (rate ?? null);
+}
 
 /**
  * An open analysis signal as an action candidate. Evidence keys become

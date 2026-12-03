@@ -3,16 +3,14 @@ import { groupBy, sortBy } from "remeda";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { RankTrackingRepository } from "@/server/features/rank-tracking/repositories/RankTrackingRepository";
 import { toRankTrackingTimestamp } from "@/server/features/rank-tracking/rankTrackingTimestamps";
-import {
-  clamp,
-  KEY_PAGE_BUSINESS,
-} from "@/server/features/growth-actions/services/auditFindings";
+import { clamp } from "@/server/features/growth-actions/services/auditFindings";
 import { actionKeyOptimize } from "@/shared/action-keys";
 import { bareDomain } from "@/shared/rank-tracking";
 import type { ActionCandidate } from "@/server/features/growth-actions/types";
 import {
   ANALYSIS_WINDOW_DAYS,
   DAY_MS,
+  pageBusiness,
   signalCandidate,
   type CollectContext,
   type Collected,
@@ -189,7 +187,7 @@ export async function readRankTracking(
           factors: {
             demand: null,
             gap: clamp((top.after - top.before) / top.after),
-            business: keyPageKeys.has(urlKey) ? KEY_PAGE_BUSINESS : null,
+            business: pageBusiness(urlKey, keyPageKeys, ctx.rates),
           },
           smallSample: false,
           targets: [

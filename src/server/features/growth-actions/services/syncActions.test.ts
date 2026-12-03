@@ -1,5 +1,6 @@
+/* eslint-disable max-lines -- one suite for the action sync, sharing its audit seeding and race hook */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { growthActions } from "@/db/schema";
+import { growthActions, growthActionSources } from "@/db/schema";
 import {
   actionValues,
   day,
@@ -296,6 +297,70 @@ describe("audit issues", () => {
     await syncAt(5);
 
     expect(await statuses()).toEqual({ [TITLE]: "open" });
+  });
+
+  /** An analysis signal on the same action, last reported on day 3. */
+  const signal = async (
+    state: "open" | "withdrawn" | "resolved",
+    key = TITLE,
+  ) =>
+    testDb.db.insert(growthActionSources).values({
+      id: "signal",
+      projectId: "project",
+      actionId: (await action(key)).id,
+      kind: "analysis_signal",
+      state,
+      sourceKey: "signal:bot-errors:openseo.so",
+      label: "Bot errors",
+      lastSeenAt: day(3),
+    });
+
+  it.each(["open", "withdrawn"] as const)(
+    "completes an action over its %s signal, and a reopening stands",
+    async (state) => {
+      await imported("open");
+      await signal(state);
+
+      await audit("a2", 5, {});
+      await syncAt(6);
+      expect(await action(TITLE)).toMatchObject({
+        status: "done",
+        problemResolvedAt: day(6),
+      });
+
+      await userSets(TITLE, "open", 7);
+      await syncAt(8);
+      expect(await statuses()).toEqual({ [TITLE]: "open" });
+    },
+  );
+
+  it.each(["open", "withdrawn", "resolved"] as const)(
+    "completes nothing when the audit is deleted beside a signal that is %s",
+    async (state) => {
+      await imported("open");
+      await signal(state);
+
+      await exec("DELETE FROM audits");
+      await syncAt(6);
+
+      expect(await action(TITLE)).toMatchObject({
+        status: "open",
+        problemResolvedAt: null,
+      });
+    },
+  );
+
+  it("follows a recommendation dismissed at its source over a signal that is still open", async () => {
+    await support.seedWrite();
+    await syncAt(2);
+    await userSets("content:prompt:prompt", "open", 3);
+    await signal("open", "content:prompt:prompt");
+
+    await exec(`UPDATE content_recommendations SET status = 'dismissed',
+      closed_by_user = 1, updated_at = '${day(5)}'`);
+    await syncAt(6);
+
+    expect(await statuses()).toEqual({ "content:prompt:prompt": "dismissed" });
   });
 
   it("never touches another project's rows", async () => {

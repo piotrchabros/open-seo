@@ -49,10 +49,25 @@ function plainText(text: string) {
     .replace(/[\\`*_~[\]<>&#!]/g, "\\$&");
 }
 
+type Evidence = Awaited<ReturnType<typeof GrowthActionRepository.listEvidence>>;
+
+/** The answers, engines and period behind an action, from its first AI evidence. */
+function answerSample(evidence: Evidence, actionId: string) {
+  const row = evidence.find(
+    (item) =>
+      item.actionId === actionId && item.sampleSize !== null && item.engines,
+  );
+  if (!row) return "—";
+  const to = row.observedAt.slice(0, 10);
+  const period = row.fromDate ? `${row.fromDate} to ${to}` : to;
+  return `${row.sampleSize} ${row.sampleSize === 1 ? "answer" : "answers"}, ${plainText(row.engines ?? "")}, ${period}`;
+}
+
 function analysisMessage(
   projectId: string,
   { analysis, inputs, actions }: GrowthAnalysisResult,
   origin: string,
+  evidence: Evidence,
 ) {
   const url = (actionId?: string) =>
     buildDashboardUrl(origin, `/p/${projectId}/actions`, {
@@ -64,7 +79,11 @@ function analysisMessage(
     .filter((row) => row.status === "used")
     .map((row) => {
       const period = [row.fromDate, row.toDate].filter(Boolean).join(" to ");
-      return `- ${row.label}${period && ` (${period})`}`;
+      const answers =
+        row.source === "ai_visibility" && row.rowCount !== null
+          ? `: ${row.rowCount} answers`
+          : "";
+      return `- ${row.label}${period && ` (${period})`}${answers}`;
     });
   const missing = inputs.flatMap((row) =>
     row.status === "used"
@@ -83,16 +102,17 @@ function analysisMessage(
     actions.length === 0
       ? "The analysis found no actions."
       : [
-          "| Rank | Action | Type | Opportunity | Effort | Status |",
-          "| --- | --- | --- | --- | --- | --- |",
+          "| Rank | Action | Type | Opportunity | Effort | Status | AI answers behind it |",
+          "| --- | --- | --- | --- | --- | --- | --- |",
           ...actions
             .slice(0, MAX_TABLE_ROWS)
             .map(
               (row) =>
-                `| ${row.rank} | [${plainText(row.title)}](${url(row.actionId)}) | ${label(row.type)} | ${label(row.opportunity)} | ${label(row.effort)} | ${label(row.status)} |`,
+                `| ${row.rank} | [${plainText(row.title)}](${url(row.actionId)}) | ${label(row.type)} | ${label(row.opportunity)} | ${label(row.effort)} | ${label(row.status)} | ${answerSample(evidence, row.actionId)} |`,
             ),
         ].join("\n"),
     more > 0 && `${more} more in the analysis.`,
+    "Findings from AI answers cover only the tracked prompts and engines listed, not all AI models.",
     "### Data used",
     used.join("\n") || "None.",
     "### Data missing",
@@ -117,7 +137,8 @@ export async function startAnalysisConversation(input: {
   if (!hasResult(status))
     throw new AppError("VALIDATION_ERROR", "This analysis has no result.");
 
-  const text = analysisMessage(projectId, result, origin);
+  const evidence = await GrowthActionRepository.listEvidence(projectId);
+  const text = analysisMessage(projectId, result, origin, evidence);
   const session = await SamSessionRepository.createSession({
     projectId,
     userId,
