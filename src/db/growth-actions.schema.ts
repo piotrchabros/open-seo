@@ -40,6 +40,8 @@ export const growthSettings = sqliteTable("growth_settings", {
     .references(() => projects.id, { onDelete: "cascade" }),
   // Oldest-first ordering for the daily sync.
   actionsSyncedAt: text("actions_synced_at"),
+  // Search Console period for the content plan: 28, 90 or 180.
+  cannibalizationDays: integer("cannibalization_days").notNull().default(90),
 });
 
 export const growthActions = sqliteTable(

@@ -6,6 +6,7 @@ import {
 import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
 import { runArticleGenerationJob } from "@/server/features/content/services/articleGenerationJob";
 import { runBrandAnalysisJob } from "@/server/features/brand-analysis/services/brandAnalysisJob";
+import { runTopicBuildJob } from "@/server/features/content-plan/services/topicBuildJob";
 import { runImpactCaptureJob } from "@/server/features/growth-actions/services/impactCaptureJob";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
 import { finishGrowthJob, type GrowthJobPayload } from "./growthJobs";
@@ -16,9 +17,9 @@ import { runPromptClassification } from "@/server/features/prompt-intelligence/s
 import { runSitemapSyncJob } from "@/server/features/traffic/services/sitemapSyncJob";
 
 // One binding multiplexes the growth suite's jobs (readiness, schema, prompt
-// classification, brand analysis, articles, knowledge ingest). Each story
-// replaces its case with a handler that takes yieldingStep(engineStep) and runs
-// every step through pgStep; paid steps use retries.limit 0 (see SINGLE_ATTEMPT
+// classification, brand analysis, articles, knowledge ingest, topic builds).
+// Each story replaces its case with a handler that takes yieldingStep(engineStep)
+// and runs every step through pgStep; paid steps use retries.limit 0 (see SINGLE_ATTEMPT
 // in stepConfigs.ts), free steps may retry.
 // The daily sitemap sync (traffic) and the impact capture (growth actions) also
 // run here, without a billing customer.
@@ -58,6 +59,8 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
         return runKnowledgeIngestJob(payload, yieldingStep(engineStep));
       case "promptClassification":
         return runPromptClassification(yieldingStep(engineStep), payload);
+      case "topicBuild":
+        return runTopicBuildJob(payload, yieldingStep(engineStep));
       case "sitemapSync":
         return runSitemapSyncJob(payload, yieldingStep(engineStep));
       case "impactCapture":

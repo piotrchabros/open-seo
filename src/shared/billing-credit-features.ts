@@ -12,7 +12,8 @@ export type CreditFeature =
   | "ai_prompt_classification"
   | "brand_analysis"
   | "content_generation"
-  | "knowledge_ingest";
+  | "knowledge_ingest"
+  | "content_topics";
 
 const CREDIT_FEATURE_LABELS: Record<string, string> = {
   keyword_research: "Keyword Research",
@@ -33,6 +34,7 @@ const CREDIT_FEATURE_LABELS: Record<string, string> = {
   brand_analysis: "Brand Analysis",
   content_generation: "Content Generation",
   knowledge_ingest: "Knowledge Ingest",
+  content_topics: "Content Topics",
 };
 
 export function creditFeatureLabel(key: string) {

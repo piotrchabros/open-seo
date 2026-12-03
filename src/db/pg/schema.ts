@@ -24,3 +24,4 @@ export * from "./brand-analysis.schema";
 export * from "./knowledge.schema";
 export * from "./content.schema";
 export * from "./growth-actions.schema";
+export * from "./content-plan.schema";
