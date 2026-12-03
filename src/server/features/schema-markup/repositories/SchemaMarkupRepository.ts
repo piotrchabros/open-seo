@@ -333,26 +333,33 @@ async function listActiveChecks(projectId: string) {
     );
 }
 
-async function listRecommendations(
-  projectId: string,
-  filter: { domain?: string; includeDismissed?: boolean } = {},
-) {
+async function listRecommendations(projectId: string) {
   return db
     .select()
     .from(schemaRecommendations)
     .where(
       and(
         eq(schemaRecommendations.projectId, projectId),
-        filter.domain === undefined
-          ? undefined
-          : eq(schemaRecommendations.domain, filter.domain),
-        filter.includeDismissed
-          ? undefined
-          : ne(schemaRecommendations.stage, "dismissed"),
+        ne(schemaRecommendations.stage, "dismissed"),
       ),
     )
     .orderBy(desc(schemaRecommendations.updatedAt))
     .limit(200);
+}
+
+/** Every open and dismissed recommendation of the domain: one left out would be raised again. */
+async function listUnresolved(projectId: string, domain: string) {
+  const { id, stage, schemaType, pageUrl } = schemaRecommendations;
+  return db
+    .select({ id, stage, schemaType, pageUrl })
+    .from(schemaRecommendations)
+    .where(
+      and(
+        eq(schemaRecommendations.projectId, projectId),
+        eq(schemaRecommendations.domain, domain),
+        ne(stage, "resolved"),
+      ),
+    );
 }
 
 /** The recommendation with the root URL of the check that raised it. */
@@ -428,6 +435,7 @@ export const SchemaMarkupRepository = {
   listChecks,
   listActiveChecks,
   listRecommendations,
+  listUnresolved,
   getRecommendation,
   insertRecommendations,
   transitionRecommendation,

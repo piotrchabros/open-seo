@@ -92,7 +92,7 @@ These transitions follow FR-211 and FR-107 as changed on 2026-12-03.
   2. insert the event with `INSERT … SELECT` from the action where `last_event_id=:eventId`
   3. write sources and baseline with the same `EXISTS` guard
 
-  Afterwards, read `last_event_id`. If it isn't ours, re-read the status and retry once from the new status if that transition is legal. Otherwise list the action in `skipped`; the call does not fail.
+  Afterwards, look for our event row. If it is missing, re-read the status and retry once from the new status if that transition is legal. Otherwise list the action in `skipped`; the call does not fail.
 - `startActionContent` claims `content_item_id` only while it is null. The loser deletes its new item and returns the winner's. Article generation keeps its existing claim, so a paid step runs once.
 - **Rationale**: a D1 batch cannot roll back on zero affected rows, so the guard on `last_event_id` is what makes a lost race detectable and keeps the event history truthful.
 - **Alternatives**: last write wins without history; row locks (not on D1).
@@ -105,7 +105,7 @@ For Content, "resolved" means published (FR-212). A1 and A3 add the missing dism
 
 | Source | dismissed | done | reopen |
 |---|---|---|---|
-| content rec | `dismissed`, `closed_by_user=true` | `done`, `closed_by_user=true` | `open`, `closed_by_user=false` |
+| content rec | `dismissed`, `closed_by_user=true` | `done`, `closed_by_user=true` | `open`, `closed_by_user=false`, only a row a person closed; one that a refresh closed stays closed, so the next refresh cannot undo the reopen |
 | schema rec | `dismissed` from an open stage | `recheck`, `deployed_at=now` from `generate` or `deploy`. **No check starts.** The UI shows "Deployed, awaiting re-check". | `deploy` if markup exists, else `generate`; clear `deployed_at` and `resolved_at`; only if no other open row has the same key |
 | audit issue, cited page, brand statement, analysis signal | nothing to write | nothing to write | nothing to write |
 
@@ -148,7 +148,7 @@ Source-side changes:
 Sync uses the same source writes:
 
 - (a) When the system returns an action, the source is reopened in the same batch.
-- (b) When a content recommendation is open while its action is `dismissed`, `done` or `measured`, and no return condition holds, sync closes it again: `dismissed` for a dismissed action, else `done`, with `closed_by_user` true. No event is written. (b) does not apply to schema recommendations or audit issues, which show "still detected".
+- (b) When a content recommendation is open while its action is `dismissed`, `done` or `measured`, and no return condition holds, sync closes it again: `dismissed` for a dismissed action, else `done`, with `closed_by_user` true: only a recommendation whose source was already closed or withdrawn; a new finding stays open. No event is written. (b) does not apply to schema recommendations or audit issues, which show "still detected".
 
 Already-dismissed schema recommendations are imported once as `dismissed` actions, so another source cannot revive them. Resolved ones are not imported.
 
@@ -278,7 +278,7 @@ Two parts follow the 2026-12-03 spec changes. SC-009 and FR-102 use a measured u
 
 ## R11. Assignees
 
-- **Decision**: `listAssignableMembers(scope)` per mode: hosted and password → `member` ⋈ `user`; Every App → SDK `listMembers`; Cloudflare Access and local → rows of `user` (one shared workspace) **[verify that no other organization can exist there]**. The assignee is stored without a foreign key, because an Every App member may have no `user` row yet. It is validated on write. On a successful list, people who left are cleared.
+- **Decision**: `listAssignableMembers(scope)` per mode: hosted and password → `member` ⋈ `user`; Every App → SDK `listMembers`; Cloudflare Access and local → rows of `user` (one shared workspace) **[checked in A2: other organizations can exist there, so this part is open; see T023]**. The assignee is stored without a foreign key, because an Every App member may have no `user` row yet. It is validated on write. On a successful list, people who left are cleared.
 - **Rationale**: one function hides the per-mode difference, and validation on write keeps assignees inside the project's own people.
 - **Alternatives**: `getTeam` (refuses on Every App and exposes invitations); a foreign key to `member` (missing in two modes).
 

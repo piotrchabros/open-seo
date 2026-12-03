@@ -18,18 +18,20 @@ import {
   growthActionSources,
   growthActionTargets,
 } from "@/db/schema";
-import {
-  SYSTEM_ACTOR,
-  type ActionActor,
-  type ActionPlan,
-  type CandidateSource,
+import type {
+  ActionActor,
+  ActionPlan,
+  CandidateSource,
 } from "@/server/features/growth-actions/types";
 import type {
   ActionEventReason,
   GrowthActionStatus,
 } from "@/types/schemas/growthActions";
-
-type Tx = Parameters<Parameters<typeof runBatch>[0]>[0];
+import {
+  atEvent,
+  sourceWriteStatements,
+  type Tx,
+} from "./growthActionSourceWrites";
 
 export type NewAction = {
   /** `lastEventId` is the id its creation event gets. */
@@ -42,6 +44,8 @@ export type NewAction = {
 // D1 caps a statement at 100 bound parameters. Per row: an action binds up to
 // 35 columns, a target 8 and evidence 15.
 const IDS_PER_STATEMENT = 90;
+// Leaves room for every field an edit can set.
+const IDS_PER_UPDATE = 80;
 const ACTIONS_PER_INSERT = 2;
 const TARGETS_PER_INSERT = 12;
 const EVIDENCE_PER_INSERT = 6;
@@ -125,14 +129,6 @@ function textValue<T extends string | null>(value: T) {
   return sql<T>`cast(${value} as text)`.as("value");
 }
 
-/** Matches the action only while `eventId` is its latest status event. */
-function atEvent(actionId: string, eventId: string) {
-  return and(
-    eq(growthActions.id, actionId),
-    eq(growthActions.lastEventId, eventId),
-  );
-}
-
 /** Writes nothing when the action did not get this event as its latest one. */
 function insertEvent(
   tx: Tx,
@@ -142,6 +138,7 @@ function insertEvent(
     fromStatus: GrowthActionStatus | null;
     actor: ActionActor;
     reason: ActionEventReason;
+    note: string | null;
     createdAt: string;
   },
 ) {
@@ -157,7 +154,7 @@ function insertEvent(
         actorUserId: textValue(event.actor.userId),
         actorLabel: textValue(event.actor.label),
         reason: textValue(event.reason),
-        note: textValue(null),
+        note: textValue(event.note),
         createdAt: textValue(event.createdAt),
       })
       .from(growthActions)
@@ -220,6 +217,7 @@ async function insertActions(rows: NewAction[]): Promise<void> {
           fromStatus: null,
           actor,
           reason,
+          note: null,
           createdAt: action.createdAt,
         }),
       ),
@@ -236,7 +234,6 @@ function planStatements(
   tx: Tx,
   projectId: string,
   plan: ActionPlan,
-  actor: ActionActor,
   now: string,
 ): Promise<unknown>[] {
   const { action, patch, status } = plan;
@@ -272,9 +269,9 @@ function planStatements(
             id: status.eventId,
             actionId: action.id,
             fromStatus: action.status,
-            // Only closing a finding is a person's doing.
-            actor: status.reason === "source_closed" ? actor : SYSTEM_ACTOR,
+            actor: status.actor,
             reason: status.reason,
+            note: status.note,
             createdAt: now,
           }),
         ]
@@ -294,6 +291,16 @@ function planStatements(
     ...sortBy(plan.newSources, (row) => row.sourceKey).map((source) =>
       insertSource(tx, action.id, guardEventId, source),
     ),
+    // Last, so they also reach the sources inserted above.
+    ...(plan.sourceWrite
+      ? sourceWriteStatements(tx, {
+          projectId,
+          actionId: action.id,
+          eventId: guardEventId,
+          write: plan.sourceWrite,
+          now,
+        })
+      : []),
   ];
 }
 
@@ -302,8 +309,15 @@ function batchPlans(plans: ActionPlan[]): ActionPlan[][] {
   const batches: ActionPlan[][] = [];
   let size = Infinity;
   for (const plan of sortBy(plans, (row) => row.action.id)) {
-    // The action update and its event, then one statement per source.
-    const statements = 2 + plan.sourceUpdates.length + plan.newSources.length;
+    const { sourceUpdates, newSources, sourceWrite } = plan;
+    // The action update and its event, one statement per source, and two per
+    // recommendation written back.
+    const statements =
+      2 +
+      sourceUpdates.length +
+      newSources.length +
+      2 * (sourceWrite?.contentIds.length ?? 0) +
+      2 * (sourceWrite?.schemaIds.length ?? 0);
     if (size + statements > STATEMENTS_PER_BATCH) {
       batches.push([]);
       size = 0;
@@ -316,34 +330,58 @@ function batchPlans(plans: ActionPlan[]): ActionPlan[][] {
 
 /**
  * Writes the plans and returns the ids whose status change lost to a
- * concurrent one; nothing of such a plan is written.
+ * concurrent one; nothing of such a plan is written. A plan won if its event
+ * exists, even when a later change has already moved the action on.
  */
 async function applyPlans(
   projectId: string,
   plans: ActionPlan[],
-  actor: ActionActor,
   now: string,
 ): Promise<string[]> {
   for (const batch of batchPlans(plans)) {
     await runBatch((tx) =>
-      batch.flatMap((plan) => planStatements(tx, projectId, plan, actor, now)),
+      batch.flatMap((plan) => planStatements(tx, projectId, plan, now)),
     );
   }
   const lost = new Map(
     plans.flatMap(({ action, status }) =>
-      status ? [[action.id, status.eventId] as const] : [],
+      status ? [[status.eventId, action.id] as const] : [],
     ),
   );
   for (const ids of chunk([...lost.keys()], IDS_PER_STATEMENT)) {
     const rows = await db
-      .select({ id: growthActions.id, lastEventId: growthActions.lastEventId })
-      .from(growthActions)
-      .where(inArray(growthActions.id, ids));
-    for (const row of rows) {
-      if (row.lastEventId === lost.get(row.id)) lost.delete(row.id);
-    }
+      .select({ id: growthActionEvents.id })
+      .from(growthActionEvents)
+      .innerJoin(
+        growthActions,
+        eq(growthActions.id, growthActionEvents.actionId),
+      )
+      .where(and(inProject(projectId), inArray(growthActionEvents.id, ids)));
+    for (const row of rows) lost.delete(row.id);
   }
-  return [...lost.keys()];
+  return [...lost.values()];
+}
+
+/**
+ * Sets the same fields, `updatedAt` included, on each of the project's actions
+ * and returns the ids it found. The last write wins. Status changes go through
+ * `applyPlans`.
+ */
+async function updateFields(
+  projectId: string,
+  ids: string[],
+  set: ActionPlan["patch"],
+): Promise<string[]> {
+  const updated: string[] = [];
+  for (const part of chunk(ids, IDS_PER_UPDATE)) {
+    const rows = await db
+      .update(growthActions)
+      .set(set)
+      .where(and(inProject(projectId), inArray(growthActions.id, part)))
+      .returning({ id: growthActions.id });
+    updated.push(...rows.map((row) => row.id));
+  }
+  return updated;
 }
 
 /** An upsert's SET for every column but the ones that identify the row. */
@@ -406,5 +444,6 @@ export const GrowthActionRepository = {
   getActionDetail,
   insertActions,
   applyPlans,
+  updateFields,
   saveDetails,
 };

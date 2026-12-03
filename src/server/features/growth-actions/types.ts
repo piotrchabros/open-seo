@@ -1,3 +1,4 @@
+import { sortBy } from "remeda";
 import type { growthActions, growthActionSources } from "@/db/schema";
 import type {
   ACTION_EVIDENCE_KINDS,
@@ -89,7 +90,17 @@ export type ActionCandidate = {
 export type StoredAction = typeof growthActions.$inferSelect;
 export type StoredSource = typeof growthActionSources.$inferSelect;
 
-/** The differences one sync writes to one stored action. */
+/** A status change carried over to the recommendations behind an action. */
+export type SourceWrite = {
+  to: "open" | "done" | "dismissed";
+  contentIds: string[];
+  /** Newest first: of several rows with one key, only the first can reopen. */
+  schemaIds: string[];
+  /** Only a person's reopen also reopens resolved schema rows. */
+  includeResolved: boolean;
+};
+
+/** The differences one change writes to one stored action. */
 export type ActionPlan = {
   /** As read: its `lastEventId` guards every write. */
   action: StoredAction;
@@ -99,10 +110,27 @@ export type ActionPlan = {
     to: GrowthActionStatus;
     reason: ActionEventReason;
     eventId: string;
+    actor: ActionActor;
+    note: string | null;
   } | null;
   sourceUpdates: { id: string; set: Partial<StoredSource> }[];
   newSources: CandidateSource[];
+  sourceWrite: SourceWrite | null;
 };
+
+/** The recommendations a source write reaches; a removed source has none. */
+export function recommendationIds(
+  sources: Pick<
+    StoredSource,
+    "contentRecommendationId" | "schemaRecommendationId" | "lastSeenAt"
+  >[],
+): Pick<SourceWrite, "contentIds" | "schemaIds"> {
+  const newestFirst = sortBy(sources, [(source) => source.lastSeenAt, "desc"]);
+  return {
+    contentIds: newestFirst.flatMap((s) => s.contentRecommendationId ?? []),
+    schemaIds: newestFirst.flatMap((s) => s.schemaRecommendationId ?? []),
+  };
+}
 
 /** Derived, never stored: the finding behind the source was deleted. */
 export function isSourceRemoved(source: StoredSource): boolean {

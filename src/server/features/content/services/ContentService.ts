@@ -24,6 +24,8 @@ import {
 } from "@/server/billing/subscription";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { saveTracker } from "@/server/features/ai-visibility/services/aiVisibilitySetup";
+import { SYSTEM_ACTOR } from "@/server/features/growth-actions/types";
+import { syncActionsQuietly } from "@/server/features/growth-actions/services/syncActions";
 import { GscService } from "@/server/features/gsc/services/GscService";
 import { IndexNowService } from "@/server/features/indexnow/services/IndexNowService";
 import { KnowledgeRepository } from "@/server/features/knowledge/repositories/KnowledgeRepository";
@@ -244,6 +246,7 @@ async function listLibrary(input: {
 async function listRecommendations(
   input: z.infer<typeof contentRecommendationsSchema>,
 ): Promise<ContentRecommendationList> {
+  await syncActionsQuietly(input.projectId, SYSTEM_ACTOR);
   const open = await repo.listRecommendations(input.projectId, {});
   const counts: Record<ContentRecommendationType, number> = {
     write: 0,

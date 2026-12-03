@@ -1,6 +1,10 @@
 import { and, asc, eq, sql } from "drizzle-orm";
 import { expect, vi } from "vitest";
 import {
+  aiPromptOverrides,
+  aiPrompts,
+  aiTrackers,
+  contentRecommendations,
   growthActionEvents,
   growthActionEvidence,
   growthActions,
@@ -61,6 +65,29 @@ export const everyStatus = <T>(findings: T[]) =>
     GROWTH_ACTION_STATUSES.map((from) => [finding, from] as const),
   );
 
+export const actionValues = (
+  id: string,
+  overrides: Partial<typeof growthActions.$inferInsert> = {},
+): typeof growthActions.$inferInsert => ({
+  id,
+  projectId: "project",
+  dedupeKey: id,
+  type: "content",
+  origin: "imported",
+  status: "proposed",
+  title: id,
+  theme: "theme",
+  reason: "reason",
+  steps: "steps",
+  opportunity: "medium",
+  effort: "small",
+  score: 50,
+  lastEventId: `${id}-event`,
+  createdAt: "2026-01-01T00:00:00Z",
+  updatedAt: "2026-01-01T00:00:00Z",
+  ...overrides,
+});
+
 /** SQL seeds and reads over the five action tables. */
 export function growthActionTestSupport({
   client,
@@ -105,6 +132,39 @@ export function growthActionTestSupport({
         SELECT '${id}-${type}-' || n, '${id}', 'https://${host}/page-' || n, '${type}', '${severity}'
         FROM pages`);
     }
+  }
+
+  async function seedPrompt(projectId = "project", id = "prompt") {
+    await db
+      .insert(aiTrackers)
+      .values({ id: `${id}-tracker`, projectId, createdAt: day(1) });
+    await db.insert(aiPrompts).values({
+      id,
+      trackerId: `${id}-tracker`,
+      topic: "Tools",
+      text: "Which SEO tools?",
+      createdAt: day(1),
+    });
+  }
+
+  /** A prompt with an open write recommendation, imported as `content:prompt:prompt`. */
+  async function seedWrite() {
+    await seedPrompt();
+    await db
+      .insert(aiPromptOverrides)
+      .values({ promptId: "prompt", priority: 1, updatedAt: day(1) });
+    await db.insert(contentRecommendations).values({
+      id: "write",
+      projectId: "project",
+      type: "write",
+      promptId: "prompt",
+      reasonKey: "no_content",
+      priority: 100,
+      source: "visibility",
+      dedupeKey: "write:prompt",
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
   }
 
   const actions = (projectId = "project") =>
@@ -227,6 +287,8 @@ export function growthActionTestSupport({
   return {
     exec,
     audit,
+    seedPrompt,
+    seedWrite,
     actions,
     statuses,
     sources,

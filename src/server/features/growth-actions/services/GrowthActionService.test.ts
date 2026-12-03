@@ -1,46 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { growthActionEvidence, growthActions, projects } from "@/db/schema";
 import { GrowthActionService } from "./GrowthActionService";
+import {
+  actionValues,
+  growthActionTestSupport,
+} from "./growthActionTestSupport";
 
 const { testDb } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
   return { testDb: await createTestDb() };
 });
-vi.mock("cloudflare:workers", () => ({
-  env: { DATABASE_PROVIDER: "d1" },
-}));
+vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({
   runBatch: testDb.runBatch,
   DB_BATCH_SIZE: 50,
 }));
-// The sync has its own tests; here the stored rows are the input.
-vi.mock("./syncActions", () => ({
-  syncActions: vi.fn(),
-}));
 
-const action = (
-  id: string,
-  overrides: Partial<typeof growthActions.$inferInsert> = {},
-): typeof growthActions.$inferInsert => ({
-  id,
-  projectId: "project",
-  dedupeKey: id,
-  type: "content",
-  origin: "imported",
-  status: "proposed",
-  title: id,
-  theme: "theme",
-  reason: "reason",
-  steps: "steps",
-  opportunity: "medium",
-  effort: "small",
-  score: 50,
-  lastEventId: `${id}-event`,
-  createdAt: "2026-01-01T00:00:00Z",
-  updatedAt: "2026-01-01T00:00:00Z",
-  ...overrides,
-});
+const { actions, seedPrompt, seedWrite } = growthActionTestSupport(testDb);
 
 beforeEach(async () => {
   await testDb.seedProject();
@@ -55,17 +32,21 @@ beforeEach(async () => {
 describe("listActions", () => {
   it("orders Review by theme's best action then opportunity, and Tasks by score with null last", async () => {
     await testDb.db.insert(growthActions).values([
-      action("a-low", { theme: "b", opportunity: "low", score: 90 }),
-      action("b-high", { theme: "b", opportunity: "high", score: 10 }),
-      action("c-high", { theme: "a", opportunity: "high", score: 20 }),
-      action("d-medium", { theme: "a", opportunity: "medium", score: 99 }),
-      action("e-null", {
+      actionValues("a-low", { theme: "b", opportunity: "low", score: 90 }),
+      actionValues("b-high", { theme: "b", opportunity: "high", score: 10 }),
+      actionValues("c-high", { theme: "a", opportunity: "high", score: 20 }),
+      actionValues("d-medium", {
+        theme: "a",
+        opportunity: "medium",
+        score: 99,
+      }),
+      actionValues("e-null", {
         theme: "a",
         opportunity: "high",
         score: null,
         status: "open",
       }),
-      action("f-open", { status: "open", score: 80 }),
+      actionValues("f-open", { status: "open", score: 80 }),
     ]);
 
     const review = await GrowthActionService.listActions({
@@ -91,7 +72,7 @@ describe("listActions", () => {
 
 describe("getAction", () => {
   it("flags finding evidence whose source is gone as removed", async () => {
-    await testDb.db.insert(growthActions).values(action("kept"));
+    await testDb.db.insert(growthActions).values(actionValues("kept"));
     await testDb.db.insert(growthActionEvidence).values(
       (["finding", "metric"] as const).map((kind) => ({
         id: kind,
@@ -117,7 +98,7 @@ describe("getAction", () => {
   it("does not return another project's action", async () => {
     await testDb.db
       .insert(growthActions)
-      .values(action("foreign", { projectId: "other" }));
+      .values(actionValues("foreign", { projectId: "other" }));
 
     await expect(
       GrowthActionService.getAction({
@@ -125,5 +106,39 @@ describe("getAction", () => {
         actionId: "foreign",
       }),
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("createAction", () => {
+  const create = (promptId: string) =>
+    GrowthActionService.createAction({
+      projectId: "project",
+      organizationId: "organization",
+      actor: { kind: "user", userId: "person", label: null },
+      type: "content",
+      title: "My article",
+      opportunity: "high",
+      effort: "small",
+      targets: [{ kind: "prompt", promptId }],
+    });
+
+  it("returns the action that already covers the same problem", async () => {
+    await seedWrite();
+
+    const created = await create("prompt");
+
+    const [imported, ...others] = await actions();
+    expect(others).toEqual([]);
+    expect(imported.origin).toBe("imported");
+    expect(created).toEqual({ actionId: imported.id, alreadyExists: true });
+  });
+
+  it("refuses a prompt of another project", async () => {
+    await seedPrompt("other", "foreign");
+
+    await expect(create("foreign")).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+    expect(await actions()).toEqual([]);
   });
 });

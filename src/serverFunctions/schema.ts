@@ -69,6 +69,7 @@ export const markSchemaDeployed = createServerFn({ method: "POST" })
         projectId: context.projectId,
       },
       recommendationId: data.recommendationId,
+      actor: { kind: "user", userId: context.userId, label: null },
     }),
   );
 
@@ -79,5 +80,6 @@ export const dismissSchemaRecommendation = createServerFn({ method: "POST" })
     SchemaMarkupService.dismiss({
       projectId: context.projectId,
       recommendationId: data.recommendationId,
+      actor: { kind: "user", userId: context.userId, label: null },
     }),
   );

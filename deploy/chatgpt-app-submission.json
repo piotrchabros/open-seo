@@ -823,6 +823,30 @@
         "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
         "destructive_justification": "Only reads actions; refreshing derived action state never deletes or overwrites user-authored data."
       }
+    },
+    "create_action": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Adds a growth action to the project.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only adds an action; an existing action for the same work is returned unchanged."
+      }
+    },
+    "update_action": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Changes the status or fields of growth actions and the recommendations they came from.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Status changes can be reversed and are kept in the action history; editing fields never deletes an action."
+      }
     }
   },
   "test_cases": [
