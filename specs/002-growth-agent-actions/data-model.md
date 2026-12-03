@@ -583,7 +583,7 @@ Rules:
 
 ### Source state (`growth_action_sources.state`)
 
-`open`: still reported. `closed`: a person closed it. `resolved`: the problem is gone. `withdrawn`: no longer reported but not solved. "Removed" is derived from a null foreign key. An analysis signal is `resolved` only after a full read measured its target as healthy, except for a kept Content action, where it is only `withdrawn` (solved means published). Drops and bot errors are only `withdrawn`. A failed, skipped or cut-off read resolves nothing, and a solved import finding decides over a signal of the same problem (every type but `optimize`).
+`open`: still reported. `closed`: a person closed it. `resolved`: the problem is gone. `withdrawn`: no longer reported but not solved. "Removed" is derived from a null foreign key. An analysis signal is `resolved` only after a full read measured its target as healthy, except for a kept Content action, where it is only `withdrawn` (solved means published). A drop is `resolved` when its value is back at the stored reference, and bot errors when the pages are read without errors again (research.md, "Solved drops and bot errors"); otherwise both are only `withdrawn`. A failed, skipped or cut-off read resolves nothing, and a solved import finding decides over a signal of the same problem (every type but `optimize`).
 
 Content recommendations map as follows:
 

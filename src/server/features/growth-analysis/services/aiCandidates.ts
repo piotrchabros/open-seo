@@ -21,7 +21,13 @@ import {
 } from "@/shared/action-keys";
 import { aiEngineList } from "@/shared/ai-visibility";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
+import { clearedDrops, MIN_DROP, SMALL_SAMPLE_ANSWERS } from "./aiDropRecovery";
 import { loadPageKeys } from "./pageKeys";
+import {
+  loadSignals,
+  referenceRow,
+  type SignalEvidence,
+} from "./signalEvidence";
 import {
   ANALYSIS_WINDOW_DAYS,
   DAY_MS,
@@ -32,10 +38,7 @@ import {
 
 const MAX_CANDIDATES = 25;
 const MIN_COMPETITOR_MENTIONS = 2;
-/** Percentage points of visibility or citation rate. */
-const MIN_DROP = 20;
 const MOVER_LIMIT = 10;
-const SMALL_SAMPLE_ANSWERS = 10;
 
 const WRITE_STEPS =
   "1. Open the prompt in AI visibility and read the answers.\n2. Create an article for this prompt in Content.\n3. Answer the prompt in the first paragraph, then add the details only your company can give.\n4. Review the draft and publish it on your site.";
@@ -92,6 +95,8 @@ export async function readAiVisibility(
     changes,
     tallies,
     engineTallies,
+    previousTallies,
+    signals,
     prompts,
     competitors,
     items,
@@ -107,6 +112,8 @@ export async function readAiVisibility(
     }),
     getPromptBrandTallies({ projectId, start: split, end }),
     getMetricTallies({ projectId, start: split, end }),
+    getMetricTallies({ projectId, ...aiDayWindow(previous.from, previous.to) }),
+    loadSignals(projectId),
     PromptClassificationRepository.listForProject(projectId),
     ProjectContextRepository.listCompetitors(projectId),
     ContentRepository.listForRules(projectId),
@@ -131,6 +138,7 @@ export async function readAiVisibility(
     tallies.filter((row) => row.own || tracked.has(row.domain)),
     (row) => row.promptId,
   );
+  const previousByPrompt = groupBy(previousTallies, (row) => row.promptId);
   const seenAt = `${current.to}T00:00:00.000Z`;
 
   const found: { sourceKey: string; candidate: ActionCandidate }[] = [];
@@ -143,6 +151,7 @@ export async function readAiVisibility(
       gap: number | null;
       label: string;
       drop?: boolean;
+      reference?: SignalEvidence[];
     },
     valueText: string,
     evidenceName: string,
@@ -222,6 +231,7 @@ export async function readAiVisibility(
             ) || null,
           href: `/p/${projectId}/ai-visibility/prompts/${promptId}`,
         },
+        ...(rule.reference ?? []),
       ],
     });
     found.push({ sourceKey, candidate });
@@ -283,6 +293,23 @@ export async function readAiVisibility(
       drop.kind === "visibility-drop"
         ? "mentioned your brand"
         : "cited your site";
+    // What the prompt scored in the window before the drop, kept so a later
+    // read can tell when it is back at that level.
+    const old = (previousByPrompt[drop.promptId] ?? []).filter(
+      (row) => row.answered > 0,
+    );
+    const fresh: SignalEvidence = {
+      evidenceKey: "reference",
+      kind: "metric",
+      label: `${drop.label} before the drop`,
+      valueText: percent(drop.before),
+      provenance: "measured",
+      fromDate: previous.from,
+      observedAt: `${previous.to}T00:00:00.000Z`,
+      sampleSize: old.reduce((sum, row) => sum + row.answered, 0),
+      engines: aiEngineList(old.map((row) => row.engine)) || null,
+      href: `/p/${projectId}/ai-visibility/prompts/${drop.promptId}`,
+    };
     emit(
       drop.promptId,
       sourceKey,
@@ -295,6 +322,7 @@ export async function readAiVisibility(
         reason: `${percent(drop.after)} of answers to this prompt ${what}, down from ${percent(drop.before)} in the previous 28 days.`,
         gap: drop.before > 0 ? (drop.before - drop.after) / drop.before : null,
         label: `${drop.label} fell for prompt ${drop.promptId}`,
+        reference: referenceRow(signals.get(sourceKey), fresh, "higher"),
       },
       `${percent(drop.before)} before, ${percent(drop.after)} now`,
       "change",
@@ -302,7 +330,7 @@ export async function readAiVisibility(
   }
 
   // Solved needs proof: your brand is named for the live prompt, and no answer
-  // of the window failed. A drop is never proven solved from two windows.
+  // of the window failed. A drop is solved when it is back at its reference.
   const failedPrompts = new Set(
     engineTallies.flatMap((row) => (row.failed > 0 ? row.promptId : [])),
   );
@@ -312,6 +340,16 @@ export async function readAiVisibility(
     (promptVisibility(rows).own ?? 0) > 0
       ? [`signal:ai-gap:${promptId}`]
       : [],
+  );
+  cleared.push(
+    ...(await clearedDrops({
+      projectId,
+      signals,
+      reported: new Set(found.map((row) => row.sourceKey)),
+      live,
+      failedPrompts,
+      window: { start: split, end },
+    })),
   );
 
   const ranked = sortBy(

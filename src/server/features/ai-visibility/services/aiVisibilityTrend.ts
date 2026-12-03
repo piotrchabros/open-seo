@@ -11,6 +11,7 @@ import {
   type AiTrendInput,
 } from "@/types/schemas/ai-visibility";
 import {
+  TREND_RUN_LIMIT,
   getTrendObservations,
   listTrendRuns,
 } from "../repositories/aiVisibilityTrendRepository";
@@ -255,6 +256,30 @@ export async function loadAiTrend(input: AiTrendInput): Promise<AiTrend> {
   };
 }
 
+type TrendRun = Awaited<ReturnType<typeof listTrendRuns>>[number];
+
+/** Cells per prompt over the given runs, skipping branded prompts. */
+function promptCells(
+  runs: TrendRun[],
+  rowsByRun: Partial<Record<string, TrendRow[]>>,
+  engines?: AiEngine[],
+) {
+  const byPrompt = new Map<string, Cells>();
+  for (const run of runs) {
+    for (const row of rowsByRun[run.id] ?? []) {
+      if (row.branded) continue;
+      if (engines && !engines.includes(row.engine)) continue;
+      const cells = byPrompt.get(row.promptId) ?? new Map<string, Cell>();
+      const key = cellKey(row, run);
+      const cell = cells.get(key) ?? { engine: row.engine, ...emptyTally() };
+      addAnswer(cell, row);
+      cells.set(key, cell);
+      byPrompt.set(row.promptId, cells);
+    }
+  }
+  return byPrompt;
+}
+
 /**
  * Per-prompt mention rate change between [start, split) and [split, end) on
  * neutral prompts, over the same matched cells as the trend. Prompts missing
@@ -272,21 +297,16 @@ export async function loadAiPromptChanges(input: {
     await getTrendObservations(runs.map((run) => run.id)),
     "runId",
   );
-  const current = new Map<string, Cells>();
-  const previous = new Map<string, Cells>();
-  for (const run of runs) {
-    const periods = run.createdAt >= input.split ? current : previous;
-    for (const row of rowsByRun[run.id] ?? []) {
-      if (row.branded) continue;
-      if (input.engines && !input.engines.includes(row.engine)) continue;
-      const cells = periods.get(row.promptId) ?? new Map<string, Cell>();
-      const key = cellKey(row, run);
-      const cell = cells.get(key) ?? { engine: row.engine, ...emptyTally() };
-      addAnswer(cell, row);
-      cells.set(key, cell);
-      periods.set(row.promptId, cells);
-    }
-  }
+  const current = promptCells(
+    runs.filter((run) => run.createdAt >= input.split),
+    rowsByRun,
+    input.engines,
+  );
+  const previous = promptCells(
+    runs.filter((run) => run.createdAt < input.split),
+    rowsByRun,
+    input.engines,
+  );
   const changes = [];
   for (const [promptId, cells] of current) {
     const {
@@ -298,4 +318,66 @@ export async function loadAiPromptChanges(input: {
       changes.push({ promptId, before, after, delta: change });
   }
   return changes;
+}
+
+type AiWindow = { start: string; end: string };
+
+/** Cells per prompt for one window, or null when the run cap cut the read. */
+async function loadPromptCells(projectId: string, window: AiWindow) {
+  // listTrendRuns is exclusive of `since`, so step back to keep a run at the start.
+  const since = new Date(Date.parse(window.start) - 1).toISOString();
+  const runs = await listTrendRuns(projectId, since, window.end);
+  if (runs.length >= TREND_RUN_LIMIT) return null;
+  const rowsByRun = groupByProp(
+    await getTrendObservations(runs.map((run) => run.id)),
+    "runId",
+  );
+  return promptCells(runs, rowsByRun);
+}
+
+/**
+ * Compares each prompt's rate in the current window with the same prompt's rate
+ * in the reference's window. One entry per reference, in order; null when it
+ * cannot be compared in full.
+ */
+export async function compareAiPrompts(input: {
+  projectId: string;
+  current: AiWindow;
+  references: {
+    promptId: string;
+    metric: "mention" | "citation";
+    window: AiWindow;
+  }[];
+}) {
+  if (!input.references.length) return [];
+  const current = await loadPromptCells(input.projectId, input.current);
+  const reads = new Map<string, Awaited<ReturnType<typeof loadPromptCells>>>();
+  for (const { window } of input.references) {
+    const key = `${window.start}|${window.end}`;
+    if (!reads.has(key))
+      reads.set(key, await loadPromptCells(input.projectId, window));
+  }
+  return input.references.map((reference) => {
+    const before = reads.get(
+      `${reference.window.start}|${reference.window.end}`,
+    );
+    if (!current || !before) return null;
+    const now: Cells = current.get(reference.promptId) ?? new Map();
+    const then: Cells = before.get(reference.promptId) ?? new Map();
+    const rate = reference.metric === "mention" ? mentionRate : citationRate;
+    const result = metric(now, then, rate);
+    if (result.change === null || result.matchedCells !== result.previousCells)
+      return null;
+    // Answers of an engine or market added since must not hide a small sample.
+    const answersIn = (cells: Cells) =>
+      [...then.keys()].reduce(
+        (total, key) => total + (cells.get(key)?.answers ?? 0),
+        0,
+      );
+    return {
+      change: result.change,
+      answers: answersIn(now),
+      previousAnswers: answersIn(then),
+    };
+  });
 }

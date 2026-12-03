@@ -30,6 +30,9 @@ The product is built under OpenSEO's own name, design system and wording. The re
 - Q: What happens to the beta notice and the old name of the chat? → A: The visible name is "AI Agent" everywhere, the beta notice is dropped and the existing address keeps working (FR-115).
 - Q: Is the paid fan-out comparison approved? → A: Yes, as a spend of about 1.20 USD at provider price. It has not been run (FR-405).
 - Q: Will the paid fan-out comparison still run? → A: No. The user dropped it on 2026-12-03, before any call. Fan-out queries are stored under the current request settings, and collection settings stay unchanged (FR-405). The question may be revisited once real answers show how many queries are returned; any new run needs a new approval.
+- Q: Is a re-check needed for every Technical and Schema action? → A: No. The exceptions listed in FR-216 are accepted.
+- Q: Must briefs and the outreach template be fully in the market language? → A: No. Brief headings are in English, and the outreach template exists in Polish and English only (edge case on non-English markets, Assumptions).
+- Q: Must the AI Agent offer an analysis every time it is opened? → A: No. It offers the newest finished analysis only while no chat is newer (FR-115, User Story 5, scenario 2).
 - Q: What is the default cost cap? → A: Still open. It is set after measuring 2 or 3 projects and before schedules ship (FR-102).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -130,7 +133,7 @@ After an analysis, the user opens the AI Agent from the main navigation, asks ab
 **Acceptance Scenarios**:
 
 1. **Given** task T560 of specification 001 is fixed, **When** the user looks at the main navigation, **Then** "AI Agent" is there.
-2. **Given** a finished analysis, **When** the user opens the AI Agent, **Then** a conversation starts with the findings, a table and links to the data.
+2. **Given** a finished analysis, **When** the user opens the AI Agent, **Then** a conversation starts with the findings, a table and links to the data. From the navigation it is offered only while no chat is newer (FR-115).
 3. **Given** a project with data, **When** the conversation opens, **Then** the suggested questions refer to the project's current data.
 4. **Given** the agent proposes an action, **When** the user has not confirmed, **Then** nothing is added, and it is added only after confirmation. Where the chat cannot ask for confirmation, it gives a link to the app with the action prefilled, and the user confirms it there.
 5. **Given** the user writes in Polish, **When** the agent replies, **Then** the reply is in Polish.
@@ -251,7 +254,7 @@ A user turns on a weekly or monthly analysis and sees its results in the app. An
 - What happens when a listicle changes after it was checked? The check date is shown and a re-check is possible.
 - What happens when the brand name is a common word? The existing brand matching rules apply.
 - What happens when topics are merged or split while one has an accepted action or a published article? The existing links are kept, and the user chooses the target if it is unclear.
-- What happens in a non-English market? Drafts and briefs are written in the project's market language.
+- What happens in a non-English market? Drafts and briefs are written in the project's market language. Accepted exceptions: the headings of a brief are in English, and the outreach template exists in Polish and English only, so every other market gets the English one.
 - What happens with page URL variants or redirects? They are treated as one target when they lead to the same page.
 - What happens when a page is changed for other reasons during measurement? The wording limit in FR-502 applies, so the result is never presented as proven cause.
 - What happens when a source stops reporting a finding that was not solved? A proposal leaves Review as "no longer applies". A kept action stays and is labelled as no longer reported.
@@ -285,7 +288,7 @@ A user turns on a weekly or monthly analysis and sees its results in the app. An
 - **FR-112**: Opportunity MUST be High, Medium or Low, and effort MUST be Small, Medium or Large. The user MUST be able to see the factors behind the ranking. A missing factor MUST use a neutral value and lower confidence, and MUST NOT reduce the score to zero. Small samples MUST be labelled.
 - **FR-113**: An analysis MUST produce at most 10 new proposals by default and up to three top steps. If fewer qualify, fewer MUST be shown.
 - **FR-114**: The analysis MUST run in the background with a visible status. Past analyses MUST keep their date, status, cost, data used and result.
-- **FR-115**: "AI Agent" MUST appear in the main navigation once task T560 of specification 001 is fixed. After an analysis it MUST offer a conversation with the findings, a table and links, and suggested questions drawn from current data. "AI Agent" MUST be its visible name everywhere, it MUST NOT show a beta notice first, and existing links to the chat MUST keep working.
+- **FR-115**: "AI Agent" MUST appear in the main navigation once task T560 of specification 001 is fixed. After an analysis it MUST offer a conversation with the findings, a table and links, and suggested questions drawn from current data. Accepted exception: when opened from the navigation, it offers the newest finished analysis only while no chat is newer. "AI Agent" MUST be its visible name everywhere, it MUST NOT show a beta notice first, and existing links to the chat MUST keep working.
 - **FR-116**: The agent MUST add an action only after the user confirms. Where the chat cannot ask for confirmation, it MUST NOT add the action itself and MUST give a link to the app with the action prefilled, where the user confirms it. It MUST reply in the language of the user's message. It MUST state the sample size, the engines and the period of any claim drawn from tracked answers, and MUST NOT generalize to all AI models.
 
 **Actions (stories 1 to 3)**
@@ -303,7 +306,7 @@ A user turns on a weekly or monthly analysis and sees its results in the app. An
 - **FR-213**: Existing recommendations MUST map to action types as follows: write and publish to Content; optimize to Optimize; index to Indexing; schema to Schema; audit issue to Technical; sponsor to Other, with no purchase step.
 - **FR-214**: Issues MUST show current technical problems from the existing audits, with type, affected pages, audit date and linked action. Problems of the same type MUST form one action with a list of pages.
 - **FR-215**: Each action type MUST open its own next step: Content opens the article wizard, Optimize opens optimization of the existing page, Technical shows the affected URLs with an instruction and a re-check, Schema opens the generator, Indexing submits after confirmation, and Facts shows the wrong statement, an answer and the sources to correct. For a Facts action from a brand analysis, the answer MUST be the one that contains the statement. For any other, it MUST be the closest stored answer, labelled as such, or a note that none is linked. Other has no next step beyond its steps and status.
-- **FR-216**: Technical and Schema actions MUST offer a re-check. A failed re-check MUST leave the status unchanged and show why it failed.
+- **FR-216**: Technical and Schema actions MUST offer a re-check. A failed re-check MUST leave the status unchanged and show why it failed. Accepted exceptions without a re-check: the AI-readiness `crawl` check, errors met by AI bots, actions with more than 50 pages, Schema actions with several pages, and actions a person created.
 - **FR-217**: Cited sources MUST be classified as listicle, directory or other/unknown without using a language model. User corrections MUST persist. Pages that cannot be classified with confidence MUST be recorded as unknown. Other and unknown are separate recorded values shown under one label.
 - **FR-218**: Outreach MUST be proposed only for a cited listicle or directory that has been checked, names a tracked competitor and omits the brand. The check date MUST be shown.
 - **FR-219**: An Outreach action MUST give steps and an editable draft. The system MUST NOT send the draft.
@@ -390,7 +393,7 @@ The usage targets SC-002, SC-004 and SC-006 are hypotheses to be checked on the 
 - Ranking weights are set during planning and checked on real projects.
 - The limit of 10 proposals, the 30-day freshness window, the 90-day cannibalization period, positions 4 to 20 and the 2, 4 and 8 week checkpoints are starting defaults.
 - Each project has one market.
-- The interface is in English. Rule-based text is in English, and drafts and briefs use the market language.
+- The interface is in English. Rule-based text is in English, and drafts and briefs use the market language, except for the English headings of a brief and the outreach template, which exists in Polish and English only.
 - All organization members with access to a project can manage its actions.
 - Existing integrations, the content studio, the knowledge base and the billing checks are reused.
 - Whether fan-out queries are available depends on the answer data provider and must be confirmed with a real response before the fan-out page is announced.

@@ -141,6 +141,37 @@ async function problemRows(
     .limit(limit);
 }
 
+// Counted hits and 4xx/5xx hits per path, for checking that a path recovered.
+async function hitsByPath(
+  siteId: string,
+  range: DayRange,
+  botIds: string[],
+  paths: string[],
+) {
+  if (botIds.length === 0 || paths.length === 0) return [];
+  const bounds = hitBounds(range);
+  return db
+    .select({
+      path: botHits.path,
+      hits: sql<number>`count(*)`.mapWith(Number),
+      errors:
+        sql<number>`sum(case when ${botHits.status} >= 400 then 1 else 0 end)`.mapWith(
+          Number,
+        ),
+    })
+    .from(botHits)
+    .where(
+      and(
+        eq(botHits.siteId, siteId),
+        hitCounted,
+        between(botHits.ts, bounds.from, bounds.to),
+        inArray(botHits.botId, botIds),
+        inArray(botHits.path, paths),
+      ),
+    )
+    .groupBy(botHits.path);
+}
+
 async function lastFetchByPathAndBot(
   siteId: string,
   range: DayRange,
@@ -259,6 +290,7 @@ export const TrafficAggregatesRepository = {
   hitsByStatusClass,
   pageFetches,
   problemRows,
+  hitsByPath,
   lastFetchByPathAndBot,
   latestHit,
   listHits,
