@@ -13,6 +13,6 @@ CREATE TABLE `content_plan_items` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `content_plan_items_topic_idx` ON `content_plan_items` (`topic_id`);--> statement-breakpoint
 CREATE INDEX `content_plan_items_project_due_idx` ON `content_plan_items` (`project_id`,`due_date`);--> statement-breakpoint
-ALTER TABLE `growth_action_sources` ADD `topic_id` text REFERENCES content_topics(id);--> statement-breakpoint
+ALTER TABLE `growth_action_sources` ADD `topic_id` text REFERENCES content_topics(id) ON DELETE set null;--> statement-breakpoint
 CREATE INDEX `growth_action_sources_topic_idx` ON `growth_action_sources` (`topic_id`);--> statement-breakpoint
 ALTER TABLE `growth_settings` ADD `monthly_capacity` integer;
