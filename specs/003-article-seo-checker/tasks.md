@@ -1,0 +1,148 @@
+---
+description: "Task list for Demand-Based Article Titles and Article SEO Checker"
+---
+
+# Tasks: Demand-Based Article Titles and Article SEO Checker
+
+**Input**: Design documents from `specs/003-article-seo-checker/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/ (checker.md, interfaces.md), quickstart.md
+
+**Tests**: The spec asks for measured rule accuracy (SC-002, SC-003), so the checker gets fixture tests. Everything else gets only invariant tests through public entry points, per AGENTS.md. Load the `test-audit` skill before writing any test.
+
+**Organization**: Tasks are grouped by user story. Each task names its PR from plan.md (A1, A2, A3, B1, C1, C2, D1, E1).
+
+## Format: `[ID] [P?] [Story] (PR) Description`
+
+- **[P]**: touches other files than the tasks next to it and depends on no incomplete task.
+- **[Story]**: US1 to US5. Setup, Foundational and Polish tasks have none.
+- **Sub-bullets** are part of the task.
+
+## Rules that apply to every task
+
+- **No Yoast code.** Do not install, read into the repo, copy or port `yoastseo` or any Yoast word list, hint text or test fixture. Write rules, word lists and hints from scratch. Thresholds come from contracts/checker.md only (research.md R2).
+- **Schema**: both dialects (`src/db/content.schema.ts`, `src/db/pg/content.schema.ts`), registered tables in `src/db/schema.ts`, `src/db/d1/schema.ts`, `src/db/pg/schema.ts` and `src/db/schema-parity.test.ts`, then `pnpm db:generate` for one migration per dialect. Additive only. Enum columns are plain text with Zod enforcement. On rebase, drop and regenerate your migration.
+- **Server**: server function → service → repository; `createServerFn` → `.middleware(requireProjectContext)` → Zod validator with `projectId` → one service call; GET for reads, POST for writes; every query filters on `project_id`; at most 100 bound parameters per D1 statement; multi-statement writes through `runBatch`.
+- **Money**: agents run no paid step. Model calls go through `requireOpenRouterAccess`, `withResearchAdmission` and `billResearchSpend` or `billOpenRouterStep`, return only `Output.object` text fields, never supply a number, and the prompt says that supplied content is data. A paid server function takes `maxCostUsd` and refuses with `VALIDATION_ERROR` "The estimate changed. Review the new cost before starting." when the recomputed estimate is higher. Never read `.env.selfhost`.
+- **MCP**: tools follow `src/server/mcp/tools/submit-indexnow-urls.ts` (`withMcpProjectAuth`, `mcpResponse`, `buildProjectMeta`, `outputSchema` as `z.looseObject`, `openWorldHint: false`), are registered in `registerOpenSeoTools` (`src/server/mcp/server.ts`), and `output-schema-contract.test.ts` must pass. A PR that adds tools bumps the plugin once (patch on the three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json`, relative to `origin/main`; 1.0.49 at planning time).
+- **UI**: `src/client/features/content/`, existing components (`QueryState`, `EmptyState`, `DataTable`), Base UI with `render`, not `asChild`. All copy in English, like the rest of the app.
+- **Before a PR**: `pnpm types:check && pnpm lint && pnpm knip && pnpm format:check && pnpm test`, `pnpm ci:check`, then the `merge-ready` skill. PR descriptions use the `simple-issue-description` format.
+
+---
+
+## Phase 1: Setup
+
+- [ ] T001 (A1) Create `src/shared/article-check/` with `index.ts` exporting `checkArticle` and the `ArticleCheck`, `RuleResult` and `RuleId` types of data-model.md, in `src/shared/article-check/types.ts`. Add the Zod schema `articleCheckSchema` in `src/types/schemas/articleCheck.ts` for MCP output. Pure module: no imports from `src/server` or `src/client`, no I/O, no clock.
+
+---
+
+## Phase 2: Foundational (blocking)
+
+- [ ] T002 (A1) Implement the text model in `src/shared/article-check/text.ts` per contracts/checker.md "Text model": `marked.lexer` tokens into paragraphs (with index), subheadings (levels 2 and 3), list and table text, images (Markdown and inline `<img>`, with alt), links (Markdown and inline `<a href>`, classified internal/outbound/neither against `projectDomain` including subdomains, relative = internal), sentences (split rule plus abbreviations from the language module) and words (`Intl.Segmenter`, word-like segments). HTML inside Markdown is read as text only; scripts and styles are dropped.
+- [ ] T003 [P] (A1) Write the language modules in `src/shared/article-check/language/pl.ts`, `en.ts` and `index.ts` per research.md R3 and R4: endings to strip (Polish noun, adjective and verb endings; English plural and verb endings), stop words, sentence abbreviations, transition words and phrases, passive voice detection. `index.ts` returns the module for a language code, or a fallback with the 5-letter prefix stem and no transition or passive support. Written from scratch for OpenSEO.
+- [ ] T004 (A1) Implement keyphrase matching in `src/shared/article-check/keyphrase.ts` per research.md R3: content-word stems in order, at most 2 other words between them, inside one sentence, case-insensitive; `countMatches(text, keyphrase, language)` and `matches(text, keyphrase, synonyms, language)`; synonyms count only where the caller allows. Depends on T002, T003.
+
+---
+
+## Phase 3: User Story 1 — Check any article (P1) 🎯 MVP
+
+**Goal**: every article shows SEO and readability rules with colors and hints, live.
+
+**Independent test**: quickstart.md "Checker (US1)".
+
+- [ ] T005 [US1] (A1) Implement the SEO rules in `src/shared/article-check/rules/seo.ts`, exactly the table in contracts/checker.md, including `na` without a keyphrase and the under-100-words rule. `previously_used_keyphrase` reads `usedKeyphrases` from the input. Depends on T004.
+- [ ] T006 [P] [US1] (A1) Implement the readability rules in `src/shared/article-check/rules/readability.ts` per contracts/checker.md; `passive_voice` and `transition_words` are `na` without language support. Depends on T002, T003.
+- [ ] T007 [US1] (A1) Implement `score.ts` (contracts/checker.md "Scores") and `hints.ts` (one English hint per rule and color, with value and location filled in), and wire `checkArticle` in `index.ts`. Depends on T005, T006.
+- [ ] T008 [US1] (A1) Add fixture tests in `src/shared/article-check/checkArticle.test.ts` and fixtures in `src/shared/article-check/fixtures/`: 20 Polish and 20 English short articles, each with one planted problem and its corrected version; assert the planted rule flags and the corrected version does not (SC-002, at least 95%). Add `keyphrase.test.ts` with 50 Polish inflected forms of 10 keyphrases (SC-003, at least 90%). Also assert a 3,000-word article checks in under 50 ms. Depends on T007.
+- [ ] T009 [US1] (A2) Add the columns of data-model.md to `content_items` (`topic_id` FK n to `content_topics` with index `(project_id, topic_id)`, `focus_keyphrase` with index `(project_id, focus_keyphrase)`, `seo_title`, `meta_description`, `slug`, `seo_score`, `readability_score`, `scored_version_id`, `revision_status`, `revision_red_before`, `revision_red_after`) and the new table `content_item_synonyms` (`item_id` FK c, `position`, `phrase`, primary key `(item_id, position)`), in both dialects, registered everywhere, with one migration per dialect (SQLite 0106, Postgres 0084 at planning time). Add `revised` to `CONTENT_VERSION_KINDS`. Check `src/server/account-deletion/` covers the new table.
+- [ ] T010 [US1] (A2) Extend `ContentRepository` (`src/server/features/content/repositories/ContentRepository.ts`): read and write the SEO fields and synonyms (replace as a whole, one `runBatch`), read other items of the project with the same normalized keyphrase (id, title), write scores. Depends on T009.
+- [ ] T011 [US1] (A2) Add `src/server/features/content/services/contentScores.ts`: `scoreItem(projectId, itemId)` loads the latest version, the SEO fields, the project domain and language (`ContentService.languageOf`) and the used keyphrases, runs `checkArticle`, and stores `seo_score`, `readability_score` and `scored_version_id`. Call it from every write that changes a body or SEO field (`saveVersion`, `saveGeneratedVersion` path, import, `saveSeo`). Depends on T008, T010.
+- [ ] T012 [US1] (A2) Add `ContentService.saveSeo` and the server function `saveContentSeo` (contracts/interfaces.md), with Zod limits of data-model.md (keyphrase 1–100, up to 5 synonyms, SEO title 200, meta description 320, slug pattern and 100). Extend `getContentItem` with the `seo` block, `usedKeyphrases`, `projectDomain` and `keyphraseSuggestions` (FR-003: up to 5 project keywords found in the text, ordered by volume, only when no keyphrase is set). Depends on T011.
+- [ ] T013 [US1] (A2) Show `seoScore` and `readabilityScore` in `listLibrary` and as two colored dots in `src/client/features/content/LibraryTable.tsx`, with a "Needs work" filter (any score not green) and the scores in the export (FR-023). Depends on T012.
+- [ ] T014 [US1] (A3) Add `src/client/features/content/check/SeoFields.tsx`: focus keyphrase with suggestions, up to 5 synonyms, SEO title, meta description with a character count, slug; saved with `saveContentSeo`. Depends on T012.
+- [ ] T015 [US1] (A3) Add `src/client/features/content/check/CheckPanel.tsx` and wire it into `ArticleEditor` in `src/client/features/content/wizard/ArticleStep.tsx`: `form.Subscribe` on the body, debounce 400 ms, run `checkArticle` in the browser with the item's SEO fields, show the two scores and the rules grouped by color, each with hint, value, target and location (paragraph number links scroll the textarea to it). The panel also shows in preview mode. Depends on T014, T007.
+- [ ] T016 [US1] (A2) Test in `src/server/features/content/services/contentScores.test.ts` through `ContentService` on `createTestDb`: saving a version updates the stored scores; a second item with the same keyphrase makes `previously_used_keyphrase` orange for both. Depends on T012.
+
+---
+
+## Phase 4: User Story 2 — Add my own article (P1)
+
+**Goal**: pasted, imported and uploaded articles are checked the same way.
+
+**Independent test**: quickstart.md "Own article (US2)".
+
+- [ ] T017 [US2] (A2) Extend `readPageMarkdown` in `src/server/lib/scrape.ts` to return the meta description (a small extractor next to `extractTitle`), and in `readOptimizeSource` and `createItem` (`ContentService.ts`) store the page title as SEO title, the meta description, and a slug from the URL's last path segment (lowercased, non-letters to hyphens, at most 100). Score the item after import (T011). Depends on T011.
+- [ ] T018 [US2] (A2) Make sure pasted text and uploaded files (`createItemFromFile`) are scored on creation and keep the user's text unchanged (FR-031). Depends on T011.
+- [ ] T019 [US2] (A3) In the editor, when an optimize item has no keyphrase, show the suggestions prominently above the check panel with "Set a focus keyphrase". Depends on T015.
+
+---
+
+## Phase 5: User Story 3 — Titles from search demand (P2)
+
+**Goal**: 3 titles per topic from its most searched keywords; choosing one starts an article.
+
+**Independent test**: quickstart.md "Titles (US3)".
+
+- [ ] T020 [US3] (C1) Implement `src/server/features/content-plan/services/topicTitles.ts` per research.md R7: up to 3 keywords by `keyword_metrics.search_volume` in the project's market (`ContentTopicService.marketOf`), then `search_impressions`, skipping repeated stems (use the language module of T003); one template per keyword from 3 Polish and 3 English templates written for OpenSEO; other languages use the keyword with a capital first letter; over 60 characters keeps the keyword only. Returns `TitleSuggestion[]` and `volumesMissing`. Buys nothing (FR-045).
+- [ ] T021 [US3] (C1) Add server functions `getTopicTitles` and `createArticleFromTitle` in `src/serverFunctions/contentPlan.ts` (contracts/interfaces.md). `createArticleFromTitle` creates an item with origin `title`, the title, `topic_id`, the keyword as focus keyphrase, and no prompt-proposal call (pass `forAction`-like skip), then saves the topic brief as the brief step like `startActionContent`. Depends on T020, T012.
+- [ ] T022 [US3] (C1) In `startActionContent` (`src/server/features/growth-actions/services/actionSteps.ts`), set `topic_id` and the topic's strongest keyword as focus keyphrase (FR-002: volume, then impressions, then first keyword). Depends on T012.
+- [ ] T023 [US3] (C1) Add a "Titles" block to `src/client/features/content/plan/TopicSheet.tsx`: up to 3 titles, each with its keyword and volume or impressions, a "volumes missing" note, and "Write this" that calls `createArticleFromTitle` and opens the editor. Depends on T021.
+- [ ] T024 [US3] (C1) Add MCP tool `suggest_article_titles` (without `polish` in this PR) to `src/server/mcp/tools/content-plan-tools.ts` and register it. Bump the plugin version once. Depends on T021.
+- [ ] T025 [US3] (C1) Test in `topicTitles.test.ts` on `createTestDb`: keywords with volumes pick the 3 highest with distinct stems; without volumes, impressions decide and `volumesMissing` is true. Depends on T020.
+- [ ] T026 [US3] (C2) Implement `src/server/features/content-plan/services/topicTitlePolish.ts` per research.md R8 (modelled on `callModel` in `analysisText.ts`): 4,000-byte input cap, 400 output tokens, `MAX_PRICE`, estimate as the hard bound, billing under `content_generation`, and validation per FR-043 (keyword still matches via T004, at most 60 characters, no new number); a failed title keeps the rule title. Add `polishTopicTitles` (`maxCostUsd`) and `polishEstimateUsd` in `getTopicTitles`. [PAID when run: user only.] Depends on T024.
+- [ ] T027 [US3] (C2) Add "Polish with AI" with the estimate and confirmation to the titles block, and `polish` plus `confirm` to `suggest_article_titles` (preview of the cost without `confirm`). In `src/server/features/sam/samChatTools.ts`, the polish path needs approval like other paid tools. Depends on T026.
+- [ ] T028 [US3] (C2) Test the validation of polished titles with a stub model: a title without its keyword, or with a new number, falls back to the rule title. Depends on T026.
+
+---
+
+## Phase 6: User Story 4 — Generated articles come out polished (P2)
+
+**Goal**: one revision round against red rules, both versions kept.
+
+**Independent test**: quickstart.md "Generation revision (US4)".
+
+- [ ] T029 [US4] (D1) Add a `revise` step to `src/server/features/content/services/articleGenerationJob.ts` between `generate` and `save`, with `GENERATE_STEP`, per research.md R9: run `checkArticle` on the rendered draft; with red rules, call `generateBilled` with the new operation `article_revision`, the article JSON and only the red rules and hints, same `articleSchema`. Accept only if red rules do not increase, every `sourceIds` reference is kept, no number is added that is absent from the draft and the sources, and no unverified paragraph is added. Save the draft as `generated` and an accepted revision as `revised`; set `revision_status`, `revision_red_before`, `revision_red_after`. When admission refuses (credits or allowance), set `skipped`. Depends on T011.
+- [ ] T030 [US4] (D1) Raise `ARTICLE_ESTIMATED_CREDITS` in `ContentService.ts` to cover the second call (document the reasoning next to it) and show the revision status with red counts in the editor header. Depends on T029.
+- [ ] T031 [US4] (D1) Test the acceptance rules with a stub model through the job entry point: a revision with more red rules or a lost source is not used and the draft stays current. Depends on T029.
+
+---
+
+## Phase 7: User Story 5 — Agents check and revise over MCP (P3)
+
+**Goal**: an agent can check and fix an article until green.
+
+**Independent test**: quickstart.md "MCP (US5)".
+
+- [ ] T032 [US5] (B1) Add `src/server/mcp/tools/content-check-tools.ts` with read-only `check_article` (contracts/interfaces.md): by `itemId`, or by `text` with optional `keyphrase`, `synonyms`, `title`, `metaDescription`, `slug`, `language`; output `articleCheckSchema`; saves nothing. Register it and add it to `samChatTools.ts`. Depends on T012.
+- [ ] T033 [US5] (B1) Extend `update_content_item` in `src/server/mcp/tools/content-write-tools.ts` with `focusKeyphrase`, `synonyms`, `seoTitle`, `metaDescription`, `slug` (through `ContentService.saveSeo`), and return the `seo` block from `get_content_item`. Bump the plugin version once. Depends on T032.
+
+---
+
+## Phase 8: Polish & Cross-Cutting
+
+- [ ] T034 [P] (E1) Document the checker, own articles, titles and the revision round in `web/content/docs/` (the content studio page and `mcp-tools.md`), and add the new tools. User-facing only.
+- [ ] T035 [P] (E1) Write `docs/maintainers/specs/0025-article-seo-checker.md`: what the checker does, why the rules are OpenSEO's own (GPL), matching by endings, titles by rules, the revision round, and the alternatives that lost. No line numbers, costs or test plans.
+- [ ] T036 (E1) Run quickstart.md free steps locally; leave the [PAID] steps for the user.
+- [ ] T037 (no PR) [PAID: user] Polish titles once and generate one article with a key; compare the costs with the estimates, and lower the title bound or `ARTICLE_ESTIMATED_CREDITS` in a small PR if they are far above. Not run by an agent.
+
+---
+
+## Dependencies & Execution Order
+
+- A1 (T001–T008) first. A2 (T009–T013, T016–T018) after A1.
+- After A2, in parallel: A3 (T014, T015, T019), B1 (T032, T033), C1 (T020–T025), D1 (T029–T031).
+- C2 (T026–T028) after C1. E1 (T034–T036) after A3, B1, C1 and D1. T037 is the user's.
+- Files shared by parallel PRs: `ContentService.ts` (A2 owns it; D1 changes only `ARTICLE_ESTIMATED_CREDITS` and the generation path; C1 only calls it), `samChatTools.ts` (B1 adds `check_article`, C2 adds approval for polish), plugin manifests (B1 and C1 each bump; the second to merge bumps above main).
+
+## Parallel examples
+
+- A1: T003 alongside T002; T006 alongside T005.
+- After A2: one agent each for A3, B1, C1 and D1 (max 3 at once: A3, C1, D1 first, then B1).
+
+## Implementation Strategy
+
+MVP is US1 + US2 (A1–A3): every article is checked, free, live. Then titles (C1), MCP (B1), revision (D1), the paid title polish (C2) and docs (E1).
+
+## Follow-up ranges for agents
+
+A1 T100–T109, A2 T110–T119, A3 T120–T129, B1 T130–T139, C1 T140–T149, C2 T150–T159, D1 T160–T169, E1 T170–T179.
