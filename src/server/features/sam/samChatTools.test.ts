@@ -217,6 +217,7 @@ const FREE = [
   "get_brand_analysis",
   "map_links",
   "read_pages",
+  "get_content_topics",
 ];
 
 // Paid per call, small enough to run without asking.
@@ -263,6 +264,7 @@ const APPROVAL = [
   "dismiss_schema_recommendation",
   "load_source_domain_metrics",
   "create_recommendation_from_gap",
+  "suggest_article_titles",
 ];
 
 describe("approval", () => {
@@ -285,17 +287,18 @@ describe("approval", () => {
   it("asks for the approval tools and no other", async () => {
     const asking = [];
     for (const name of Object.keys(buildTools())) {
-      if (await asks(name, { maxCostUsd: 1 })) asking.push(name);
+      if (await asks(name, { maxCostUsd: 1, polish: true })) asking.push(name);
     }
     expect(new Set(asking)).toEqual(new Set(APPROVAL));
   });
 
-  it.each(["run_growth_analysis", "load_source_domain_metrics"])(
-    "lets %s estimate without asking",
-    async (name) => {
-      expect(await asks(name, {})).toBe(false);
-    },
-  );
+  it.each([
+    "run_growth_analysis",
+    "load_source_domain_metrics",
+    "suggest_article_titles",
+  ])("lets %s estimate without asking", async (name) => {
+    expect(await asks(name, {})).toBe(false);
+  });
 
   it("runs an approved step as confirmed, whatever the model sends", async () => {
     const handler = vi.spyOn(runActionStepTool, "handler");

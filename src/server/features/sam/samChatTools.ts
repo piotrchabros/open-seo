@@ -56,6 +56,8 @@ import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
 import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
 import { getAiAdsTool } from "@/server/mcp/tools/get-ai-ads";
 import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
+import { getContentTopicsTool } from "@/server/mcp/tools/content-plan-tools";
+import { suggestArticleTitlesTool } from "@/server/mcp/tools/topic-title-tools";
 import { tool, type Tool, type ToolSet } from "ai";
 import { z, type ZodRawShape } from "zod";
 import type { CallToolResult } from "@modelcontextprotocol/server";
@@ -392,5 +394,10 @@ export function buildSamMcpTools(
     run_brand_analysis: adaptTool(runBrandAnalysisTool),
     get_brand_analysis: adaptTool(getBrandAnalysisTool),
     create_recommendation_from_gap: adaptTool(createRecommendationFromGapTool),
+    get_content_topics: adaptTool(getContentTopicsTool),
+    suggest_article_titles: adaptTool(suggestArticleTitlesTool, {
+      bound: { confirm: true },
+      note: "In this chat there is no confirm argument: with polish: true the user sees the cost and approves the call before it runs, so call it once.",
+    }),
   };
 }

@@ -12,6 +12,7 @@ import {
   contentTopicRefSchema,
   contentTopicsQuerySchema,
   planItemRefSchema,
+  polishTopicTitlesSchema,
   refreshTopicSearchDataSchema,
   setPlanCapacitySchema,
   startTopicBuildSchema,
@@ -165,5 +166,21 @@ export const createArticleFromTitle = createServerFn({ method: "POST" })
       topicId: data.topicId,
       title: data.title,
       keyword: data.keyword,
+    }),
+  );
+
+export const polishTopicTitles = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(polishTopicTitlesSchema)
+  .handler(async ({ data, context }) =>
+    TopicTitleService.polishTopicTitles({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      topicId: data.topicId,
+      maxCostUsd: data.maxCostUsd,
     }),
   );

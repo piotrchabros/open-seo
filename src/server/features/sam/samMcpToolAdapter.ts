@@ -52,12 +52,17 @@ export function toModelOutput(result: CallToolResult): {
 
 const approvalTools: ReadonlySet<string> = new Set(SAM_APPROVAL_TOOLS);
 
-// Without maxCostUsd these tools only return a free estimate, so only the call
-// that spends needs the user's approval.
-const estimateFirstTools: ReadonlySet<string> = new Set([
-  "run_growth_analysis",
-  "load_source_domain_metrics",
-]);
+// These tools are free unless one argument says to spend, so only the call
+// that spends needs the user's approval. Without maxCostUsd the first two only
+// return a free estimate.
+const conditionalApprovals: Partial<
+  Record<string, (input: Record<string, unknown>) => boolean>
+> = {
+  run_growth_analysis: (input) => input.maxCostUsd !== undefined,
+  load_source_domain_metrics: (input) => input.maxCostUsd !== undefined,
+  // Only polishing pays: rule titles are free.
+  suggest_article_titles: (input) => input.polish === true,
+};
 
 // Adapt one OpenSEO tool into an AI SDK tool. The shared handler receives the
 // same explicit auth context as the MCP transport, and runs through the same
@@ -71,7 +76,8 @@ const estimateFirstTools: ReadonlySet<string> = new Set([
 // the id, can't target another project, and can't hallucinate a wrong one.
 // `bound` fixes further arguments the same way, and `note` adds what is
 // different in the chat to the description. Approval follows from the tool's
-// name in SAM_APPROVAL_TOOLS, so no registration can forget it.
+// name in SAM_APPROVAL_TOOLS, so no registration can forget it; the tools in
+// conditionalApprovals ask only when the call spends.
 export function adaptMcpTool<Shape extends ZodRawShape>(
   def: McpToolDefinition<Shape>,
   context: ToolContext,
@@ -95,9 +101,8 @@ export function adaptMcpTool<Shape extends ZodRawShape>(
   return tool({
     description: options.note ? `${description} ${options.note}` : description,
     inputSchema: modelSchema,
-    needsApproval: estimateFirstTools.has(def.name)
-      ? (input) => input.maxCostUsd !== undefined
-      : approvalTools.has(def.name),
+    needsApproval:
+      conditionalApprovals[def.name] ?? approvalTools.has(def.name),
     execute: async (args) => {
       try {
         // The AI SDK runs an approved call from the stored transcript without

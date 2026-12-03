@@ -28,6 +28,7 @@ import {
   getContentTopic,
   getContentTopics,
   getTopicTitles,
+  polishTopicTitles,
   updateContentTopic,
 } from "@/serverFunctions/contentPlan";
 import type { ContentItemView } from "@/types/schemas/content";
@@ -279,6 +280,13 @@ export function useCreateArticleFromTitle(projectId: string) {
         getStandardErrorMessage(error, "Could not start the article."),
       );
     },
+  });
+}
+
+export function usePolishTopicTitles(projectId: string) {
+  return useMutation({
+    mutationFn: (input: { topicId: string; maxCostUsd: number }) =>
+      polishTopicTitles({ data: { projectId, ...input } }),
   });
 }
 

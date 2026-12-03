@@ -26,6 +26,7 @@ export const SAM_APPROVAL_TOOLS = [
   "dismiss_schema_recommendation",
   "load_source_domain_metrics",
   "create_recommendation_from_gap",
+  "suggest_article_titles",
 ] as const;
 
 export const samToolApprovalSchema = z.object({
