@@ -1,4 +1,8 @@
 import { groupBy, sortBy, uniqueBy } from "remeda";
+import {
+  listTopCitedPages,
+  listWindowSourcePrompts,
+} from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
 import { getPromptBrandTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { GrowthActionImportRepository } from "@/server/features/growth-actions/repositories/growthActionImportRepository";
@@ -14,6 +18,11 @@ import { actionUrlKey } from "@/shared/action-keys";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import { auditCandidates, auditHost, MAX_TARGETS } from "./auditFindings";
 import {
+  citationsByUrlKey,
+  citedPageCandidates,
+  outreachUrlKeys,
+} from "./citedPageFindings";
+import {
   contentCandidates,
   contentSourceKey,
   optimizeUrlsToCheck,
@@ -23,6 +32,8 @@ import { schemaCandidates, schemaSourceKey } from "./schemaFindings";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 28;
+const CITED_WINDOW_DAYS = 90;
+const MAX_CITED_PAGES = 1000;
 const MAX_URL_HOPS = 5;
 // Which source's text, effort and factors an action shows.
 const STATE_RANK: Record<CandidateSource["state"], number> = {
@@ -38,9 +49,9 @@ type UrlMove = Awaited<
 type Tally = Awaited<ReturnType<typeof getPromptBrandTallies>>[number];
 
 /**
- * The state of every content, schema and audit finding the project can judge,
- * as action candidates. A finding that is not returned has no verdict; it was
- * not withdrawn. Rules only: no model and no provider call.
+ * The state of every content, schema, audit and cited page finding the project
+ * can judge, as action candidates. A finding that is not returned has no
+ * verdict; it was not withdrawn. Rules only: no model and no provider call.
  */
 export async function importFindings(
   projectId: string,
@@ -50,6 +61,7 @@ export async function importFindings(
     sources,
     contentRows,
     schemaRows,
+    citedRows,
     audits,
     items,
     prompts,
@@ -59,6 +71,7 @@ export async function importFindings(
     GrowthActionRepository.listSources(projectId),
     GrowthActionImportRepository.listContentFindings(projectId),
     GrowthActionImportRepository.listSchemaFindings(projectId),
+    GrowthActionImportRepository.listCitedPageFindings(projectId),
     GrowthActionImportRepository.listCompletedAudits(projectId),
     ContentRepository.listForRules(projectId),
     PromptClassificationRepository.listForProject(projectId),
@@ -88,25 +101,27 @@ export async function importFindings(
         row.pageUrl !== null &&
         !known.has(schemaSourceKey(row)),
     );
-  const window = visibilityWindow();
-  const [counts, pages, reads, moves, tallies, citations] = await Promise.all([
-    GrowthActionImportRepository.getIssueCounts(projectId, auditIds),
-    GrowthActionImportRepository.listIssuePages(projectId, auditIds),
-    GrowthActionImportRepository.listFetchOutcomes(projectId, auditIds),
-    needsMoves
-      ? GrowthActionImportRepository.listUrlMoves(projectId, auditIds)
-      : [],
-    contentRows.some((row) => row.promptId !== null)
-      ? getPromptBrandTallies({
-          projectId,
-          ...aiDayWindow(window.from, window.to),
-        })
-      : [],
-    ContentRepository.citationCounts(
-      projectId,
-      optimizeUrlsToCheck(contentRows, { items, storedSource }),
-    ),
-  ]);
+  const window = visibilityWindow(WINDOW_DAYS);
+  const [counts, pages, reads, moves, tallies, citations, cited] =
+    await Promise.all([
+      GrowthActionImportRepository.getIssueCounts(projectId, auditIds),
+      GrowthActionImportRepository.listIssuePages(projectId, auditIds),
+      GrowthActionImportRepository.listFetchOutcomes(projectId, auditIds),
+      needsMoves
+        ? GrowthActionImportRepository.listUrlMoves(projectId, auditIds)
+        : [],
+      contentRows.some((row) => row.promptId !== null)
+        ? getPromptBrandTallies({
+            projectId,
+            ...aiDayWindow(window.from, window.to),
+          })
+        : [],
+      ContentRepository.citationCounts(
+        projectId,
+        optimizeUrlsToCheck(contentRows, { items, storedSource }),
+      ),
+      loadPageCitations(projectId, outreachUrlKeys(citedRows)),
+    ]);
 
   const keyPageKeys = new Set(
     keyPages.map((page) => actionUrlKey(page.url) ?? page.url),
@@ -139,6 +154,19 @@ export async function importFindings(
       window,
     }),
     ...schemaCandidates({ ...shared, rows: schemaRows }),
+    ...citedPageCandidates({
+      projectId,
+      dedupeKeyOf,
+      rows: citedRows,
+      ...cited,
+      prompts: prompts
+        .filter((prompt) => !prompt.archived)
+        .map(({ id, text }) => ({
+          id,
+          text,
+          priority: priorities.get(id) ?? null,
+        })),
+    }),
     ...auditCandidates({
       ...shared,
       audits: newestAudits,
@@ -167,10 +195,48 @@ export async function importFindings(
 
 const utcDay = (time: number) => new Date(time).toISOString().slice(0, 10);
 
-/** The last 28 UTC days, today included, as on the AI visibility pages. */
-function visibilityWindow() {
+/** The last `days` UTC days, today included, as on the AI visibility pages. */
+function visibilityWindow(days: number) {
   const now = Date.now();
-  return { from: utcDay(now - (WINDOW_DAYS - 1) * DAY_MS), to: utcDay(now) };
+  return { from: utcDay(now - (days - 1) * DAY_MS), to: utcDay(now) };
+}
+
+/**
+ * How often AI answers cite the given pages. One answer is enough here, so a
+ * proposed page does not flap around the two that bring it into scope.
+ */
+async function loadPageCitations(projectId: string, urlKeys: Set<string>) {
+  const { from, to } = visibilityWindow(CITED_WINDOW_DAYS);
+  const { start, end } = aiDayWindow(from, to);
+  const pages =
+    urlKeys.size > 0
+      ? await listTopCitedPages({
+          projectId,
+          start,
+          end,
+          minAnswers: 1,
+          limit: MAX_CITED_PAGES,
+        })
+      : [];
+  const wanted = pages.filter((page) =>
+    urlKeys.has(actionUrlKey(page.url) ?? ""),
+  );
+  const prompts = await listWindowSourcePrompts(
+    {
+      projectId,
+      start,
+      end,
+      branded: "all",
+      competitorGap: false,
+      groupBy: "url",
+    },
+    wanted.map((page) => page.url),
+  );
+  return {
+    citations: citationsByUrlKey(wanted, prompts),
+    citationsComplete: pages.length < MAX_CITED_PAGES,
+    from,
+  };
 }
 
 /** The newest completed audit of each host. */

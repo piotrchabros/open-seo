@@ -34,6 +34,7 @@ type FreeGrowthJobParams = Omit<GrowthJobBase, "customer"> &
   (
     | { kind: "sitemapSync" | "impactCapture" }
     | { kind: "actionRecheck"; actionId: string }
+    | { kind: "citedPageCheck"; pageIds?: string[] }
   );
 
 /** Everything a GrowthJobWorkflow instance can run. */

@@ -12,16 +12,19 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import { chunk } from "remeda";
+import { chunk, groupBy } from "remeda";
 import { db } from "@/db";
 import {
   aiPrompts,
   auditIssues,
   auditPages,
   audits,
+  citedPageCompetitors,
+  citedPages,
   contentItems,
   contentRecommendations,
   growthActionSources,
+  projectCompetitors,
   schemaRecommendations,
 } from "@/db/schema";
 import { AuditStatus } from "@/shared/audit-status";
@@ -37,7 +40,8 @@ function knownSourceIds(
   projectId: string,
   column:
     | typeof growthActionSources.contentRecommendationId
-    | typeof growthActionSources.schemaRecommendationId,
+    | typeof growthActionSources.schemaRecommendationId
+    | typeof growthActionSources.citedPageId,
 ) {
   return db
     .select({ id: column })
@@ -116,6 +120,60 @@ export const GrowthActionImportRepository = {
         ),
       )
       .orderBy(asc(schemaRecommendations.id));
+  },
+
+  /**
+   * Listicles and directories that were read without finding the brand, plus
+   * any page already stored as a source. Only competitors that are still
+   * tracked are returned.
+   */
+  async listCitedPageFindings(projectId: string) {
+    const [pages, competitors] = await Promise.all([
+      db
+        .select()
+        .from(citedPages)
+        .where(
+          and(
+            eq(citedPages.projectId, projectId),
+            or(
+              and(
+                inArray(citedPages.class, ["listicle", "directory"]),
+                eq(citedPages.checkStatus, "checked"),
+                eq(citedPages.brandPresent, false),
+              ),
+              inArray(
+                citedPages.id,
+                knownSourceIds(projectId, growthActionSources.citedPageId),
+              ),
+            ),
+          ),
+        )
+        .orderBy(asc(citedPages.urlKey)),
+      db
+        .select({
+          citedPageId: citedPageCompetitors.citedPageId,
+          name: citedPageCompetitors.name,
+        })
+        .from(citedPageCompetitors)
+        .innerJoin(
+          citedPages,
+          eq(citedPages.id, citedPageCompetitors.citedPageId),
+        )
+        .innerJoin(
+          projectCompetitors,
+          and(
+            eq(projectCompetitors.projectId, citedPages.projectId),
+            eq(projectCompetitors.domain, citedPageCompetitors.domain),
+          ),
+        )
+        .where(eq(citedPages.projectId, projectId))
+        .orderBy(asc(citedPageCompetitors.domain)),
+    ]);
+    const byPage = groupBy(competitors, (row) => row.citedPageId);
+    return pages.map((page) => ({
+      ...page,
+      competitors: byPage[page.id] ?? [],
+    }));
   },
 
   listCompletedAudits(projectId: string) {

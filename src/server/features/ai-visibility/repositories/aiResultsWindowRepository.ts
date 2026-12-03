@@ -226,6 +226,54 @@ export async function listWindowSourcePrompts(
   return rows;
 }
 
+type TopCitedPage = {
+  url: string;
+  domain: string;
+  title: string | null;
+  answers: number;
+  lastCitedAt: string;
+};
+
+// Approximates the JS URL key (scheme, www. and trailing slash dropped). The
+// literals are inline, not bound, so Postgres sees the same expression in
+// SELECT and GROUP BY. replace() also hits a "www." inside a path, so groups
+// can be coarser than the JS key: callers re-key max(url) and merge.
+const pageKey = sql<string>`rtrim(replace(replace(replace(${aiSources.url}, 'https://', ''), 'http://', ''), 'www.', ''), '/')`;
+
+/** Most cited pages in the window, one row per approximate URL key. */
+export async function listTopCitedPages(input: {
+  projectId: string;
+  start: string;
+  end: string;
+  minAnswers: number;
+  limit: number;
+}): Promise<TopCitedPage[]> {
+  const answerCount = countDistinct(aiSources.observationId);
+  return db
+    .select({
+      url: max(aiSources.url).mapWith(String),
+      domain: max(aiSources.domain).mapWith(String),
+      title: max(aiSources.title),
+      answers: answerCount.mapWith(Number),
+      lastCitedAt: max(aiRuns.createdAt).mapWith(String),
+    })
+    .from(aiSources)
+    .innerJoin(aiObservations, eq(aiObservations.id, aiSources.observationId))
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .where(
+      and(
+        ...filters({ ...input, branded: "all", competitorGap: false }),
+        answered,
+        notGoogleRedirect,
+      ),
+    )
+    .groupBy(pageKey)
+    .having(sql`${answerCount} >= ${input.minAnswers}`)
+    .orderBy(desc(answerCount), asc(pageKey))
+    .limit(input.limit);
+}
+
 /** Brand domains matched in the window's answers, for source ownership. */
 export async function listWindowBrandDomains(
   input: AiResultsWindow,

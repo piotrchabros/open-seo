@@ -220,6 +220,7 @@ export function auditCandidates(
             schemaRecommendationId: null,
             auditId,
             issueType,
+            citedPageId: null,
           },
         ],
         targets,

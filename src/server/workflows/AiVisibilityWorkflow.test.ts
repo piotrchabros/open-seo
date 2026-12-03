@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   steps: vi.fn(),
   plan: vi.fn(),
   assess: vi.fn(),
+  citedPages: vi.fn(),
 }));
 vi.mock("cloudflare:workers", () => ({ WorkflowEntrypoint: vi.fn() }));
 vi.mock("@/server/features/ai-visibility/services/aiMentionAssessment", () => ({
@@ -49,6 +50,9 @@ vi.mock("@/server/features/ai-visibility/services/aiVisibilityBilling", () => ({
 }));
 vi.mock("@/server/features/content/services/contentRecommendations", () => ({
   refreshRecommendationsAfterAiRun: vi.fn(),
+}));
+vi.mock("@/server/features/growth-actions/services/CitedPageService", () => ({
+  CitedPageService: { refreshCitedPagesAfterAiRun: mocks.citedPages },
 }));
 vi.mock("./pgStep", () => ({
   pgStep: (
@@ -103,6 +107,7 @@ beforeEach(() => {
   mocks.late.mockResolvedValue([]);
   mocks.plan.mockResolvedValue([]);
   mocks.assess.mockResolvedValue({ assessed: 0, stopped: false });
+  mocks.citedPages.mockResolvedValue(null);
 });
 
 describe("AI visibility workflow", () => {
@@ -124,6 +129,17 @@ describe("AI visibility workflow", () => {
       hold,
     ]);
     expect(mocks.finalize).toHaveBeenCalledExactlyOnceWith("run");
+  });
+
+  it("refreshes cited pages as the last step, and a failure there leaves the run finished", async () => {
+    mocks.citedPages.mockRejectedValue(new Error("boom"));
+    await execute();
+    expect(mocks.steps).toHaveBeenLastCalledWith(
+      "cited-pages",
+      expect.anything(),
+    );
+    expect(mocks.markFailed).not.toHaveBeenCalled();
+    expect(mocks.finalize).toHaveBeenCalledOnce();
   });
 
   it("polls the bare task list an older deploy's post step saved, with no hold to settle", async () => {

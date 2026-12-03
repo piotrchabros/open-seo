@@ -96,6 +96,7 @@ export function schemaCandidates(input: {
           schemaRecommendationId: row.id,
           auditId: null,
           issueType: null,
+          citedPageId: null,
         },
       ],
       targets:
