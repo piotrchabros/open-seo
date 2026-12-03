@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 // Within this many pixels of the bottom still counts as "following along", so
 // sub-pixel rounding and a half-rendered line don't unpin the view.
@@ -23,6 +23,19 @@ export function useStickToBottom(messages: readonly unknown[], status: string) {
     const el = scrollRef.current;
     if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
   }, [messages, status]);
+
+  // Content can also grow without a new message: an approval card loading its
+  // details, or suggestions arriving.
+  useEffect(() => {
+    const el = scrollRef.current;
+    const content = el?.firstElementChild;
+    if (!el || !content) return;
+    const observer = new ResizeObserver(() => {
+      if (pinnedRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, []);
 
   // Fires for our own pinning too, which simply recomputes to `true` — the jump
   // is instant, so there is no in-flight smooth scroll to misread.

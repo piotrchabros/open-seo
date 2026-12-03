@@ -69,7 +69,7 @@ export function buildSamChatModel(
 ): LanguageModelV3 {
   const access = getOpenRouterAccess(env);
   if (!access) {
-    throw new Error("OPENROUTER_API_KEY is required for the SAM agent");
+    throw new Error("OPENROUTER_API_KEY is required for the AI Agent");
   }
   const model = buildChatAgentModel(
     access,

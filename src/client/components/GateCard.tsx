@@ -10,7 +10,7 @@ const ICON_TONES = {
 
 /**
  * The card that stands in for a feature the user cannot use yet: a paid-plan
- * upsell, a beta opt-in or a missing setup step. It says what the feature
+ * upsell or a missing setup step. It says what the feature
  * does and gives the one action that unlocks it.
  */
 export function GateCard({

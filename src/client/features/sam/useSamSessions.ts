@@ -9,7 +9,7 @@ import {
 
 /**
  * The project's chat list, a way to open a chat, and a way to start one. The
- * chat route and the sidebar's Chat tab share this so both navigate the same
+ * chat route and the sidebar's chat list share this so both navigate the same
  * way. `goToSession()` with no id opens the chat route, which picks the most
  * recent chat or starts a new one.
  */

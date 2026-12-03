@@ -1,5 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { sortBy } from "remeda";
+import { toast } from "sonner";
 import { EmptyState } from "@/client/components/EmptyState";
 import { QueryState } from "@/client/components/QueryState";
 import { Alert, AlertDescription } from "@/client/components/ui/alert";
@@ -8,7 +10,9 @@ import { Button } from "@/client/components/ui/button";
 import { Progress } from "@/client/components/ui/progress";
 import { aiMoney } from "@/client/features/ai-visibility/shared";
 import { GetCreditsButton } from "@/client/features/billing/InsufficientCreditsError";
+import { invalidateSamSessions } from "@/client/features/sam/samQueries";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
+import { startAnalysisConversation } from "@/serverFunctions/sam";
 import type { ActionsSearch } from "@/types/schemas/growthActions";
 import {
   ANALYSIS_SOURCES,
@@ -190,6 +194,41 @@ function SummaryBlock({ analysis }: { analysis: Analysis }) {
   );
 }
 
+/** Opens a chat with the AI Agent that starts from this analysis. */
+function DiscussButton({
+  projectId,
+  analysisId,
+}: {
+  projectId: string;
+  analysisId: string;
+}) {
+  const navigate = useNavigate();
+  const discuss = useMutation({
+    mutationFn: () =>
+      startAnalysisConversation({ data: { projectId, analysisId } }),
+    onSuccess: async ({ sessionId }) => {
+      // SamChat treats a session id missing from the cached list as archived.
+      await invalidateSamSessions(projectId);
+      await navigate({
+        to: "/p/$projectId/sam",
+        params: { projectId },
+        search: { s: sessionId },
+      });
+    },
+    onError: (error) => toast.error(getStandardErrorMessage(error)),
+  });
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      disabled={discuss.isPending}
+      onClick={() => discuss.mutate()}
+    >
+      {discuss.isPending ? "Opening…" : "Discuss in AI Agent"}
+    </Button>
+  );
+}
+
 function AnalysisResult({
   projectId,
   result,
@@ -220,6 +259,9 @@ function AnalysisResult({
             </>
           )}
         </p>
+        {analysis.status === "completed" || analysis.status === "partial" ? (
+          <DiscussButton projectId={projectId} analysisId={analysis.id} />
+        ) : null}
       </div>
       <SummaryBlock analysis={analysis} />
       <TopSteps
