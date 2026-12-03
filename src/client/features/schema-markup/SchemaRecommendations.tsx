@@ -20,6 +20,7 @@ import {
 } from "@/client/components/ui/dialog";
 import { DropdownMenuItem } from "@/client/components/ui/dropdown-menu";
 import { Input } from "@/client/components/ui/input";
+import { growthActionsQueryKey } from "@/client/features/growth-actions/queryKey";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { downloadFile } from "@/client/lib/download";
 import { exportRows, type ExportFormat } from "@/client/lib/exportRows";
@@ -115,8 +116,14 @@ export function SchemaRecommendations({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [viewingId, setViewingId] = useState<string | null>(null);
 
-  const refresh = () =>
-    queryClient.invalidateQueries({ queryKey: schemaQueryKey(projectId) });
+  const refresh = () => {
+    void queryClient.invalidateQueries({
+      queryKey: growthActionsQueryKey(projectId),
+    });
+    return queryClient.invalidateQueries({
+      queryKey: schemaQueryKey(projectId),
+    });
+  };
 
   const generateMutation = useMutation({
     mutationFn: (recommendationId: string) =>
