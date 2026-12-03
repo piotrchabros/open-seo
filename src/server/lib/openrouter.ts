@@ -5,6 +5,7 @@ import {
   type OpenRouterProvider,
 } from "@openrouter/ai-sdk-provider";
 import { wrapLanguageModel } from "ai";
+import { z } from "zod";
 import { isEveryAppAuthMode } from "@/lib/auth-mode";
 import { gatewayCallFor } from "@/server/lib/gateway-attribution";
 import { getEnvValueSync, getWorkersEnv } from "@/server/lib/runtime-env";
@@ -56,20 +57,83 @@ export function getOpenRouterAccess(env: object): OpenRouterAccess | null {
   return apiKey ? { apiKey, baseURL } : null;
 }
 
-/** SAM's model, from its Durable Object env. Sync: Think's getModel() is. */
+/**
+ * SAM's model, from its Durable Object env. Sync: Think's getModel() is.
+ * onGeneration gets a stream's generation id, once per chunk that carries it;
+ * onStepFinish sees the same id as response.id, unless the turn is stopped.
+ */
 export function buildSamChatModel(
   env: object,
   reasoningEffort: "max" | "low",
+  onGeneration?: (generationId: string) => void,
 ): LanguageModelV3 {
   const access = getOpenRouterAccess(env);
   if (!access) {
     throw new Error("OPENROUTER_API_KEY is required for the SAM agent");
   }
-  return buildChatAgentModel(
+  const model = buildChatAgentModel(
     access,
     getEnvValueSync(env, "OPENROUTER_MODEL"),
     reasoningEffort,
   );
+  if (!onGeneration) return model;
+  return wrapLanguageModel({
+    model,
+    middleware: {
+      specificationVersion: "v3",
+      wrapStream: async ({ doStream }) => {
+        const result = await doStream();
+        return {
+          ...result,
+          stream: result.stream.pipeThrough(
+            new TransformStream({
+              transform(part, controller) {
+                if (part.type === "response-metadata" && part.id) {
+                  onGeneration(part.id);
+                }
+                controller.enqueue(part);
+              },
+            }),
+          ),
+        };
+      },
+    },
+  });
+}
+
+const generationSchema = z.object({
+  data: z.object({ total_cost: z.number() }),
+});
+// The record appears some seconds after the generation ends (404 until then).
+const GENERATION_LOOKUP_DELAYS_MS = [2_000, 5_000, 10_000, 30_000];
+
+/** What OpenRouter charged for a generation, or null when it can't be read. */
+export async function fetchGenerationCostUsd(
+  env: object,
+  generationId: string,
+): Promise<number | null> {
+  const access = getOpenRouterAccess(env);
+  if (!access || !("apiKey" in access)) return null;
+  const url = `${access.baseURL ?? "https://openrouter.ai/api/v1"}/generation?id=${encodeURIComponent(generationId)}`;
+  let lastError: unknown;
+  for (const delay of GENERATION_LOOKUP_DELAYS_MS) {
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    try {
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${access.apiKey}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      // An error body has no data, so it fails the parse and is retried.
+      return generationSchema.parse(await response.json()).data.total_cost;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  console.error("OpenRouter generation cost lookup failed; not billed", {
+    generationId,
+    error: lastError,
+  });
+  return null;
 }
 
 /** For server code: the access, or the error a missing key always threw. */

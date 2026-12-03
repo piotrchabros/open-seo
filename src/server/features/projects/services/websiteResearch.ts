@@ -371,7 +371,7 @@ export async function researchWebsite(
           spend.push({
             provider: "openrouter",
             creditFeature: "agent",
-            costUsd: await requireOpenRouterCostUsd(step.providerMetadata),
+            costUsd: await requireOpenRouterCostUsd(step),
             operation: "project_website_research",
           });
         },

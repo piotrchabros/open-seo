@@ -149,7 +149,7 @@ export async function groupKeywordsWithModel(input: {
           // The SDK swallows what this callback throws, so a missing cost bills the call's bound on hosted.
           onStepFinish: async (step) => {
             costUsd = await requireOpenRouterCostUsd(
-              step.providerMetadata,
+              step,
               GROUPING_CALL_MAX_USD,
             );
             await billResearchSpend(

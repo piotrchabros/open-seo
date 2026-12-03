@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one suite for website research, sharing its model and provider mocks */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as Ai from "ai";
 import { z } from "zod";
@@ -16,6 +17,7 @@ const {
         output: { schema: unknown };
         tools?: ResearchTools;
         abortSignal: AbortSignal;
+        onStepFinish: (step: unknown) => Promise<void>;
       }) => Promise<{ output: Record<string, unknown> }>
     >(),
   readSite: vi.fn(),
@@ -37,13 +39,11 @@ vi.mock("@/server/lib/dataforseo/serp", () => ({ fetchLiveSerp: search }));
 vi.mock("@/server/lib/runtime-env", () => ({
   getRequiredEnvValue: vi.fn(),
   getOptionalEnvValue: vi.fn(),
+  isHostedServerAuthMode: async () => true,
 }));
 vi.mock("@/server/lib/openrouter", () => ({
   buildChatAgentModel: vi.fn(),
   requireOpenRouterAccess: vi.fn(async () => ({ apiKey: "test-key" })),
-}));
-vi.mock("@/server/lib/chatAgent", () => ({
-  requireOpenRouterCostUsd: vi.fn(),
 }));
 vi.mock("@/server/billing/researchSpend", () => ({
   billResearchSpend: vi.fn(),
@@ -421,6 +421,31 @@ describe("researchWebsite", () => {
       researchWebsite("https://saved.com", project, customer),
     ).rejects.toThrow("Website research was incomplete");
     expect(search).toHaveBeenCalledOnce();
+  });
+
+  it("bills every model step whose cost OpenRouter does not report", async () => {
+    listSections.mockResolvedValue([]);
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const succeed = generateText.getMockImplementation()!;
+    generateText.mockImplementationOnce(async (options) => {
+      for (const usage of [
+        { inputTokens: 1000, outputTokens: 200 },
+        { inputTokens: 2000, outputTokens: 100 },
+      ]) {
+        // The real SDK swallows what onStepFinish throws.
+        await options
+          .onStepFinish({ usage, request: {}, finishReason: "stop" })
+          .catch(() => {});
+      }
+      return succeed(options);
+    });
+
+    await researchWebsite("https://saved.com", project, customer);
+
+    expect(billResearchSpend).toHaveBeenCalledExactlyOnceWith(customer, [
+      expect.objectContaining({ provider: "openrouter", costUsd: 0.0045 }),
+      expect.objectContaining({ provider: "openrouter", costUsd: 0.006 }),
+    ]);
   });
 
   it("bills Context reads of a site that stays unreadable", async () => {
