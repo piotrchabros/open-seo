@@ -26,6 +26,7 @@ import * as sqliteKnowledge from "./knowledge.schema";
 import * as sqliteContent from "./content.schema";
 import * as sqliteGrowthActions from "./growth-actions.schema";
 import * as sqliteContentPlan from "./content-plan.schema";
+import * as sqliteCitedPages from "./cited-pages.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -53,6 +54,7 @@ import * as pgKnowledge from "./pg/knowledge.schema";
 import * as pgContent from "./pg/content.schema";
 import * as pgGrowthActions from "./pg/growth-actions.schema";
 import * as pgContentPlan from "./pg/content-plan.schema";
+import * as pgCitedPages from "./pg/cited-pages.schema";
 
 // Canonical schema barrel. Repositories import their tables from here and the
 // provider-aware `db` from "@/db", so each repository is written ONCE for both
@@ -90,7 +92,8 @@ type AppSchema = typeof sqliteApp &
   typeof sqliteKnowledge &
   typeof sqliteContent &
   typeof sqliteGrowthActions &
-  typeof sqliteContentPlan;
+  typeof sqliteContentPlan &
+  typeof sqliteCitedPages;
 
 const runtimeSchema =
   getDatabaseProvider() === "postgres"
@@ -122,6 +125,7 @@ const runtimeSchema =
         ...pgContent,
         ...pgGrowthActions,
         ...pgContentPlan,
+        ...pgCitedPages,
       }
     : {
         ...sqliteApp,
@@ -151,6 +155,7 @@ const runtimeSchema =
         ...sqliteContent,
         ...sqliteGrowthActions,
         ...sqliteContentPlan,
+        ...sqliteCitedPages,
       };
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by schema-parity.test.ts
@@ -267,4 +272,6 @@ export const {
   contentKeywordSources,
   contentKeywordPages,
   contentKeywordFetches,
+  citedPages,
+  citedPageCompetitors,
 } = schema;
