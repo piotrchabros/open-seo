@@ -8,7 +8,7 @@ Each capability is a page in the app, and most have matching agent tools. The se
 
 ### Identity and duplicates
 
-An action is keyed by the problem and its target, not by the thing that reported it. The key is built in one place and has a fixed form per kind of work: content for a prompt, optimize for a page, indexing for a page, schema type for a page or the site, technical issue type for a host, outreach for a cited page. Page keys drop the scheme, `www`, the hash, trailing slashes and tracking parameters, and own pages are first followed through the latest audit's redirects and canonical tags. Each source row maps to exactly one action. When several sources report the same problem on the same target, they attach to one action, and sources never move to another. A person or an agent creating an action whose key exists gets the existing action back and an "already exists" flag.
+An action is keyed by the problem and its target, not by the thing that reported it. The key is built in one place and has a fixed form per kind of work: content for a prompt, optimize for a page, indexing for a page, schema type for a page or the site, technical issue type for a host, outreach for a cited page, facts for a prompt and the contradicted section. Page keys drop the scheme, `www`, the hash, trailing slashes and tracking parameters, and own pages are first followed through the latest audit's redirects and canonical tags. Each source row maps to exactly one action. When several sources report the same problem on the same target, they attach to one action, and sources never move to another. A person or an agent creating an action whose key exists gets the existing action back and an "already exists" flag.
 
 One action per source row would show the same problem two or three times. Fuzzy or model matching is not repeatable. One action per page would hide separate problems on the same page.
 
@@ -20,7 +20,9 @@ Hooks in each background job were rejected because they spread wiring over five 
 
 Known limit: a problem that is resolved and returns between two syncs is not seen as a return.
 
-Not every source in the original design is imported. Today the importers cover content recommendations, schema recommendations, completed site audits, checked cited pages and accepted content topics. AI visibility gaps and drops, readiness failures, bot errors, brand statements and setup suggestions are not imported yet. The Facts type exists, but only a person or an agent creates those actions.
+Not every source in the original design is imported. Today the importers cover content recommendations, schema recommendations, completed site audits, checked cited pages, accepted content topics and brand statements from brand analysis. AI visibility gaps and drops, readiness failures, bot errors and setup suggestions are not imported yet.
+
+Brand statements are grouped by prompt and contradicted section, because each analysis stores its statements anew and may word them differently. Only the newest completed analysis that checked statements counts. A statement it no longer reports is withdrawn, not resolved: the analysis reads only a few sentences of each answer, which proves no correction. The evidence is marked as estimated because a model judged the contradiction.
 
 ### Lifecycle
 
@@ -90,7 +92,7 @@ Each type has one next step.
 - Technical lists the affected pages with a fix instruction and a re-check.
 - Schema opens the Schema page, or a generation form prefilled for the type, and offers a re-check.
 - Indexing lists every URL and submits them through IndexNow and, for articles, Search Console inspection.
-- Facts shows the person's statement, the closest stored answer that names the brand for the linked prompt, and its sources, so the person can correct the sources and mark the action done. A comparison against brand analysis results is not built.
+- Facts shows a statement, an answer and its sources, so the person can correct the sources and mark the action done. An action from a brand analysis shows the exact statement, its own answer and the section it contradicts. Any other Facts action shows the closest stored answer that names the brand for the linked prompt.
 - Outreach has its own panel, described below.
 
 A technical re-check fetches the affected pages and runs the same page checks the audit runs, without a crawl. It is allowed only for an explicit list of issue types that one page can decide, and only up to 50 pages. It is not offered when the audit rendered JavaScript. If no page reports the problem, the action is done. If some do, the status is unchanged and the count is shown. If a page cannot be read, nothing is proven: the status is unchanged and the reason is shown. Redirects and script-built pages count as unreadable. For error pages, a redirect to a working page counts as fixed. If the audit changes while the re-check runs, the re-check fails. Other issue types point the person to a new site audit, whose sync decides.
