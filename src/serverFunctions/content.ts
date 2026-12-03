@@ -103,7 +103,6 @@ export const saveContentVersion = createServerFn({ method: "POST" })
     ContentService.saveVersion({ ...data, customer: customerOf(context) }),
   );
 
-/** @public Used by the editor's SEO fields (A3). */
 export const saveContentSeo = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
   .validator(saveContentSeoSchema)

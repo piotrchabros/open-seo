@@ -15,7 +15,13 @@ import type {
 } from "./types";
 
 export { RULE_COLORS, RULE_IDS, SCORE_COLORS } from "./types";
-export type { ArticleCheck, ArticleCheckInput, RuleId } from "./types";
+export type {
+  ArticleCheck,
+  ArticleCheckInput,
+  RuleId,
+  RuleResult,
+} from "./types";
+export { paragraphRange } from "./locate";
 
 /** Runs every SEO and readability rule over the article. Pure and deterministic. */
 export function checkArticle(input: ArticleCheckInput): ArticleCheck {

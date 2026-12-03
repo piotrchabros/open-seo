@@ -27,6 +27,12 @@ export const SCORE_LABELS: Record<ContentScore, string> = {
   red: "Poor",
 };
 
+export const SCORE_DOT_CLASSES: Record<ContentScore, string> = {
+  green: "bg-green-600",
+  orange: "bg-amber-600",
+  red: "bg-red-600",
+};
+
 export const ORIGIN_HINTS: Partial<Record<ContentItemOrigin, string>> = {
   title: "From a title",
   optimize: "Optimizing an existing page",
