@@ -17,6 +17,8 @@ import {
 } from "@/types/schemas/growthActions";
 import type { z } from "zod";
 import { nextStepFor } from "./actionSteps";
+import { changeStatus } from "./changeStatus";
+import { createAction, updateAction } from "./editActions";
 import { syncActions } from "./syncActions";
 
 const REVIEW_STATUSES: GrowthActionStatus[] = ["proposed"];
@@ -243,4 +245,10 @@ async function getAction(input: { projectId: string; actionId: string }) {
   };
 }
 
-export const GrowthActionService = { listActions, getAction };
+export const GrowthActionService = {
+  listActions,
+  getAction,
+  changeStatus,
+  createAction,
+  updateAction,
+};

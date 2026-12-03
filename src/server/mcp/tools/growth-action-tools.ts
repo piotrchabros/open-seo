@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
+import { AppError } from "@/server/lib/errors";
+import { mcpActor } from "@/server/mcp/action-actor";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse, truncatePreview } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -9,7 +11,10 @@ import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
 import {
   GROWTH_ACTION_STATUSES,
   GROWTH_ACTION_TYPES,
+  USER_ACTION_STATUSES,
+  growthActionCreateSchema,
   growthActionListSchema,
+  growthActionPatchSchema,
 } from "@/types/schemas/growthActions";
 
 const actionsPath = (projectId: string) => `/p/${projectId}/actions`;
@@ -183,6 +188,180 @@ export const getActionTool = {
         actionsPath(args.projectId),
       ),
       structuredContent: action,
+    });
+  }),
+};
+
+// ─── create_action ───────────────────────────────────────────────────────────
+
+const createFields = growthActionCreateSchema.shape;
+
+const createInputSchema = {
+  projectId: projectIdSchema,
+  type: createFields.type.describe("Kind of work."),
+  title: createFields.title.describe("What to do, in one line."),
+  theme: createFields.theme.describe(
+    "Group to show it under. Omit for the prompt's topic or a default for the type.",
+  ),
+  reason: createFields.reason.describe("Why it is worth doing."),
+  steps: createFields.steps.describe("How to do it."),
+  opportunity: createFields.opportunity.describe("Expected benefit."),
+  effort: createFields.effort.describe("Expected work."),
+  assigneeUserId: createFields.assigneeUserId.describe(
+    "User id of an organization member. Refused in self-hosted Cloudflare Access and local setups.",
+  ),
+  dueDate: createFields.dueDate.describe("YYYY-MM-DD."),
+  targets: createFields.targets.describe(
+    "What the action is about: tracked prompts by id, page URLs (http or https) or keywords.",
+  ),
+} as const;
+
+type CreateArgs = z.infer<z.ZodObject<typeof createInputSchema>>;
+
+export const createActionTool = {
+  name: "create_action",
+  config: {
+    title: "Create action",
+    description:
+      "Add your own growth action to a project. It starts as open. Set opportunity and effort yourself. If the project already has an action for the same work (a content action for one prompt, or an optimize, indexing or outreach action for one page), nothing is created or changed: you get that action's id with alreadyExists true, so read it with get_action. Only records the task; it starts no work. Uses no credits.",
+    inputSchema: createInputSchema,
+    outputSchema: z.looseObject({
+      actionId: z.string(),
+      alreadyExists: z.boolean(),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: CreateArgs, context) => {
+    const result = await GrowthActionService.createAction({
+      ...args,
+      organizationId: context.auth.organizationId,
+      actor: mcpActor(context.auth),
+    });
+    return mcpResponse({
+      text: result.alreadyExists
+        ? `Action ${result.actionId} already covers this. Nothing was created or changed.`
+        : `Created action ${result.actionId}.`,
+      meta: buildProjectMeta(
+        context,
+        args.projectId,
+        actionsPath(args.projectId),
+      ),
+      structuredContent: result,
+    });
+  }),
+};
+
+// ─── update_action ───────────────────────────────────────────────────────────
+
+const updateInputSchema = {
+  projectId: projectIdSchema,
+  actionId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Action id returned by list_actions. Pass exactly one of actionId or actionIds.",
+    ),
+  actionIds: z
+    .array(z.string().min(1))
+    .min(1)
+    .max(100)
+    .optional()
+    .describe(
+      "Action ids to give the same change. Pass exactly one of actionId or actionIds.",
+    ),
+  status: z
+    .enum(USER_ACTION_STATUSES)
+    .optional()
+    .describe(
+      "New status. A proposed action can only become open (kept) or dismissed. Pass status, patch or both.",
+    ),
+  patch: growthActionPatchSchema
+    .optional()
+    .describe(
+      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate or assigneeUserId. Assigning a person is refused in self-hosted Cloudflare Access and local setups. Pass status, patch or both.",
+    ),
+} as const;
+
+type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
+
+export const updateActionTool = {
+  name: "update_action",
+  config: {
+    title: "Update action",
+    description:
+      "Change the status or fields of one or up to 100 growth actions. Pass exactly one of actionId or actionIds, and status, patch or both. The patch is applied first, then the status. Set in_progress when you start, done when the work is finished, dismissed to reject it, and open to keep a proposed action or reopen a finished or dismissed one. done, dismissed and reopening also update the content or schema recommendations the action came from. For schema work, done means the markup is deployed and awaiting a re-check; it starts no check. Returns changed (ids) and skipped (id and reason). A status change that is not allowed is listed in skipped without failing the rest; if its patch was still applied, the reason says so. Uses no credits.",
+    inputSchema: updateInputSchema,
+    outputSchema: z.looseObject({
+      changed: z.array(z.string()),
+      skipped: z.array(
+        z.looseObject({ actionId: z.string(), reason: z.string() }),
+      ),
+      ...optionalMetaOutputSchema,
+    }),
+    annotations: {
+      readOnlyHint: false,
+      openWorldHint: false,
+      destructiveHint: false,
+    },
+  },
+  handler: withMcpProjectAuth(async (args: UpdateArgs, context) => {
+    const { projectId, actionId, actionIds, status, patch } = args;
+    if ((actionId === undefined) === (actionIds === undefined)) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Provide exactly one of actionId or actionIds.",
+      );
+    }
+    if (!status && !patch) {
+      throw new AppError("VALIDATION_ERROR", "Provide status, patch or both.");
+    }
+    const ids = [...new Set(actionIds ?? (actionId ? [actionId] : []))];
+
+    const skipped = patch
+      ? (
+          await GrowthActionService.updateAction({
+            projectId,
+            organizationId: context.auth.organizationId,
+            actionIds: ids,
+            patch,
+          })
+        ).skipped
+      : [];
+    if (status) {
+      // An action the patch skipped is already listed.
+      const patchSkipped = new Set(skipped.map((row) => row.actionId));
+      const result = await GrowthActionService.changeStatus({
+        projectId,
+        actionIds: ids.filter((id) => !patchSkipped.has(id)),
+        to: status,
+        actor: mcpActor(context.auth),
+      });
+      skipped.push(
+        ...result.skipped.map((row) => ({
+          actionId: row.actionId,
+          reason: patch
+            ? `The patch was applied, but the status was not changed: ${row.reason}`
+            : row.reason,
+        })),
+      );
+    }
+
+    const skippedIds = new Set(skipped.map((row) => row.actionId));
+    const changed = ids.filter((id) => !skippedIds.has(id));
+    return mcpResponse({
+      text: [
+        `Changed ${changed.length}, skipped ${skipped.length}.`,
+        ...changed.map((id) => `Changed ${id}`),
+        ...skipped.map((row) => `Skipped ${row.actionId}: ${row.reason}`),
+      ].join("\n"),
+      meta: buildProjectMeta(context, projectId, actionsPath(projectId)),
+      structuredContent: { changed, skipped },
     });
   }),
 };

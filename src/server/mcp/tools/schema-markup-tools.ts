@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
 import { SchemaMarkupService } from "@/server/features/schema-markup/services/SchemaMarkupService";
+import { mcpActor } from "@/server/mcp/action-actor";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -287,6 +288,7 @@ export const markSchemaDeployedTool = {
       const { checkId } = await SchemaMarkupService.markDeployed({
         customer: { ...context.billing, projectId },
         recommendationId,
+        actor: mcpActor(context.auth),
       });
       return mcpResponse({
         text: `Moved to re-check and started page check ${checkId}. Poll get_schema_recommendations until the latest check completes.`,
@@ -323,7 +325,11 @@ export const dismissSchemaRecommendationTool = {
   handler: withMcpProjectAuth(
     async (args: RecommendationActionArgs, context) => {
       const { projectId, recommendationId } = args;
-      await SchemaMarkupService.dismiss({ projectId, recommendationId });
+      await SchemaMarkupService.dismiss({
+        projectId,
+        recommendationId,
+        actor: mcpActor(context.auth),
+      });
       return mcpResponse({
         text: `Dismissed schema recommendation ${recommendationId}.`,
         meta: buildProjectMeta(context, projectId, schemaPath(projectId)),

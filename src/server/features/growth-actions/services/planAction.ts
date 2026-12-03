@@ -2,9 +2,13 @@
 import { opportunityRose, scoreAction } from "@/shared/growth-scoring";
 import {
   isSourceRemoved,
+  recommendationIds,
+  SYSTEM_ACTOR,
+  type ActionActor,
   type ActionCandidate,
   type ActionPlan,
   type CandidateSource,
+  type SourceWrite,
   type StoredAction,
   type StoredSource,
 } from "@/server/features/growth-actions/types";
@@ -28,7 +32,7 @@ export function planAction(
   action: StoredAction,
   sources: StoredSource[],
   candidate: ActionCandidate | undefined,
-  ctx: { origin: GrowthActionOrigin; now: string },
+  ctx: { origin: GrowthActionOrigin; now: string; actor: ActionActor },
 ): ActionPlan | null {
   const merged = mergeSources(action, sources, candidate?.sources ?? []);
   const refreshed =
@@ -52,16 +56,58 @@ export function planAction(
     ...(move ? { statusChangedAt: ctx.now } : {}),
   });
   const { sourceUpdates, newSources } = merged;
+  const sourceWrite = planSourceWrite(action, merged, move);
   const patched = Object.keys(patch).length > 0;
-  if (!patched && !move && !sourceUpdates.length && !newSources.length) {
+  if (
+    !patched &&
+    !move &&
+    !sourceUpdates.length &&
+    !newSources.length &&
+    !sourceWrite
+  ) {
     return null;
   }
   return {
     action,
     patch: patched ? { ...patch, updatedAt: ctx.now } : patch,
-    status: move ? { ...move, eventId: crypto.randomUUID() } : null,
+    status: move
+      ? {
+          ...move,
+          eventId: crypto.randomUUID(),
+          // Only closing a finding is a person's doing.
+          actor: move.reason === "source_closed" ? ctx.actor : SYSTEM_ACTOR,
+          note: null,
+        }
+      : null,
     sourceUpdates,
     newSources,
+    sourceWrite,
+  };
+}
+
+/** What a sync writes back, so that no source contradicts its action. */
+function planSourceWrite(
+  action: StoredAction,
+  merged: MergedSources,
+  move: Decision["move"],
+): SourceWrite | null {
+  const { status } = action;
+  if (status !== "dismissed" && status !== "done" && status !== "measured") {
+    return null;
+  }
+  // A finished or dismissed action only moves when the system returns it.
+  if (move) {
+    return { to: "open", ...merged.recommendations, includeResolved: false };
+  }
+  // A refresh reopened what the action had closed, and nothing returned it.
+  if (action.problemResolvedAt || !merged.reopenedContentIds.length) {
+    return null;
+  }
+  return {
+    to: status === "dismissed" ? "dismissed" : "done",
+    contentIds: merged.reopenedContentIds,
+    schemaIds: [],
+    includeResolved: false,
   };
 }
 
@@ -81,27 +127,46 @@ function mergeSources(
   const newSources = verdicts.filter((v) => !storedKeys.has(v.sourceKey));
 
   const sourceUpdates: ActionPlan["sourceUpdates"] = [];
-  const live: Pick<StoredSource, "sourceKey" | "state" | "lastSeenAt">[] =
-    newSources.map((v) => ({
-      sourceKey: v.sourceKey,
-      state: v.state,
-      lastSeenAt: v.seenAt,
-    }));
-  // A source was newly closed, or an open one stopped being open.
-  let closureEdge = newSources.some((v) => v.state === "closed");
+  const live: Pick<
+    StoredSource,
+    | "sourceKey"
+    | "state"
+    | "lastSeenAt"
+    | "contentRecommendationId"
+    | "schemaRecommendationId"
+  >[] = newSources.map((v) => ({ ...v, lastSeenAt: v.seenAt }));
+  // Content recommendations that a refresh reopened. A new finding is not one:
+  // it stays open and visible in Content.
+  const reopenedContentIds: string[] = [];
+  // A source was newly closed, or an open one stopped being open. What was
+  // closed before the action existed says nothing about it.
+  let closureEdge = newSources.some(
+    (v) => v.state === "closed" && v.seenAt > action.createdAt,
+  );
   let withdrawnEdge = false;
   // A source was newly resolved, or an unresolved one was newly found removed.
   let resolutionEdge = newSources.some((v) => v.state === "resolved");
 
   for (const source of stored) {
     const verdict = verdictByKey.get(source.sourceKey);
-    // Stale findings of a slow sync must not reopen a closed source.
+    // Stale findings of a slow sync must neither reopen a closed source nor
+    // close one that was reopened after they were read.
     const ignored =
-      verdict?.state === "open" &&
-      source.state !== "open" &&
-      !isNews(verdict.seenAt);
+      verdict !== undefined &&
+      verdict.state !== source.state &&
+      ((verdict.state === "open" && !isNews(verdict.seenAt)) ||
+        (verdict.state === "closed" && verdict.seenAt < source.lastSeenAt));
     const set = ignored ? {} : sourceChanges(source, verdict);
     if (Object.keys(set).length > 0) sourceUpdates.push({ id: source.id, set });
+
+    // As reported, so also where a stale verdict left the source closed.
+    if (
+      verdict?.state === "open" &&
+      verdict.contentRecommendationId &&
+      (source.state === "closed" || source.state === "withdrawn")
+    ) {
+      reopenedContentIds.push(verdict.contentRecommendationId);
+    }
 
     const next = { ...source, ...set };
     if (next.state !== source.state) {
@@ -139,6 +204,8 @@ function mergeSources(
         ? ("dismissed" as const)
         : null,
     detectedAt: latest(action.detectedAt, ...open.map((s) => s.lastSeenAt)),
+    recommendations: recommendationIds(live),
+    reopenedContentIds,
   };
 }
 

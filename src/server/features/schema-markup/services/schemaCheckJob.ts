@@ -259,10 +259,7 @@ export async function runSchemaCheckJob(
     await pgStep(step, "recommend", FREE_STEP, async () => {
       const [pages, existing, project] = await Promise.all([
         SchemaMarkupRepository.listPages(projectId, checkId),
-        SchemaMarkupRepository.listRecommendations(projectId, {
-          domain: started.domain,
-          includeDismissed: true,
-        }),
+        SchemaMarkupRepository.listUnresolved(projectId, started.domain),
         ProjectRepository.getProjectById(projectId),
       ]);
       // Organization/WebSite describe the project's own site; another domain
@@ -280,7 +277,6 @@ export async function runSchemaCheckJob(
       // now passes is resolved too, so a later failure raises a new row.
       const blocked = new Set<string>();
       for (const rec of existing) {
-        if (rec.stage === "resolved") continue;
         const key = keyOf(rec.schemaType, rec.pageUrl);
         const targets = rec.pageUrl
           ? checked.filter((p) => p.url === rec.pageUrl)

@@ -39,3 +39,7 @@ export const actionKeySchema = (
 
 export const actionKeyTechnical = (issueType: string, host: string) =>
   `technical:${issueType}:${host}`;
+
+export const actionKeyOutreach = (urlKey: string) => `outreach:${urlKey}`;
+
+export const actionKeyUser = (id: string) => `user:${id}`;

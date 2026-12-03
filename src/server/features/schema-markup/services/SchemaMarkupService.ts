@@ -6,6 +6,8 @@ import {
   releaseAllowance,
 } from "@/server/billing/allowances";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
+import { syncActionsQuietly } from "@/server/features/growth-actions/services/syncActions";
+import type { ActionActor } from "@/server/features/growth-actions/types";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { SchemaMarkupRepository } from "@/server/features/schema-markup/repositories/SchemaMarkupRepository";
@@ -339,8 +341,9 @@ async function generateForType(input: {
 async function markDeployed(input: {
   customer: Customer;
   recommendationId: string;
+  actor: ActionActor;
 }) {
-  const { customer, recommendationId } = input;
+  const { customer, recommendationId, actor } = input;
   const { projectId } = customer;
   const rec = await SchemaMarkupRepository.getRecommendation(
     projectId,
@@ -364,11 +367,13 @@ async function markDeployed(input: {
     );
 
   try {
-    return await startCheck({
+    const started = await startCheck({
       customer,
       mode: "page",
       url: rec.pageUrl ?? rec.sourceRootUrl,
     });
+    await syncActionsQuietly(projectId, actor);
+    return started;
   } catch (error) {
     await SchemaMarkupRepository.transitionRecommendation(
       projectId,
@@ -380,7 +385,11 @@ async function markDeployed(input: {
   }
 }
 
-async function dismiss(input: { projectId: string; recommendationId: string }) {
+async function dismiss(input: {
+  projectId: string;
+  recommendationId: string;
+  actor: ActionActor;
+}) {
   const rec = await SchemaMarkupRepository.transitionRecommendation(
     input.projectId,
     input.recommendationId,
@@ -392,6 +401,7 @@ async function dismiss(input: { projectId: string; recommendationId: string }) {
       "NOT_FOUND",
       "Schema recommendation not found, or it is no longer open.",
     );
+  await syncActionsQuietly(input.projectId, input.actor);
 }
 
 export const SchemaMarkupService = {

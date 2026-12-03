@@ -1,6 +1,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { WorkflowStep } from "cloudflare:workers";
+import { isNotNull } from "drizzle-orm";
 import { sort } from "remeda";
+import { growthActionEvents } from "@/db/schema";
+import { syncActions } from "@/server/features/growth-actions/services/syncActions";
+import {
+  SYSTEM_ACTOR,
+  type ActionActor,
+} from "@/server/features/growth-actions/types";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { SchemaMarkupService } from "./SchemaMarkupService";
 import { runSchemaCheckJob } from "./schemaCheckJob";
@@ -89,6 +96,7 @@ const customer = {
   organizationId: "organization",
   projectId: "project",
 };
+const actor: ActionActor = { kind: "mcp", userId: "user", label: "Codex" };
 const step = {
   do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only step.do is reached
@@ -98,6 +106,22 @@ async function runLatestCheck() {
   const params = createWorkflow.mock.lastCall?.[0].params;
   if (params?.kind !== "schemaCheck") throw new Error("no schema check queued");
   await runSchemaCheckJob(params, step);
+}
+
+async function checkHomePage() {
+  await SchemaMarkupService.startCheck({
+    customer,
+    mode: "page",
+    url: "https://openseo.so/",
+  });
+  await runLatestCheck();
+}
+
+async function recommendationId(schemaType: string) {
+  const { recommendations } = await SchemaMarkupService.getOverview(customer);
+  const found = recommendations.find((rec) => rec.schemaType === schemaType);
+  if (!found) throw new Error(`no ${schemaType} recommendation`);
+  return found.id;
 }
 
 const stages = async () =>
@@ -162,6 +186,7 @@ it("a re-check resolves deployed markup it finds and returns missing markup to d
     await SchemaMarkupService.markDeployed({
       customer,
       recommendationId: rec.id,
+      actor,
     });
   }
   expect(await stages()).toEqual({
@@ -185,18 +210,15 @@ it("a page re-check of a deep page resolves site-wide markup found on the home p
   });
   await runLatestCheck();
 
-  const { recommendations } = await SchemaMarkupService.getOverview(customer);
-  const organization = recommendations.find(
-    (rec) => rec.schemaType === "Organization",
-  );
-  if (!organization) throw new Error("no Organization recommendation");
+  const organizationId = await recommendationId("Organization");
   await SchemaMarkupService.generateMarkup({
     projectId: "project",
-    recommendationId: organization.id,
+    recommendationId: organizationId,
   });
   await SchemaMarkupService.markDeployed({
     customer,
-    recommendationId: organization.id,
+    recommendationId: organizationId,
+    actor,
   });
 
   homeHtml = page(ORGANIZATION);
@@ -287,37 +309,75 @@ it("a dismissed recommendation whose markup now passes is resolved, so a later f
     (await SchemaMarkupService.getOverview(customer)).recommendations
       .filter((rec) => rec.schemaType === "Organization")
       .map((rec) => rec.stage);
-  const check = async () => {
-    await SchemaMarkupService.startCheck({
-      customer,
-      mode: "page",
-      url: "https://openseo.so/",
-    });
-    await runLatestCheck();
-  };
 
-  await check();
-  const { recommendations } = await SchemaMarkupService.getOverview(customer);
-  const organization = recommendations.find(
-    (rec) => rec.schemaType === "Organization",
-  );
-  if (!organization) throw new Error("no Organization recommendation");
+  await checkHomePage();
   await SchemaMarkupService.dismiss({
     projectId: "project",
-    recommendationId: organization.id,
+    recommendationId: await recommendationId("Organization"),
+    actor,
   });
 
-  await check();
+  await checkHomePage();
   expect(await organizations()).toEqual([]);
 
   html = page(ORGANIZATION);
-  await check();
+  await checkHomePage();
   expect(await organizations()).toEqual(["resolved"]);
 
   html = page("");
-  await check();
+  await checkHomePage();
   expect(sort(await organizations(), (a, b) => a.localeCompare(b))).toEqual([
     "generate",
     "resolved",
   ]);
 });
+
+it("a dismissed recommendation behind more than 200 newer ones is not raised again", async () => {
+  await checkHomePage();
+  await SchemaMarkupService.dismiss({
+    projectId: "project",
+    recommendationId: await recommendationId("Organization"),
+    actor,
+  });
+  await testDb.client.execute(`WITH RECURSIVE pages(n) AS
+    (SELECT 1 UNION ALL SELECT n + 1 FROM pages WHERE n < 201)
+    INSERT INTO schema_recommendations (id, project_id, domain, schema_type,
+      scope, page_url, stage, priority, reason_key, source_check_id, created_at, updated_at)
+    SELECT 'newer-' || n, 'project', 'openseo.so', 'BreadcrumbList',
+      'page', 'https://openseo.so/' || n, 'dismissed', 2, 'missing_breadcrumb',
+      (SELECT id FROM schema_checks), '2999-01-01', '2999-01-01' FROM pages`);
+
+  await checkHomePage();
+  expect(await stages()).toEqual({ WebSite: "generate" });
+});
+
+it.each(["dismissed", "done"] as const)(
+  "a recommendation closed as %s at the source closes its action in the acting person's name",
+  async (toStatus) => {
+    await checkHomePage();
+    await syncActions("project", SYSTEM_ACTOR);
+
+    const organization = {
+      projectId: "project",
+      recommendationId: await recommendationId("Organization"),
+    };
+    if (toStatus === "dismissed") {
+      await SchemaMarkupService.dismiss({ ...organization, actor });
+    } else {
+      await SchemaMarkupService.generateMarkup(organization);
+      await SchemaMarkupService.markDeployed({
+        ...organization,
+        customer,
+        actor,
+      });
+    }
+
+    const moves = await testDb.db
+      .select()
+      .from(growthActionEvents)
+      .where(isNotNull(growthActionEvents.fromStatus));
+    expect(moves).toMatchObject([
+      { toStatus, actorKind: "mcp", actorUserId: "user", actorLabel: "Codex" },
+    ]);
+  },
+);

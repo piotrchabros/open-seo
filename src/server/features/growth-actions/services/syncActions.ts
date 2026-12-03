@@ -56,7 +56,7 @@ export async function syncActions(
 }
 
 /** Logs a failure instead of throwing, so one project cannot stop the rest. */
-async function syncActionsQuietly(
+export async function syncActionsQuietly(
   projectId: string,
   actor: ActionActor,
 ): Promise<void> {
@@ -87,7 +87,7 @@ async function upsertCandidates(
   opts: UpsertOptions,
 ): Promise<UpsertResult[]> {
   const now = opts.now ?? new Date().toISOString();
-  const ctx = { origin: opts.origin, now };
+  const ctx = { origin: opts.origin, now, actor: opts.actor };
   const [actions, sources, targets, evidence] = await Promise.all([
     GrowthActionRepository.listActions(projectId),
     GrowthActionRepository.listSources(projectId),
@@ -144,7 +144,6 @@ async function upsertCandidates(
   const lostIds = await GrowthActionRepository.applyPlans(
     projectId,
     plans,
-    opts.actor,
     now,
   );
 
@@ -174,7 +173,6 @@ async function upsertCandidates(
   const lostAgain = await GrowthActionRepository.applyPlans(
     projectId,
     retries,
-    opts.actor,
     now,
   );
   for (const id of lostAgain) skipped.add(id);

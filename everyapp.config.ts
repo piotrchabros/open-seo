@@ -97,10 +97,11 @@ export default {
     // adds the identity scopes and refuses a token carrying more. Without
     // a Google client the Google cards say so.
     // A move from a self-hosted OpenSEO matches each person there to the
-    // member with the same email.
+    // member with the same email. Growth actions are assigned to members
+    // (src/server/features/growth-actions/services/assignees.ts).
     members: {
       access: "read",
-      why: "Moving a self-hosted OpenSEO here keeps each person's chats and work with the member who has the same email.",
+      why: "Moving a self-hosted OpenSEO here keeps each person's chats and work with the member who has the same email, and growth actions are assigned to members.",
     },
     "google-workspace": {
       scopes: ["webmasters.readonly", "analytics.readonly"],

@@ -110,3 +110,66 @@ export const growthActionListSchema = z.object({
   theme: z.string().min(1).optional(),
   q: z.string().min(1).optional(),
 });
+
+export const USER_ACTION_STATUSES = [
+  "open",
+  "in_progress",
+  "done",
+  "dismissed",
+] as const;
+export type UserActionStatus = (typeof USER_ACTION_STATUSES)[number];
+
+const actionTargetSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("prompt"), promptId: z.string().min(1) }),
+  z.object({
+    kind: z.literal("page"),
+    url: z.string().trim().min(1).max(2048),
+  }),
+  z.object({
+    kind: z.literal("keyword"),
+    keyword: z.string().trim().min(1).max(200),
+  }),
+]);
+
+const actionFieldSchemas = {
+  title: z.string().trim().min(1).max(200),
+  theme: z.string().trim().min(1).max(80),
+  reason: z.string().trim().max(2000),
+  steps: z.string().trim().max(5000),
+  opportunity: z.enum(OPPORTUNITY_LEVELS),
+  effort: z.enum(EFFORT_LEVELS),
+  assigneeUserId: z.string().min(1),
+  dueDate: z.iso.date(),
+};
+
+export const growthActionCreateSchema = z.object({
+  type: z.enum(GROWTH_ACTION_TYPES),
+  title: actionFieldSchemas.title,
+  theme: actionFieldSchemas.theme.optional(),
+  reason: actionFieldSchemas.reason.optional(),
+  steps: actionFieldSchemas.steps.optional(),
+  opportunity: actionFieldSchemas.opportunity,
+  effort: actionFieldSchemas.effort,
+  assigneeUserId: actionFieldSchemas.assigneeUserId.optional(),
+  dueDate: actionFieldSchemas.dueDate.optional(),
+  targets: z.array(actionTargetSchema).max(25).optional(),
+});
+
+export const growthActionPatchSchema = z
+  .strictObject({
+    title: actionFieldSchemas.title,
+    theme: actionFieldSchemas.theme,
+    reason: actionFieldSchemas.reason,
+    steps: actionFieldSchemas.steps,
+    opportunity: actionFieldSchemas.opportunity,
+    effort: actionFieldSchemas.effort,
+    assigneeUserId: actionFieldSchemas.assigneeUserId.nullable(),
+    dueDate: actionFieldSchemas.dueDate.nullable(),
+  })
+  .partial()
+  .refine((patch) => Object.values(patch).some((v) => v !== undefined), {
+    message: "Provide at least one field to change.",
+  });
+
+export type GrowthActionCreate = z.infer<typeof growthActionCreateSchema>;
+export type GrowthActionPatch = z.infer<typeof growthActionPatchSchema>;
