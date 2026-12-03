@@ -1,6 +1,7 @@
 import { groupBy, sortBy, uniqueBy } from "remeda";
 import { getPromptBrandTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
+import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { GrowthActionImportRepository } from "@/server/features/growth-actions/repositories/growthActionImportRepository";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
 import type {
@@ -20,6 +21,7 @@ import {
   type PromptVisibility,
 } from "./contentFindings";
 import { schemaCandidates, schemaSourceKey } from "./schemaFindings";
+import { topicCandidates } from "./topicFindings";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 28;
@@ -38,8 +40,8 @@ type UrlMove = Awaited<
 type Tally = Awaited<ReturnType<typeof getPromptBrandTallies>>[number];
 
 /**
- * The state of every content, schema and audit finding the project can judge,
- * as action candidates. A finding that is not returned has no verdict; it was
+ * The state of every content, schema, audit and topic finding the project can
+ * judge, as action candidates. A finding that is not returned has no verdict; it was
  * not withdrawn. Rules only: no model and no provider call.
  */
 export async function importFindings(
@@ -54,6 +56,7 @@ export async function importFindings(
     items,
     prompts,
     keyPages,
+    topics,
   ] = await Promise.all([
     GrowthActionRepository.listActions(projectId),
     GrowthActionRepository.listSources(projectId),
@@ -63,6 +66,7 @@ export async function importFindings(
     ContentRepository.listForRules(projectId),
     PromptClassificationRepository.listForProject(projectId),
     ProjectContextRepository.listKeyPages(projectId),
+    ContentPlanRepository.listActionTopics(projectId),
   ]);
 
   const actions = sortBy(storedActions, (action) => action.dedupeKey);
@@ -147,6 +151,7 @@ export async function importFindings(
       fetches: reads,
       knownSources: sources.filter((source) => source.kind === "audit_issue"),
     }),
+    ...topicCandidates({ projectId, topics, actions, items, storedSource }),
   ];
 
   // A finding nobody imported yet counts only while it is reported, or when a

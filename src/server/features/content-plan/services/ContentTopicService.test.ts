@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import {
   contentKeywordPages,
   contentKeywordSources,
+  contentPlanItems,
   contentTopicKeywords,
   contentTopics,
   gscConnections,
@@ -12,6 +13,7 @@ import {
   savedKeywords,
 } from "@/db/schema";
 import type { runBatch } from "@/db/runBatch";
+import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { seedFanOutAnswers } from "@/server/features/ai-visibility/services/aiFanOutTestSupport";
 import type { GscSearchAnalyticsRequest } from "@/server/lib/gscClient";
 import type { ContentTopicAction } from "@/types/schemas/contentPlan";
@@ -211,6 +213,42 @@ it("asks which action a merge keeps when both topics have one, and swaps them fo
     [topicId]: targetAction,
     [intoTopicId]: sourceAction,
   });
+});
+
+it("merges an accepted topic only into another accepted one, and drops its plan item", async () => {
+  await seedSearch("alpha", "beta", "gamma");
+  await build();
+  const [alpha, beta, gamma] = [
+    await idOf("alpha"),
+    await idOf("beta"),
+    await idOf("gamma"),
+  ];
+  await addAction("alpha");
+  await addAction("beta");
+  await ContentPlanRepository.acceptTopics(
+    projectId,
+    [
+      { topicId: alpha, actionId: "action-alpha" },
+      { topicId: beta, actionId: "action-beta" },
+    ],
+    "2026-03-10",
+    NOW,
+  );
+  expect(await db.select().from(contentPlanItems)).toHaveLength(2);
+
+  await expect(
+    update({ type: "merge", topicId: alpha, intoTopicId: gamma }),
+  ).rejects.toMatchObject({ code: "CONFLICT" });
+
+  await update({
+    type: "merge",
+    topicId: alpha,
+    intoTopicId: beta,
+    keepActionId: "action-beta",
+  });
+  expect(
+    (await db.select().from(contentPlanItems)).map((i) => i.topicId),
+  ).toEqual([beta]);
 });
 
 it("keeps every decision through a Search Console refresh and the next build", async () => {

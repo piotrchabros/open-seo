@@ -40,6 +40,8 @@ export type CandidateSource = {
   schemaRecommendationId: string | null;
   auditId: string | null;
   issueType: string | null;
+  /** Only a topic source has one. */
+  topicId?: string;
 };
 
 export type CandidateTarget = {
@@ -141,6 +143,8 @@ export function isSourceRemoved(source: StoredSource): boolean {
       return source.schemaRecommendationId === null;
     case "audit_issue":
       return source.auditId === null;
+    case "topic":
+      return source.topicId === null;
     default:
       return false;
   }

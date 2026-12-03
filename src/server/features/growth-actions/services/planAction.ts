@@ -221,6 +221,7 @@ function sourceChanges(
       schemaRecommendationId: verdict.schemaRecommendationId,
       auditId: verdict.auditId,
       issueType: verdict.issueType,
+      topicId: verdict.topicId ?? null,
       lastSeenAt:
         verdict.seenAt > source.lastSeenAt ? verdict.seenAt : source.lastSeenAt,
     });

@@ -745,6 +745,7 @@ async function listForRules(projectId: string) {
       publicationUrl: contentItems.publicationUrl,
       publishedAt: contentItems.publishedAt,
       indexState: contentItems.indexState,
+      updatedAt: contentItems.updatedAt,
     })
     .from(contentItems)
     .where(eq(contentItems.projectId, projectId));

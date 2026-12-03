@@ -5,7 +5,10 @@ import {
   type BillingCustomerContext,
 } from "@/server/billing/subscription";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
+import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
+import { refillCalendar } from "@/server/features/content-plan/services/planRefill";
+import { toPlanItem } from "@/server/features/content-plan/services/planView";
 import { buildTopicBrief } from "@/server/features/content-plan/services/topicBrief";
 import { planTopicBuild } from "@/server/features/content-plan/services/topicBuildPlan";
 import { applyTopicAction } from "@/server/features/content-plan/services/topicDecisions";
@@ -167,12 +170,13 @@ async function marketOf(projectId: string): Promise<Market> {
 
 async function loadPlan(projectId: string) {
   const market = await marketOf(projectId);
-  const [topics, keywords, sources, pages, days] = await Promise.all([
+  const [topics, keywords, sources, pages, days, items] = await Promise.all([
     repo.listTopics(projectId),
     repo.listKeywords(projectId, market),
     repo.listSources(projectId),
     repo.listPages(projectId),
     repo.getCannibalizationDays(projectId),
+    ContentPlanRepository.listItems(projectId),
   ]);
   return {
     market,
@@ -181,6 +185,7 @@ async function loadPlan(projectId: string) {
     sourcesByKeyword: groupBy(sources, (s) => s.keywordId),
     pagesByKeyword: groupBy(pages, (p) => p.keywordId),
     days,
+    itemByTopic: new Map(items.map((i) => [i.topicId, toPlanItem(i)])),
   };
 }
 
@@ -197,6 +202,7 @@ function planTopicRow(
     keywords,
     keywords.flatMap((k) => plan.sourcesByKeyword[k.id] ?? []),
     cannibalizedKeywords(pages).size > 0,
+    plan.itemByTopic.get(topic.id) ?? null,
   );
 }
 
@@ -329,6 +335,7 @@ async function refreshSearchData(input: {
   const { state } = await collectSearch(projectId, market, window, false);
   if (state !== "ok") return { refreshed: false };
   await scoreTopics({ projectId, market, window, searchRead: true });
+  await refillCalendar(projectId);
   return { refreshed: true };
 }
 
@@ -361,6 +368,7 @@ async function updateTopic(input: {
     action,
   );
   if (rescore.length > 0) await rescoreTopics(projectId, market, rescore);
+  if (action.type === "merge") await refillCalendar(projectId);
   const plan = await loadPlan(projectId);
   return {
     topics: plan.topics

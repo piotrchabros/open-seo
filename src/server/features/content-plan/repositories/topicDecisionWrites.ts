@@ -4,6 +4,7 @@ import { isUniqueViolation } from "@/db/isUniqueViolation";
 import { runBatch } from "@/db/runBatch";
 import {
   contentKeywordSources,
+  contentPlanItems,
   contentTopicKeywords,
   contentTopics,
   growthSettings,
@@ -235,7 +236,7 @@ export async function mergeTopics(
   const asRead = (topic: StoredTopic) =>
     and(
       row(topic.id),
-      isOpen,
+      eq(topics.status, topic.status),
       topic.actionId === null
         ? isNull(topics.actionId)
         : eq(topics.actionId, topic.actionId),
@@ -277,6 +278,15 @@ export async function mergeTopics(
             .where(and(row(target.id), found(tx, merged))),
         ]
       : []),
+    tx
+      .delete(contentPlanItems)
+      .where(
+        and(
+          eq(contentPlanItems.projectId, projectId),
+          eq(contentPlanItems.topicId, source.id),
+          found(tx, merged),
+        ),
+      ),
     tx
       .update(topics)
       .set({ editedByUser: true, updatedAt: now })

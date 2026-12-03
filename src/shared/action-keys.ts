@@ -22,6 +22,9 @@ export const actionKeyContentPrompt = (promptId: string) =>
 export const actionKeyContentItem = (itemId: string) =>
   `content:item:${itemId}`;
 
+export const actionKeyContentTopic = (topicId: string) =>
+  `content:topic:${topicId}`;
+
 export const actionKeyOptimize = (urlKey: string | null, itemId: string) =>
   urlKey ? `optimize:page:${urlKey}` : `optimize:item:${itemId}`;
 

@@ -26,8 +26,8 @@ type Creation = { actor: ActionActor; reason: ActionEventReason };
 
 // D1 caps a statement at 100 bound parameters. An action binds up to 35.
 const ACTIONS_PER_INSERT = 2;
-// A source binds 11.
-const SOURCES_PER_INSERT = 9;
+// A source binds 12.
+const SOURCES_PER_INSERT = 8;
 const NEW_ACTIONS_PER_BATCH = 44;
 
 /** A bound value in a SELECT list, which Postgres cannot type from a column. */
@@ -95,6 +95,7 @@ export function insertSource(
           auditId: textValue(source.auditId),
           issueType: textValue(source.issueType),
           lastSeenAt: textValue(source.seenAt),
+          topicId: textValue(source.topicId ?? null),
         })
         .from(growthActions)
         .where(atEvent(actionId, eventId)),
@@ -151,8 +152,9 @@ function insertNewSources(
       source.auditId,
       source.issueType,
       source.seenAt,
+      source.topicId ?? null,
     ].map((value) => sql`cast(${value} as text)`);
-    // The position is no parameter: nine rows already bind 99.
+    // The position is no parameter: eight rows already bind 96.
     return sql`(${sql.join([...row, sql.raw(String(position))], sql`, `)})`;
   });
   const column = <T = string>(n: number) =>
@@ -176,12 +178,13 @@ function insertNewSources(
           auditId: column<string | null>(9),
           issueType: column<string | null>(10),
           lastSeenAt: column(11),
+          topicId: column<string | null>(12),
         })
         .from(growthActions)
         .innerJoin(sql`(VALUES ${sql.join(values, sql`, `)}) AS v`, sql`true`)
         .where(eq(growthActions.id, sql`v.column2`))
         // Not by key: Postgres may collate it differently from the caller.
-        .orderBy(sql`v.column12`),
+        .orderBy(sql`v.column13`),
     )
     .onConflictDoNothing();
 }

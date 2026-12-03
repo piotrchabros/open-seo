@@ -1,3 +1,5 @@
+import { sortBy } from "remeda";
+
 export type CalendarItem = {
   id: string;
   name: string;
@@ -10,12 +12,7 @@ export type CalendarItem = {
   usesSlot: boolean;
 };
 
-const compareItems = (a: CalendarItem, b: CalendarItem) =>
-  b.score - a.score ||
-  (a.name < b.name ? -1 : a.name > b.name ? 1 : 0) ||
-  (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-
-/** New due dates (YYYY-MM-DD) of the items that are not fixed, by id. Pure. */
+/** New due dates (YYYY-MM-DD) of the items that are not fixed, by id. `perMonth` is at least 1. */
 export function fillCalendar(
   items: CalendarItem[],
   perMonth: number,
@@ -28,8 +25,12 @@ export function fillCalendar(
     const month = item.dueDate.slice(0, 7);
     used.set(month, (used.get(month) ?? 0) + 1);
   }
-  const rest = items.filter((item) => !item.fixed).sort(compareItems);
-  if (perMonth <= 0) return result;
+  const rest = sortBy(
+    items.filter((item) => !item.fixed),
+    [(item) => item.score, "desc"],
+    (item) => item.name,
+    (item) => item.id,
+  );
 
   let year = Number(today.slice(0, 4));
   let monthIndex = Number(today.slice(5, 7)) - 1;

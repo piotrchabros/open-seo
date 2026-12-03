@@ -41,7 +41,11 @@ describe("fillCalendar", () => {
   it("gives the same dates for the same input, whatever the order", () => {
     const items = [item("b"), item("a"), item("c", { score: 50 })];
     const first = fillCalendar(items, 2, "2026-12-28");
-    const second = fillCalendar([...items].reverse(), 2, "2026-12-28");
+    const second = fillCalendar(
+      [items[2], items[1], items[0]],
+      2,
+      "2026-12-28",
+    );
     expect([...second]).toEqual([...first]);
     expect(first.get("c")?.slice(0, 7)).toBe("2026-12");
     expect(first.get("b")?.slice(0, 7)).toBe("2027-01");

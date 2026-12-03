@@ -3,12 +3,16 @@ import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { refreshRecommendationsQuietly } from "@/server/features/content/services/contentRecommendations";
 import { ContentService } from "@/server/features/content/services/ContentService";
+import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
+import { ContentTopicService } from "@/server/features/content-plan/services/ContentTopicService";
+import type { StoredTopic } from "@/server/features/content-plan/types";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
 import { RECHECKABLE_STATUSES } from "@/server/features/growth-actions/repositories/growthActionRecheckWrites";
 import type { ActionActor } from "@/server/features/growth-actions/types";
 import { IndexNowService } from "@/server/features/indexnow/services/IndexNowService";
 import { SchemaMarkupService } from "@/server/features/schema-markup/services/SchemaMarkupService";
 import { AppError } from "@/server/lib/errors";
+import { CONTENT_MAX_BRIEF_CHARS } from "@/types/schemas/content";
 import { startGrowthJob } from "@/server/workflows/growthJobs";
 import { listPageItems } from "./actionPageItems";
 import { settleRecheck } from "./actionRecheckJob";
@@ -50,6 +54,25 @@ async function markStarted(
   });
 }
 
+/** The topic the action belongs to, following merges; a loop ends the walk. */
+async function topicOf(
+  projectId: string,
+  { action, sources }: Detail,
+): Promise<StoredTopic | undefined> {
+  const topics = await ContentTopicRepository.listTopics(projectId);
+  let topic =
+    topics.find((t) => t.actionId === action.id) ??
+    topics.find((t) => sources.some((s) => s.topicId === t.id));
+  const seen = new Set<string>();
+  while (topic?.mergedIntoTopicId && !seen.has(topic.id)) {
+    seen.add(topic.id);
+    const next = topics.find((t) => t.id === topic?.mergedIntoTopicId);
+    if (!next) break;
+    topic = next;
+  }
+  return topic;
+}
+
 /**
  * The action's content item, created on first use without a model call. Of
  * two concurrent starts one item stays, and both return it.
@@ -74,17 +97,36 @@ export async function startActionContent(input: {
   }
   assertActive(detail);
 
+  // Before createItem, so a failing brief leaves no item.
+  const topic = await topicOf(projectId, detail);
+  const brief = topic
+    ? (
+        await ContentTopicService.getTopic({
+          projectId,
+          organizationId: customer.organizationId,
+          topicId: topic.id,
+        })
+      ).brief.markdown
+    : undefined;
+
   const { itemId } = await ContentService.createItem(
     {
       customer,
       ...(type === "content"
-        ? await articleSource(projectId, detail)
+        ? await articleSource(projectId, detail, topic)
         : await optimizeSource(projectId, detail)),
     },
     { forAction: true },
   );
   let winner: string | null = null;
   try {
+    if (brief)
+      await ContentService.saveStep({
+        customer,
+        itemId,
+        step: "brief",
+        briefMarkdown: brief.slice(0, CONTENT_MAX_BRIEF_CHARS),
+      });
     winner = await GrowthActionRepository.claimContentItem(
       projectId,
       actionId,
@@ -105,11 +147,18 @@ export async function startActionContent(input: {
   return { itemId: winner };
 }
 
-async function articleSource(projectId: string, { action, targets }: Detail) {
+async function articleSource(
+  projectId: string,
+  { action, targets }: Detail,
+  topic: StoredTopic | undefined,
+) {
   const promptId = targets.find((target) => target.promptId)?.promptId;
   if (promptId && (await ContentRepository.getPromptText(projectId, promptId)))
     return { origin: "prompt" as const, promptId };
-  return { origin: "title" as const, title: action.title };
+  return {
+    origin: "title" as const,
+    title: (topic?.name ?? action.title).slice(0, 200),
+  };
 }
 
 async function optimizeSource(projectId: string, { sources, targets }: Detail) {

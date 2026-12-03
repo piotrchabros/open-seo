@@ -80,6 +80,7 @@ export function toTopicRow(
   keywords: StoredKeyword[],
   sources: StoredSource[],
   cannibalized: boolean,
+  plan: ContentTopicRow["plan"],
 ): ContentTopicRow {
   const sourcesByKeyword = groupBy(sources, (s) => s.keywordId);
   const withPosition = keywords.filter(
@@ -146,6 +147,7 @@ export function toTopicRow(
     searchTo: keywords.find((k) => k.searchTo)?.searchTo ?? null,
     sources: [...merged.values()],
     cannibalized,
+    plan,
   };
 }
 
