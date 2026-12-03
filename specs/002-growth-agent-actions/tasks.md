@@ -1028,6 +1028,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
   - Coverage X of Y is answers with at least one row ÷ answered answers, per engine. Prompt, engine and date come from joins. Google AI Overview and AI Mode start as unsupported.
 - [x] T134 [US8] (F2) Add the query to a topic in `src/server/features/content-plan/services/ContentTopicService.ts`, and read `ai_fan_out_queries` in the `collect-stored` step of `src/server/features/content-plan/services/topicBuildJob.ts`. Implements FR-310, FR-404 and R15, R17. Depends on T133.
   - The query becomes one `content_topic_keywords` row with source `fan_out`, joined to a matching topic or opening a new one with origin `fan_out`. The unique index on `(project_id, keyword)` makes a second add return `alreadyAdded: true`. The calendar is not touched.
+  - Approved by the user on 2026-12-03: a build reads fan-out queries from the last 90 days and stops collecting them once the project holds 500 fan-out keywords (`FAN_OUT_DAYS` and `MAX_FAN_OUT_KEYWORDS` in `src/server/features/content-plan/services/topicFanOut.ts`).
 - [x] T135 [US8] (F2) Add tests in `src/server/features/ai-visibility/services/aiFanOut.test.ts`. Covers FR-402, FR-404, FR-406 and SC-010. Depends on T134.
   - One of two answers with queries gives coverage 1 of 2. An unsupported engine is labelled and never counted as 0. Two adds leave one keyword with source `fan_out`.
 - [x] T136 [US8] (F2) Add two server functions in `src/serverFunctions/fanOut.ts`. Implements FR-004, FR-403 and FR-404. Depends on T134.
