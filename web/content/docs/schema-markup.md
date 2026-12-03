@@ -12,7 +12,7 @@ Open **Schema** in the project sidebar, under My Site. A stepper at the top show
 1. **Check.** Choose **Single page** or **Whole site**, then click **Check page** or **Check site**. The URL starts as `https://` plus your project's domain.
 2. **Generate.** Each recommendation in the **Recommendations** table has a **Generate** button. It opens a dialog titled "{Type} markup" with a `<script type="application/ld+json">` block, numbered instructions, **Copy code**, and **Download**.
 3. **Deploy.** Paste the code into your site yourself. OpenSEO doesn't connect to your CMS or publish anything. For site-wide markup (Organization and WebSite), paste it into the `<head>` of every page or into your site template. For page markup, paste it into the `<head>` of that page. For an Article, add the `author` and `datePublished` properties before you publish.
-4. **Re-check.** After you publish, click **Mark deployed**. OpenSEO re-checks the page right away and shows "Re-check started". The recommendation becomes **Resolved**, or goes back to **Deploy** if the markup still isn't there.
+4. **Re-check.** After you publish, click **Mark deployed**. OpenSEO re-checks the page right away and shows "Re-check started". The recommendation becomes **Resolved**, or goes back to **Deploy** if the markup still isn't there. Marking a Schema action done in [Actions](/docs/actions) starts no re-check, unlike **Mark deployed**.
 
 Re-checks use no credits and aren't counted against any allowance.
 
@@ -43,7 +43,7 @@ A page re-check also reads your home page, so site-wide markup you put only on t
 
 The check validates the markup it finds against a list of required and recommended properties for these types: Organization, LocalBusiness, WebSite, WebPage, BreadcrumbList, FAQPage, HowTo, Article, BlogPosting, NewsArticle, Product, and Service. A page is **OK** even when only recommended properties are missing. Other types are listed in the results but not validated.
 
-The row menu on each recommendation has **View code**, **Download**, and **Dismiss**. A dismissal is permanent for that type on that page.
+The row menu on each recommendation has **View code**, **Download**, and **Dismiss**. A dismissed recommendation stays dismissed while the markup still fails. If the markup later passes, it becomes **Resolved**, and a later failure raises a new recommendation.
 
 ## Generated markup
 

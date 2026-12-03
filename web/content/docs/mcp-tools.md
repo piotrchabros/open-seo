@@ -42,14 +42,18 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Run a [brand analysis](/docs/brand-analysis) (uses credits and counts against your monthly allowance) and read a saved one (free, no credits).
 - List [knowledge base](/docs/knowledge-base) documents and add text or URL documents. Listing is free; automatic tagging of added documents uses credits.
 - Create, rename, move (between the shared and project base), trash and restore knowledge catalogs. File upload stays in the app.
-- List the growth actions OpenSEO suggests for a project, filtered by type, status or theme, and read one in full with its reason, steps and history (free, no credits).
-- Add your own growth action, and change the status, text, rating, due date or assignee of one or more actions (free, no credits). On an outreach action you can also save the draft message; OpenSEO never sends it. Marking schema work done records it as deployed and awaiting a re-check, and starts no check.
-- Run the next step of a growth action: submit its pages for indexing, or re-check whether a technical or schema problem is fixed. Submitting and schema re-checks show the effect first and only run when you pass `confirm: true`. It's free, except that on hosted OpenSEO a schema re-check may use credits when a page needs JavaScript rendering.
+- List the [growth actions](/docs/actions) OpenSEO suggests for a project, filtered by type, status, theme or search text (`list_actions`), and read one in full with its reason, steps and history (`get_action`). Free, no credits.
+- Add your own growth action (`create_action`), and change the status, text, rating, due date or assignee of one or more actions (`update_action`). Free, no credits. On an outreach action you can also save the draft message; OpenSEO never sends it. Marking schema work done records it as deployed and awaiting a re-check, and starts no check.
+- Run the next step of a growth action (`run_action_step`): submit its pages for indexing, or re-check whether a technical or schema problem is fixed. Submitting and schema re-checks show the effect first and only run when you pass `confirm: true`. It's free, except that on hosted OpenSEO a schema re-check may use credits when a page needs JavaScript rendering.
+- Read what changed in AI visibility, AI citation rate, Search Console clicks, impressions and position, and tracked rank 2, 4 and 8 weeks after an action was done (`get_action_impact`, free, no credits). The change doesn't prove that the action caused it.
 - List [content studio](/docs/content-studio) recommendations and articles, and read an article's status, citation count and latest Markdown (free, no credits).
 - Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
 - Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).
 - Optimize an existing page or pasted text into a draft. It uses credits and one article from your monthly allowance, like writing one.
-- Add an article's proposed prompt to AI visibility tracking, creating a tracker if none exists.
+- Add an article's proposed prompt to AI visibility tracking. If the project has no tracker, this creates one with weekly paid checks.
+- Build [content topics](/docs/content-studio#topics) from your Search Console queries, keywords and competitors (`build_content_topics`). Without `maxCostUsd` it only returns the estimate; the build uses credits for keyword data and topic grouping, and runs in the background.
+- Read topics with their recommendation, score, volume and difficulty (`get_content_topics`, free, no credits). Pin, reject, rename, merge or split topics and move keywords between them (`update_content_topic`, free, no credits).
+- Accept topics into the [content plan](/docs/content-studio#plan), set due dates and authors, and change articles per month (`update_content_topic`). Read the plan by due date with status and linked article (`get_content_plan`). Free, no credits.
 - Turn a [brand analysis](/docs/brand-analysis) gap topic into a content recommendation (free, no credits).
 - Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
 - Read [AI ads](/docs/ai-ads) data (free, no credits).

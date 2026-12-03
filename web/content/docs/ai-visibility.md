@@ -24,7 +24,7 @@ Open **Citations** in Prompt Tracking and choose **Brand check**. It covers page
 
 OpenSEO reads lists and directories after a tracking run, or when you select **Check pages**. It looks for your brand and your tracked competitors. The check is free and does not render JavaScript. A page it can't read shows "Could not be checked", which doesn't mean your brand is missing.
 
-When a list or directory names a competitor but not you, an Outreach action appears in **Actions**. It shows the page, the check date and the answers that cite it, with a message you can edit and copy. OpenSEO never sends the message. Lists that load more entries on demand can't be read in full, so look at the page before you write.
+When a list or directory names a competitor but not you, an Outreach action appears in [**Actions**](/docs/actions#outreach). It shows the page, the check date and the answers that cite it, with a message you can edit and copy. OpenSEO never sends the message. Lists that load more entries on demand can't be read in full, so look at the page before you write.
 
 ### Overview and Answers
 

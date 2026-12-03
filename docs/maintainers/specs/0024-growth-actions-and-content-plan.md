@@ -1,0 +1,177 @@
+# Growth actions and the content plan
+
+The AI visibility growth suite and the site audit, schema and content tools each find things worth doing. Before this feature every finding lived on its own page with its own status. Growth actions put them in one list of work per project: keep or dismiss a proposal, assign it, take the next step, and later see whether the numbers moved. The content plan builds on the same list. It groups keyword demand into topics, lets a person accept topics, and spreads the accepted ones over a calendar of articles.
+
+Each capability is a page in the app, and most have matching agent tools. The sections below cover the foundations the actions share, then each capability in turn. Work that has not shipped is listed at the end.
+
+## Shared foundations
+
+### Identity and duplicates
+
+An action is keyed by the problem and its target, not by the thing that reported it. The key is built in one place and has a fixed form per kind of work: content for a prompt, optimize for a page, indexing for a page, schema type for a page or the site, technical issue type for a host, outreach for a cited page. Page keys drop the scheme, `www`, the hash, trailing slashes and tracking parameters, and own pages are first followed through the latest audit's redirects and canonical tags. Each source row maps to exactly one action. When several sources report the same problem on the same target, they attach to one action, and sources never move to another. A person or an agent creating an action whose key exists gets the existing action back and an "already exists" flag.
+
+One action per source row would show the same problem two or three times. Fuzzy or model matching is not repeatable. One action per page would hide separate problems on the same page.
+
+### Import
+
+The list is computed from the existing source tables, which stay the source of truth. A sync reads them, works out the candidate actions and writes only the differences, so it is idempotent. It runs before every list or detail read in the app and over MCP, right after a person changes a source (closing a content recommendation, dismissing or deploying a schema recommendation), and once a day for projects that have kept, finished or dismissed actions. A sync calls no model and buys nothing.
+
+Hooks in each background job were rejected because they spread wiring over five workflows, still need a backfill for existing projects, and would pull action code into the lean audit worker. A daily job alone leaves lists stale. Database triggers are not portable between SQLite and Postgres.
+
+Known limit: a problem that is resolved and returns between two syncs is not seen as a return.
+
+Not every source in the original design is imported. Today the importers cover content recommendations, schema recommendations, completed site audits, checked cited pages and accepted content topics. AI visibility gaps and drops, readiness failures, bot errors, brand statements and setup suggestions are not imported yet. The Facts type exists, but only a person or an agent creates those actions.
+
+### Lifecycle
+
+An action is Proposed, Open, In progress, Done, Measured, Dismissed or No longer applies. A person moves it with a few buttons: keep or dismiss a proposal, start, mark done, move back, dismiss, reopen. The system also moves actions: a proposal whose problem is gone becomes No longer applies, a kept action whose problem was solved becomes Done, and an action whose solved problem is found again returns.
+
+Every change is one conditional write. It updates the status only if the action is still in the status the caller saw, and records the history event in the same write. If the guard matches nothing, another change won. The caller re-reads, retries once from the new status if the move is still legal, and otherwise reports the action as skipped without failing the call. Last write wins would lose history, and row locks are not available on every database the app runs on.
+
+### Two-way status
+
+Closing an action is mirrored to the content or schema recommendation it came from, and closing the recommendation closes the action, so the two views cannot disagree. A recommendation that a person closed is reopened when the action is reopened. One that a refresh closed stays closed, so the next refresh cannot undo the reopen.
+
+For content, solved means published. For schema, marking the action done records that markup was deployed and shows "Deployed, awaiting re-check". It starts no check, unlike Mark deployed on the Schema page, which re-checks at once. A person closing a source is not the same as a solved problem, so each source row carries a state: still reported, closed by a person, resolved, or withdrawn (no longer reported but not solved). When all sources are resolved, a kept action is completed with "Resolved automatically" and a proposal becomes No longer applies. When sources are only withdrawn, a kept action stays and is labelled "No longer reported".
+
+A single status table for all sources would replace the sources of truth. A one-way sync would let the two lists drift.
+
+### Scoring and returns
+
+Opportunity is ranked by fixed rules, never by a model. Three factors in the range 0 to 1 are combined with fixed weights: demand, gap to the leader and business value. A missing factor takes a neutral value and lowers a confidence term, and a small sample lowers it further, so thin data ranks lower than the same values with full data. The opportunity maps to High, Medium or Low by absolute thresholds, and an effort factor adjusts the score used for ordering. Absolute thresholds mean an action's level does not change because unrelated rows changed.
+
+Search Console feeds the score only of actions backed by a content topic, through the topic's demand. Other actions do not use Search Console or Google Analytics yet. Their demand and gap come from answer data, prompt priority, audit severity and page counts, and the business factor uses prompt priority and the project's key pages. Missing factors read as neutral.
+
+A dismissed action comes back to Review only when its solved problem returns, or when its opportunity rises at least one level above what it was when dismissed. A Done or Measured action returns to Open only when a problem that was really solved is detected again. Still being detected without a prior resolution never reopens anything, and the row only shows "Still detected". Actions backed by a content topic do not return from Dismissed because of a topic's score.
+
+A person's edits to the title, theme, reason and steps, or to opportunity and effort, are kept in later refreshes, while the score, evidence and targets keep updating.
+
+Percentile scoring was rejected because levels would move when unrelated rows changed. Letting a model rank was rejected because it is not repeatable and cannot be explained from the evidence.
+
+### Evidence and deletion
+
+Each action stores a short snapshot of its evidence: label, value, period, sample size, and whether the value is measured or estimated. Links back to the source row or the answer are optional, so deleting an audit or an answer does not delete finished work. A link that has been lost is shown as Removed. Targets keep a label snapshot as well. Cascading deletes would lose history, ids without foreign keys would break normalization, and a JSON snapshot of the whole source would be hard to query.
+
+### Assignees
+
+The people an action can be assigned to depend on how the install authenticates. Hosted and password installs use organization members, Every App uses the gateway's member list, and Cloudflare Access and local installs use the installation's accounts. The assignee is validated on write and stored without a foreign key, because an Every App member may not have an account row yet. When a member list loads successfully, people who left are cleared from their actions. A failed load clears nobody. The gateway's team call was rejected because it refuses on Every App and exposes pending invitations. A foreign key to the member table does not exist in two of the modes.
+
+### Untrusted text and paid runs
+
+Pages, answers and competitor text are untrusted. Where a model is used, it returns only structured text fields, receives no tools, and is told that everything it reads is data. Numbers shown in the app come from stored evidence, never from model text. An agent with tools was rejected as an injection risk and as not repeatable.
+
+Every paid run shows an estimate first. The person confirms an upper limit, the run checks the limit before each purchase, and a run that reaches the limit or runs out of credits stops and keeps the partial result. If the price has risen since the estimate was shown, the new price is shown and nothing starts. Paid steps run once and are never retried, since a lost reply may have been charged. Free steps retry normally.
+
+### Agent confirmation
+
+Free status changes over MCP need no confirmation. A step that is externally visible or may spend money previews its effect when called without `confirm: true`, and acts only when called again with it. Paid runs also take a cost limit. Bulk keep in the app is not treated as a confirmation. MCP elicitation was rejected because many clients do not support it. The older tools keep their existing contract so agents already using them do not break.
+
+## Actions page
+
+The page has four tabs: Review for proposals, Tasks for kept work, Issues for audit findings and Impact for results. Reading it is free and needs no model key.
+
+Review groups proposals by theme, best opportunity first, with search and filters, keep and dismiss per item, per theme and for the filtered list, and an evidence panel per item that shows the factors behind the rank. Keeping acts at once. Dismissing a group or everything asks first.
+
+Tasks is a table with status, assignee and due date edited in the row, a side panel with the next step, history and evidence, and a form to create or edit an action. Creating checks the key first, so an existing action is opened instead of duplicated. Opportunity and assignee filters and sorting run in the app on the loaded list, and the agent list tool does not offer them.
+
+## Audit issues
+
+The newest completed audit per start host is the source. There is one action per issue type and host, with the page count from a grouped query, and up to 25 affected pages saved on the action. Page lists are read live from the audit. Audits finish in a separate lean worker, so no action code runs there and the action layer reads audit data as it is.
+
+An issue missing from a newer audit counts as resolved only if that audit proves it: it is complete, for the same host, did not stop early, excluded no paths, read at least one page, and met no blocked, failed or server error pages and no suspected need for JavaScript rendering. Otherwise nothing changes. A source ignores audits older than its last sighting, so deleting the newest audit revives nothing and one host never hides another.
+
+The Issues tab lists the same audits as a table, with severity, host, page count, the linked action and a CSV export. One action per page was rejected because it floods the list. Copying issue rows would leave stale duplicates.
+
+## Next steps and re-checks
+
+Each type has one next step.
+
+- Content and Optimize start an article from the linked prompt, topic or page and open the wizard. Starting is free and writing is paid. Starting twice leaves one article, because the claim on the action's article is conditional.
+- Technical lists the affected pages with a fix instruction and a re-check.
+- Schema opens the Schema page, or a generation form prefilled for the type, and offers a re-check.
+- Indexing lists every URL and submits them through IndexNow and, for articles, Search Console inspection.
+- Facts shows the person's statement, the closest stored answer that names the brand for the linked prompt, and its sources, so the person can correct the sources and mark the action done. A comparison against brand analysis results is not built.
+- Outreach has its own panel, described below.
+
+A technical re-check fetches the affected pages and runs the same page checks the audit runs, without a crawl. It is allowed only for an explicit list of issue types that one page can decide, and only up to 50 pages. It is not offered when the audit rendered JavaScript. If no page reports the problem, the action is done. If some do, the status is unchanged and the count is shown. If a page cannot be read, nothing is proven: the status is unchanged and the reason is shown. Redirects and script-built pages count as unreadable. For error pages, a redirect to a working page counts as fixed. If the audit changes while the re-check runs, the re-check fails. Other issue types point the person to a new site audit, whose sync decides.
+
+A schema re-check asks first, because a page that needs JavaScript rendering may use rendering credits on hosted installs.
+
+A full audit per re-check would be slow, and trusting the person's word would remove the point of the check.
+
+## Cited pages and outreach
+
+The Citations tab of Prompt Tracking has a Brand check view. Cited pages are classified without a model, and the first matching rule wins:
+
+1. Own and competitor domains, and known social, video, encyclopedia and forum hosts, are Other.
+2. A host in a maintained directory list is a Directory.
+3. A title that reads like a "top N", "best" or ranking list, in English, Polish, German, Spanish, French or Italian, is a Listicle.
+4. A path that only looks like a list or directory stays Unknown until a page check finds repeated item headings or many distinct external domains.
+
+Only pages cited in at least two answers over 90 days are considered, up to 200. A person can change a class, and the choice is never overwritten. Other and Unknown share one label in the app.
+
+The page check is free. It fetches with the same safeguards as readiness audits, converts the page to text and looks for the brand and each tracked competitor, counting a link to the brand's domain as a mention. A page that cannot be fetched, is built by script, or is too large is reported as could not be checked. Brand missing is only reported when the page was read in full. Pages are never rendered, because that could cost credits. It runs after tracking runs and on demand, at most 25 pages at a time, and rechecks pages after 30 days. Automatic checks cover lists, directories and list-like addresses. Other unknown pages are only read on request.
+
+An Outreach proposal exists for a listicle or directory that was checked, names at least one tracked competitor and leaves the brand out. If a later check finds the brand, the action completes. If no answer cites the page for 90 days or its class changes, a proposal is withdrawn and a kept action stays.
+
+The panel shows the page, the last check, the competitors, recent answers citing it, and an editable message. The message starts from a template, in Polish for Polish projects and in English otherwise, and works with no key. A person can also ask a model for a draft. It is one paid call with no retry, limited in length, in the project language, and it replaces the current text after confirmation. The model receives the brand, the page address, title and domain, the competitors and the business overview and positioning. It does not receive the page's text. The app never sends the message. The person copies it and sends it.
+
+Classifying with a model is not repeatable. A search results or backlink provider would add paid calls the feature does not need.
+
+## Impact
+
+When an action becomes Done, by hand or automatically, and it has a prompt, page or keyword target, the app records starting values. Actions finished before this existed have none. Checkpoints follow at 2, 4 and 8 weeks. Each compares the same number of UTC days on both sides: the days ending on the completion day against the days starting on the next day. Reopening an action and finishing it again starts a new baseline, and the old one shows as an earlier completion.
+
+| Target | Metrics | Source |
+|---|---|---|
+| Prompt | Visibility and citation rate | Stored answers, only from engines that answered in both periods |
+| Page | Clicks, impressions, average position | Search Console |
+| Keyword | Tracked rank | Rank checks in the tracker of the project's own domain |
+
+Each side needs a minimum amount of data, otherwise the checkpoint closes as Not enough data with a plain reason: too few answers, too few impressions, no rank check on one side, Search Console not connected or not reachable, the target was removed, or the action was reopened. Missing values are shown as missing and never as zero. Branded prompts have no visibility value. Google Analytics is not used.
+
+Prompt and keyword starting values are written with the completion, so later retention or disconnection cannot remove them. Search Console data lags, so its starting values are marked provisional and are refreshed when the completion day is a few days old. A daily job reads the values when a checkpoint is due, one day after the window for prompts and keywords and a few days after for pages. It is free and never starts a paid collection. If Search Console is not connected on the due day, that page checkpoint closes for good, and connecting later does not reopen it. Other Search Console failures retry daily for a week. The first compared checkpoint moves the action from Done to Measured, and later checkpoints are still added.
+
+The page says what it shows: the change after the action, over equal periods before and after, and that other changes can affect the values too. It never claims cause, and it uses no colors or arrows that imply one.
+
+A single fixed window was rejected because a tracker that runs monthly would rarely have data in it. Computing the before values later would lose them if the data was pruned or disconnected.
+
+## Content topics
+
+Topics group keywords into things worth writing about. The inputs are Search Console queries, saved keywords, Prompt Research keywords, competitor keywords and collected fan-out queries. Keyword data, difficulty and intent come from the keyword metrics cache the app already has, and Search Console values are stored on the topic's keywords. Both are shown with their own date and are never added together. A model only groups keywords. It never supplies volume, difficulty or position, and every number is shown from stored data or as "no data".
+
+A build is a background job with an estimate shown first, as described under paid runs. It collects Search Console queries and pages, adds stored keywords, buys keyword data for competitors and for keywords with no current metrics, sets aside keywords that should not become topics, groups, scores and saves. Keyword data younger than 30 days is not bought again, and a keyword the provider omitted is recorded so it is not bought again. A build is not resumed. A new build is the resume, because saved data is reused. Partial builds are kept and say why they ended: cost limit, credits, a data source failed or the grouping model failed. A job that dies is taken over the next time the topics are read or a build is started.
+
+Keywords that should not become topics are set aside with a reason the person can see and recover: competitor brand, own brand, off the offer, or set aside by the person. Grouping without a model key uses a simple rule on word stems, intent and the page that already ranks, and is labelled Simple grouping. With a key, batches of keywords go to a model together with the existing topic names, and invalid output falls back to the rule. A custom model base URL forces Simple grouping. Both modes can give different topics. The mode is stored and shown.
+
+Each topic gets a recommendation by rule: skip when the best own page already ranks at position 3 or better with no competing pages, optimize when an own page has impressions, new page when there is none. Several own pages with impressions for the same query count as competing. The score combines demand, difficulty, competitor gap, fit to the offer and AI visibility, adjusted by confidence, with neutral values for missing data. Demand is the larger of normalized volume and normalized impressions rather than their sum.
+
+A person's decisions win over any rebuild. Pinned, rejected, accepted, merged and edited topics, and keywords a person placed, are left alone. A build may add new keywords to decided topics. It regroups only keywords the rules placed in undecided topics, so a keyword the model already placed is not paid for again.
+
+A second metrics cache would give two places to decide freshness. Clustering by SERP overlap needs a paid SERP per keyword. Embeddings add a dependency and a cost for little gain over the rules.
+
+Known limits: the model bound per grouping call is an enforced upper limit, not a measured one. On hosted installs a build is refused only when the balance is already used up, and it stops when credits run out, rather than being refused when the balance is below the estimate. Competitor keywords and volumes need the keyword data provider, and competitor keywords need a supported market.
+
+## Plan and calendar
+
+Accepting a topic creates a plan item and exactly one action, Content or Optimize. If an action for the same work exists, it is linked and keeps its status, except that a Proposed action becomes Open. Accept is refused if that page's action already belongs to another topic, and the person merges the topics instead. Accepted topics merge only into other accepted topics. When two topics that both have an action are merged, the caller says which action to keep. The source topic stays stored as merged into the target, so its history is kept and later builds do not bring it back.
+
+The calendar has a monthly capacity. Items a person placed and items whose article was started stay where they are. The rest are ordered by score and put in the first month from the current one with a free slot, with dates spread evenly through the month. This runs on accept, un-accept, merge and capacity change, and after a topic build or a Search Console refresh. The fill is a pure function of the plan, which keeps it simple to reason about.
+
+Plan status is not stored. It is derived from the action and the article: Planned, Writing, Ready, Published or Dropped. Publishing completes the action, and taking the article back to draft reopens it. Dismissing the action drops the item and frees its slot. Un-accepting removes the date and author but keeps the action and any started article, and accepting again links the same action. Storing the status on the plan item would drift from the article it describes.
+
+Write creates the article without a model call and opens the wizard at the brief, filled from the topic. The brief lists keywords with their data, intent, related prompts, question keywords and knowledge excerpts, and names every empty part so a gap is visible. An article started through the agent's article tool is not owned by the topic's action.
+
+The Overview tab of the Content page reports impressions across published articles, the plan results, and the best pages by impressions, from Search Console. It reads up to 25,000 pages, so small pages can be missing on very large sites. When there is no connection or no data, it says no data and does not show zero.
+
+## Fan-out queries
+
+The answer collection can return the follow-up searches a model ran while answering. These are stored with the answer they came from and listed in the app, under the existing collection settings. No setting was changed to get them, so only engines that return them under the current request have any. Coverage is shown per engine as the number of answers that have queries. An engine with answers but no queries shows as not collected, and Google AI Overviews and AI Mode show that they do not provide queries.
+
+They live in a child table of the answers rather than a JSON column, so they can be searched and joined to prompt, engine and date. A person can add one to the content plan. It becomes a keyword on a topic, joined to a matching one or opening a new one, and adding it twice has no further effect.
+
+The field has not yet been confirmed against a real answer, so fan-out queries are not announced in public documentation. Forcing web search could return more queries but might also shift mention and citation rates. A comparison was designed and then dropped, so the collection settings stay as they are. Turning the setting on and watching the trend lost because it would break comparability with earlier history.
+
+## Not shipped yet
+
+Three parts of the original design have not shipped: a growth analysis that proposes actions from stored answers and tracked data, the AI Agent chat inside the main navigation with approval before paid or visible tools run, and a schedule for the analysis. Until the analysis exists, the importers listed above are the only source of proposals.
