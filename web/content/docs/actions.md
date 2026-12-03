@@ -20,6 +20,7 @@ Actions come from several places, for example:
 - The newest completed site audit gives one Technical action per issue type and host, with up to 25 affected pages saved on it.
 - Topics you accept in the [content studio](/docs/content-studio#plan) get a Content or Optimize action.
 - Pages that AI answers cite, found to name a competitor but not you, become Outreach actions.
+- Statements in AI answers that a [brand analysis](/docs/brand-analysis) found to contradict your own information become Facts actions, one per prompt and contradicted section.
 
 You can also create actions yourself. The same problem on the same target is always one action, even when several sources report it. The list refreshes when you open it and once a day, and refreshing never spends credits.
 
@@ -60,7 +61,7 @@ Open an action and its **Next step** panel offers the one thing to do next. Prop
 | Technical | Lists the affected pages and **Re-check**                                         | Free                                                                                         |
 | Schema    | **Open in Schema** or **Generate markup**, then **Re-check**                      | Free. Hosted may use credits when a page needs JavaScript rendering                          |
 | Indexing  | **Submit for indexing**                                                           | Free                                                                                         |
-| Facts     | Shows your statement next to the closest stored answer that names your brand      | Free                                                                                         |
+| Facts     | Shows the statement, the answer it comes from and the sources that answer cites   | Free                                                                                         |
 | Outreach  | A message you copy and send                                                       | Template is free, a model draft is paid                                                      |
 
 Starting a Content, Optimize or Indexing step moves an Open action to In progress. Without a model key the article buttons are disabled, with a link to set one up.
@@ -78,6 +79,14 @@ Marking a Schema action done means the markup is deployed and waiting for a chec
 ### Indexing
 
 **Submit for indexing** lists every URL before sending, up to 25 at a time. It uses IndexNow, which Bing and others read and Google does not, and inspects published articles in Search Console. See [Content Studio](/docs/content-studio#publish-and-index).
+
+### Facts
+
+A Facts action from a brand analysis shows the exact statement, its answer and sources, and the section of your information it conflicts with. Check which side is right first, because your own information may be out of date. Then correct the pages the answer cites and mark the action done.
+
+If a newer analysis that checked statements no longer reports this one, a proposal becomes **No longer applies** and a kept action stays. The analysis reads only a few sentences of each answer, so silence doesn't prove a correction.
+
+For a Facts action you create yourself, the step shows the latest stored answer to the linked prompt that names your brand.
 
 ### Outreach
 
