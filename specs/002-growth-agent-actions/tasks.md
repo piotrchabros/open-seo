@@ -703,9 +703,10 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 ### PR B0: the T560 fix (startable at once)
 
-- [ ] T084 [US5] (B0) **Startable at once, depends on nothing.** Fix task T560 of specification 001: return the `asAppError` code from `onChatError` in `src/server/features/sam/SamChatAgent.ts` and show the mapped copy in `src/client/features/sam/SamConversation.tsx`. Implements FR-002, FR-115 and R19.
+- [x] T084 [US5] (B0) **Startable at once, depends on nothing.** Fix task T560 of specification 001: return the `asAppError` code from `onChatError` in `src/server/features/sam/SamChatAgent.ts` and show the mapped copy in `src/client/features/sam/SamConversation.tsx`. Implements FR-002, FR-115 and R19.
   - `onChatError` keeps its telemetry and spend flush and returns an `Error` whose message is the code. `SamConversation` reads the hook's `error` and maps it with `getStandardErrorMessage` (`src/client/lib/error-messages.ts`).
   - Verify how Think stores the terminal body and that raw provider text never reaches the client. Add a test for the mapping where the existing SAM tests allow it, without exporting a helper only for the test. Tick T560 in `specs/001-ai-visibility-growth-suite/tasks.md` when it is merged.
+  - Verified: Think broadcasts a failed model stream's message and stores it as the terminal body without calling `onChatError`, so a refused key never reached that hook. `clientErrorTransform` (`src/server/lib/chatAgent.ts`) turns those failures into the code; `onChatError` covers the failures outside the stream.
 
 ### PR B3: the AI Agent
 

@@ -7,6 +7,10 @@ import { findLast } from "remeda";
 import { toast } from "sonner";
 import { ChatComposer } from "@/client/features/sam/ChatComposer";
 import { invalidateSamSessions } from "@/client/features/sam/samQueries";
+import {
+  getErrorCode,
+  getStandardErrorMessage,
+} from "@/client/lib/error-messages";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { ErrorState } from "@/client/components/ErrorState";
 import { Button } from "@/client/components/ui/button";
@@ -22,6 +26,15 @@ const SUGGESTIONS = [
   "How is my Search Console traffic trending?",
   "Find quick-win keywords I already rank for",
 ];
+
+// Only a known code has copy of its own. Anything else, including raw text
+// stored before the server sent codes, gets the generic sentence.
+function turnErrorMessage(error: Error | undefined): string {
+  const code = getErrorCode(error);
+  return code && code !== "INTERNAL_ERROR"
+    ? getStandardErrorMessage(error)
+    : "SAM stopped before finishing this reply.";
+}
 
 export function SamConversation({
   projectId,
@@ -45,6 +58,7 @@ export function SamConversation({
     stop,
     isRecovering,
     connectionError,
+    error,
   } = useAgentChat({ agent, experimental_throttle: 50 });
 
   // isRecovering: the DO is settling a turn a reset interrupted (persisting
@@ -234,7 +248,7 @@ export function SamConversation({
           {status === "error" ? (
             <ErrorState
               variant="inline"
-              message="SAM stopped before finishing this reply."
+              message={turnErrorMessage(error)}
               onRetry={lastUserMessage ? retryLast : undefined}
               isRetrying={isBusy}
             />
