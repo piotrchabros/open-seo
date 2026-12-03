@@ -20,6 +20,7 @@ import {
   PenLine,
   ScanSearch,
   Search,
+  Split,
   TrendingUp,
 } from "lucide-react";
 import { linkOptions } from "@tanstack/react-router";
@@ -89,6 +90,11 @@ const projectNavItems = [
     to: "/p/$projectId/ai-visibility/research" as const,
     label: "Prompt Research",
     icon: Search,
+  },
+  {
+    to: "/p/$projectId/ai-visibility/fan-out" as const,
+    label: "Fan-out Queries",
+    icon: Split,
   },
   {
     to: "/p/$projectId/prompt-explorer" as const,
@@ -200,6 +206,7 @@ export function getProjectNavGroups(projectId: string) {
         byPath("/p/$projectId/ai-visibility/research"),
         byPath("/p/$projectId/prompt-explorer"),
         byPath("/p/$projectId/ai-visibility"),
+        byPath("/p/$projectId/ai-visibility/fan-out"),
         byPath("/p/$projectId/prompt-intelligence"),
         byPath("/p/$projectId/ai-ads"),
         byPath("/p/$projectId/brand-analysis"),

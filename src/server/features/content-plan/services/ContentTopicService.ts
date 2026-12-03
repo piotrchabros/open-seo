@@ -9,6 +9,7 @@ import { ContentTopicRepository } from "@/server/features/content-plan/repositor
 import { buildTopicBrief } from "@/server/features/content-plan/services/topicBrief";
 import { planTopicBuild } from "@/server/features/content-plan/services/topicBuildPlan";
 import { applyTopicAction } from "@/server/features/content-plan/services/topicDecisions";
+import { placeFanOutQuery } from "@/server/features/content-plan/services/topicFanOut";
 import {
   collectSearch,
   scoreTopics,
@@ -331,6 +332,21 @@ async function refreshSearchData(input: {
   return { refreshed: true };
 }
 
+/** Scores exactly these topics from stored data and marks their main keyword. */
+async function rescoreTopics(
+  projectId: string,
+  market: Market,
+  topicIds: string[],
+) {
+  await scoreTopics({
+    projectId,
+    market,
+    window: searchWindow(await repo.getCannibalizationDays(projectId)),
+    searchRead: false,
+    topicIds: new Set(topicIds),
+  });
+}
+
 async function updateTopic(input: {
   projectId: string;
   action: ContentTopicAction;
@@ -344,14 +360,7 @@ async function updateTopic(input: {
     market,
     action,
   );
-  if (rescore.length > 0)
-    await scoreTopics({
-      projectId,
-      market,
-      window: searchWindow(await repo.getCannibalizationDays(projectId)),
-      searchRead: false,
-      topicIds: new Set(rescore),
-    });
+  if (rescore.length > 0) await rescoreTopics(projectId, market, rescore);
   const plan = await loadPlan(projectId);
   return {
     topics: plan.topics
@@ -366,6 +375,24 @@ async function updateTopic(input: {
   };
 }
 
+/** Adds a collected fan-out query to a matching topic, or opens one for it. */
+async function addFanOutQuery(input: {
+  projectId: string;
+  query: string;
+}): Promise<{ topicId: string; alreadyAdded: boolean }> {
+  const { projectId } = input;
+  // A build's keyword writes would collide with this one.
+  await requireNoActiveBuild(projectId);
+  const market = await marketOf(projectId);
+  const { topicId, alreadyAdded, rescore } = await placeFanOutQuery(
+    projectId,
+    market,
+    input.query,
+  );
+  if (rescore) await rescoreTopics(projectId, market, [topicId]);
+  return { topicId, alreadyAdded };
+}
+
 export const ContentTopicService = {
   estimateBuild,
   startBuild,
@@ -373,4 +400,5 @@ export const ContentTopicService = {
   getTopic,
   refreshSearchData,
   updateTopic,
+  addFanOutQuery,
 };

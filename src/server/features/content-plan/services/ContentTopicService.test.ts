@@ -4,6 +4,7 @@ import { chunk } from "remeda";
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   contentKeywordPages,
+  contentKeywordSources,
   contentTopicKeywords,
   contentTopics,
   gscConnections,
@@ -11,6 +12,7 @@ import {
   savedKeywords,
 } from "@/db/schema";
 import type { runBatch } from "@/db/runBatch";
+import { seedFanOutAnswers } from "@/server/features/ai-visibility/services/aiFanOutTestSupport";
 import type { GscSearchAnalyticsRequest } from "@/server/lib/gscClient";
 import type { ContentTopicAction } from "@/types/schemas/contentPlan";
 import { ContentTopicService } from "./ContentTopicService";
@@ -286,6 +288,28 @@ it("keeps every decision through a Search Console refresh and the next build", a
   expect(after.topics).toEqual(expect.arrayContaining(before.topics));
   expect(after.keywords).toEqual(expect.arrayContaining(before.keywords));
   expect(await keywordId("newcomer")).not.toBe("");
+});
+
+it("keeps a query added from fan-out in its topic through a build, which collects the other queries", async () => {
+  await seedFanOutAnswers([{ engine: "chatgpt", queries: ["alpha", "beta"] }]);
+  const { topicId } = await ContentTopicService.addFanOutQuery({
+    projectId,
+    query: "alpha",
+  });
+
+  await build();
+
+  const keywords = await keywordRows();
+  expect(keywords.find((k) => k.keyword === "alpha")).toMatchObject({
+    topicId,
+    placement: "user",
+  });
+  expect(keywords).toHaveLength(2);
+  expect((await topicRows()).find((t) => t.id === topicId)).toMatchObject({
+    origin: "fan_out",
+  });
+  const sources = await db.select().from(contentKeywordSources);
+  expect(sources.map((s) => s.source)).toEqual(["fan_out", "fan_out"]);
 });
 
 it("writes 1,000 Search Console queries and 200 saved keywords within D1's limits", async () => {

@@ -1,7 +1,11 @@
 import type { WorkflowStep } from "cloudflare:workers";
-import { groupBy, sortBy } from "remeda";
+import { groupBy } from "remeda";
 import { ContentTopicRepository as repo } from "@/server/features/content-plan/repositories/ContentTopicRepository";
 import { staleCompetitors } from "@/server/features/content-plan/services/topicBuildPlan";
+import {
+  readFanOutKeys,
+  selectFanOutKeywords,
+} from "@/server/features/content-plan/services/topicFanOut";
 import {
   collectSearch,
   loadOffer,
@@ -9,6 +13,7 @@ import {
   withOwnQueries,
 } from "@/server/features/content-plan/services/topicFreeSteps";
 import {
+  bestPages,
   findSetAside,
   groupByRules,
 } from "@/server/features/content-plan/services/topicGrouping";
@@ -182,16 +187,30 @@ async function startBuild(projectId: string, buildId: string) {
   };
 }
 
+const storedInput = (source: "saved" | "fan_out") => (keyword: string) => ({
+  keyword,
+  source,
+  detail: "",
+  position: null,
+});
+
 async function collectStored(projectId: string, market: Market) {
-  const offer = await loadOffer(projectId, market);
+  const [offer, keywords, sources, fanOutKeys] = await Promise.all([
+    loadOffer(projectId, market),
+    repo.listKeywords(projectId, market),
+    repo.listSources(projectId),
+    readFanOutKeys(projectId, market.locationCode),
+  ]);
   await repo.addKeywords(
     projectId,
-    [...offer.savedKeywords, ...offer.researchKeywords].map((keyword) => ({
-      keyword,
-      source: "saved",
-      detail: "",
-      position: null,
-    })),
+    [
+      ...[...offer.savedKeywords, ...offer.researchKeywords].map(
+        storedInput("saved"),
+      ),
+      ...selectFanOutKeywords(keywords, sources, fanOutKeys).map(
+        storedInput("fan_out"),
+      ),
+    ],
     new Date().toISOString(),
   );
   return null;
@@ -230,17 +249,11 @@ async function groupRest(projectId: string, market: Market) {
     repo.listKeywords(projectId, market),
     repo.listPages(projectId),
   ]);
-  const bestPages = new Map(
-    sortBy(
-      pages.filter((p) => p.impressions > 0),
-      (p) => p.impressions,
-      [(p) => p.urlKey, "desc"],
-    ).map((p) => [p.keywordId, p.urlKey]),
-  );
+  const bestPageById = bestPages(pages);
   const { newTopics, placements } = groupByRules({
     topics,
     keywords,
-    bestPageOf: (keywordId) => bestPages.get(keywordId) ?? null,
+    bestPageOf: (keywordId) => bestPageById.get(keywordId) ?? null,
     newId: () => crypto.randomUUID(),
   });
   await repo.saveGrouping(projectId, {
