@@ -1,6 +1,6 @@
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
-import { checkArticle } from "@/shared/article-check";
+import { checkArticle, type ArticleCheck } from "@/shared/article-check";
 import { resolveKeywordDataLanguage } from "@/shared/keyword-locations";
 import { CONTENT_BODY_KINDS, type ContentScore } from "@/types/schemas/content";
 
@@ -33,26 +33,23 @@ export async function languageOf(projectId: string): Promise<string> {
   return (await projectSeoContext(projectId)).language;
 }
 
-/** Checks the latest body with the shared checker and stores both scores; null (nothing stored) when the item has no body. */
-export async function scoreItem(
+/** Checks Markdown with the item's SEO fields, as the editor does; null when the item is gone. */
+export async function checkItemMarkdown(
   projectId: string,
   itemId: string,
-): Promise<{
-  seoScore: ContentScore;
-  readabilityScore: ContentScore;
-} | null> {
-  const [item, latest, synonyms, ctx] = await Promise.all([
+  markdown: string,
+): Promise<ArticleCheck | null> {
+  const [item, synonyms, ctx] = await Promise.all([
     repo.getItem(projectId, itemId),
-    repo.latestVersion(projectId, itemId, CONTENT_BODY_KINDS),
     repo.listSynonyms(projectId, itemId),
     projectSeoContext(projectId),
   ]);
-  if (!item || !latest) return null;
+  if (!item) return null;
   const usedKeyphrases = item.focusKeyphrase
     ? await repo.listSameKeyphrase(projectId, item.focusKeyphrase, itemId)
     : [];
-  const check = checkArticle({
-    markdown: latest.bodyMarkdown,
+  return checkArticle({
+    markdown,
     title: item.seoTitle ?? item.title,
     metaDescription: item.metaDescription,
     slug: item.slug,
@@ -62,6 +59,24 @@ export async function scoreItem(
     projectDomain: ctx.projectDomain,
     usedKeyphrases,
   });
+}
+
+/** Checks the latest body with the shared checker and stores both scores; null (nothing stored) when the item has no body. */
+export async function scoreItem(
+  projectId: string,
+  itemId: string,
+): Promise<{
+  seoScore: ContentScore;
+  readabilityScore: ContentScore;
+} | null> {
+  const latest = await repo.latestVersion(
+    projectId,
+    itemId,
+    CONTENT_BODY_KINDS,
+  );
+  const check =
+    latest && (await checkItemMarkdown(projectId, itemId, latest.bodyMarkdown));
+  if (!latest || !check) return null;
   const scores = {
     seoScore: check.seo.score,
     readabilityScore: check.readability.score,

@@ -45,6 +45,7 @@ import type {
   ContentRecommendationSource,
   ContentRecommendationType,
   ContentRecommendationView,
+  ContentRevisionStatus,
   ContentScore,
   ContentVersionKind,
   ContentVersionView,
@@ -540,6 +541,10 @@ async function addVersion(
   return id;
 }
 
+/**
+ * Saves the model's draft as `generated` and, when the revision round's text
+ * was used, that text as `revised` one millisecond later, so it is current.
+ */
 async function saveGeneratedVersion(
   projectId: string,
   itemId: string,
@@ -552,12 +557,19 @@ async function saveGeneratedVersion(
       beforeText: string | null;
       afterText: string | null;
     }[];
+    revision: {
+      status: ContentRevisionStatus;
+      redBefore: number;
+      redAfter: number | null;
+      bodyMarkdown: string | null;
+    } | null;
   },
   now: string,
 ): Promise<void> {
   if (!(await itemExists(projectId, itemId)))
     throw new AppError("NOT_FOUND", "Content item not found.");
   const versionId = crypto.randomUUID();
+  const revisedMarkdown = v.revision?.bodyMarkdown;
   await runBatch((tx) => [
     tx.insert(contentVersions).values({
       id: versionId,
@@ -567,6 +579,18 @@ async function saveGeneratedVersion(
       createdBy: v.createdBy,
       createdAt: now,
     }),
+    ...(revisedMarkdown
+      ? [
+          tx.insert(contentVersions).values({
+            id: crypto.randomUUID(),
+            itemId,
+            kind: "revised",
+            bodyMarkdown: revisedMarkdown,
+            createdBy: v.createdBy,
+            createdAt: new Date(Date.parse(now) + 1).toISOString(),
+          }),
+        ]
+      : []),
     ...chunk(v.changes, CHANGES_PER_INSERT).map((part, partIndex) =>
       tx.insert(contentVersionChanges).values(
         part.map((c, i) => ({
@@ -583,6 +607,9 @@ async function saveGeneratedVersion(
         generationStatus: null,
         updatedAt: now,
         status: sql`CASE WHEN ${contentItems.status} IN ('brief', 'draft', 'ready') THEN 'draft' ELSE ${contentItems.status} END`,
+        revisionStatus: v.revision?.status ?? null,
+        revisionRedBefore: v.revision?.redBefore ?? null,
+        revisionRedAfter: v.revision?.redAfter ?? null,
       })
       .where(
         and(eq(contentItems.id, itemId), eq(contentItems.projectId, projectId)),

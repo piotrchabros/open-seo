@@ -283,6 +283,79 @@ it("generation keeps the user's brief and marks unsourced paragraphs", async () 
   expect(item.status).toBe("draft");
 });
 
+const modelArticle = (text: string, sourceIds: string[]) => ({
+  output: {
+    title: "Guide",
+    sections: [{ heading: "H", paragraphs: [{ text, items: [], sourceIds }] }],
+  },
+});
+// Too short, no meta description, no internal link: three red rules.
+const draft = modelArticle("Fact one.", ["S1", "S2"]);
+const longSentences = Array.from(
+  { length: 12 },
+  () =>
+    "This sentence keeps going on and on with many plain words so that the reader has to work very hard to follow it to the end.",
+).join(" ");
+
+it.each([
+  {
+    name: "after generation, a revision with more red rules is not used",
+    revision: modelArticle(longSentences, ["S1", "S2"]),
+    kind: "generated",
+    status: "not_used",
+  },
+  {
+    name: "after generation, a revision that drops a cited source is not used",
+    revision: modelArticle("Fact one, in short.", ["S2"]),
+    kind: "generated",
+    status: "not_used",
+  },
+  {
+    name: "after generation, a revision with no more red rules becomes the current version",
+    revision: modelArticle("Fact one, in short.", ["S1", "S2"]),
+    kind: "revised",
+    status: "used",
+  },
+])("$name", async ({ revision, kind, status }) => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "prompt",
+    promptId,
+  });
+  await ContentRepository.replaceSources("project", itemId, [
+    { documentId: null, title: "One", excerpt: "Fact one." },
+    { documentId: null, title: "Two", excerpt: "Fact two." },
+  ]);
+  await ContentService.generateArticle({ customer, itemId });
+  const [[{ params }]] = createWorkflow.mock.calls;
+  if (params.kind !== "articleGeneration") throw new Error(params.kind);
+  generateText.mockResolvedValueOnce(draft).mockResolvedValueOnce(revision);
+  await runArticleGenerationJob(params, step);
+
+  // The model sees only the red rules.
+  const sent: unknown = JSON.parse(generateText.mock.calls[1][0].prompt);
+  expect(sent).toMatchObject({
+    problems: [
+      { rule: "meta_description_length" },
+      { rule: "text_length" },
+      { rule: "internal_links" },
+    ],
+  });
+  const item = await ContentService.getItem({
+    organizationId: "organization",
+    projectId: "project",
+    itemId,
+  });
+  expect(item.versions.map((v) => v.kind)).toContain("generated");
+  expect(item.latest?.kind).toBe(kind);
+  expect(item.revision).toMatchObject({ status, redBefore: 3 });
+  const [scored] = await testDb.db
+    .select({ id: contentItems.scoredVersionId })
+    .from(contentItems)
+    .where(eq(contentItems.id, itemId));
+  expect(scored.id).toBe(item.latest?.id);
+});
+
 it("without a tracker the article is written in the project's language", async () => {
   await testDb.client.executeMultiple(
     "DELETE FROM ai_trackers; UPDATE projects SET language_code = 'pl'",

@@ -1,7 +1,14 @@
 import type { WorkflowStep } from "cloudflare:workers";
-import { generateText, Output } from "ai";
 import { z } from "zod";
 import { ContentRepository as repo } from "../repositories/ContentRepository";
+import {
+  articleSchema,
+  generateBilled,
+  renderMarkdown,
+  type ArticleJob,
+  type ArticleOutput,
+} from "./articleModel";
+import { reviseArticle } from "./articleRevision";
 import { checkMarkdownReadiness, fixTexts } from "./contentReadiness";
 import { refreshRecommendationsQuietly } from "./contentRecommendations";
 import { scoreItem } from "./contentScores";
@@ -9,25 +16,13 @@ import { AiVisibilityRepository } from "@/server/features/ai-visibility/reposito
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { ProjectProfileService } from "@/server/features/project-profile/services/ProjectProfileService";
 import { releaseAllowance } from "@/server/billing/allowances";
-import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
-import { withResearchAdmission } from "@/server/billing/researchSpend";
-import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AppError, asAppError, describeError } from "@/server/lib/errors";
-import {
-  buildChatAgentModel,
-  requireOpenRouterAccess,
-} from "@/server/lib/openrouter";
-import { getOptionalEnvValue } from "@/server/lib/runtime-env";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
 import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import { ownBrandName } from "@/shared/ai-visibility";
 import { CONTENT_STYLES } from "@/shared/content-styles";
-import {
-  UNVERIFIED_MARK_CLOSE,
-  UNVERIFIED_MARK_OPEN,
-  type ContentItemOrigin,
-} from "@/types/schemas/content";
+import type { ContentItemOrigin } from "@/types/schemas/content";
 import {
   READINESS_CHECKS,
   type ReadinessCheck,
@@ -37,25 +32,6 @@ import {
 const GENERATE_STEP = { ...SINGLE_ATTEMPT, timeout: "5 minutes" as const };
 const ORIGINAL_ID = "ORIGINAL";
 
-// `items` exists because the structure check needs a list or table, and a list
-// cannot sit inside an inline <mark>.
-const paragraphSchema = z.object({
-  text: z.string().max(3000),
-  items: z.array(z.string().max(500)).max(12),
-  sourceIds: z.array(z.string()).max(10),
-});
-const articleSchema = z.object({
-  title: z.string().max(200),
-  sections: z
-    .array(
-      z.object({
-        heading: z.string().max(200),
-        paragraphs: z.array(paragraphSchema).min(1).max(12),
-      }),
-    )
-    .min(1)
-    .max(15),
-});
 // Nullable, not optional: structured output needs every key present.
 const optimizeSchema = articleSchema.extend({
   changes: z
@@ -93,12 +69,6 @@ type ChangeRow = {
   afterText: string | null;
 };
 
-type Job = {
-  projectId: string;
-  itemId: string;
-  customer: BillingCustomerContext;
-};
-
 /** Writes or optimizes one content item's article and saves it as a generated version. */
 export async function runArticleGenerationJob(
   {
@@ -132,11 +102,28 @@ export async function runArticleGenerationJob(
       }),
     );
 
+    // One revision round against the checker's red rules; it never fails the job.
+    const revision = await pgStep(step, "revise", GENERATE_STEP, () =>
+      article.draft
+        ? reviseArticle(job, article.draft, article.bodyMarkdown).catch(
+            (error: unknown) => {
+              console.warn("[content] revision failed", describeError(error));
+              return null;
+            },
+          )
+        : Promise.resolve(null),
+    );
+
     await pgStep(step, "save", FREE_STEP, async () => {
       await repo.saveGeneratedVersion(
         projectId,
         itemId,
-        { ...article, createdBy: customer.userId },
+        {
+          bodyMarkdown: article.bodyMarkdown,
+          changes: article.changes,
+          createdBy: customer.userId,
+          revision,
+        },
         new Date().toISOString(),
       );
       return null;
@@ -176,9 +163,14 @@ export async function runArticleGenerationJob(
 }
 
 async function generateArticle(
-  job: Job,
+  job: ArticleJob,
   origin: ContentItemOrigin,
-): Promise<{ bodyMarkdown: string; changes: ChangeRow[] }> {
+): Promise<{
+  bodyMarkdown: string;
+  changes: ChangeRow[];
+  /** The model's article, for the revision round; null for optimize items. */
+  draft: ArticleOutput | null;
+}> {
   const { projectId, itemId } = job;
   const [item, project, config, context, profile, sourceRows] =
     await Promise.all([
@@ -223,7 +215,11 @@ async function generateArticle(
         brief: brief?.bodyMarkdown ?? null,
       },
     );
-    return { bodyMarkdown: renderMarkdown(output, sentIds), changes: [] };
+    return {
+      bodyMarkdown: renderMarkdown(output, sentIds),
+      changes: [],
+      draft: output,
+    };
   }
 
   const original = await repo.latestVersion(projectId, itemId, [
@@ -257,75 +253,6 @@ async function generateArticle(
       beforeText: c.before,
       afterText: c.after,
     })),
+    draft: null,
   };
-}
-
-/** One line, with no marker the model wrote that could close or open ours. */
-const inline = (text: string) =>
-  text
-    .replace(/<\/mark>|<mark/gi, "")
-    .replace(/\s*\n\s*/g, " ")
-    .trim();
-
-/**
- * Paragraphs and list items no sent source supports are wrapped in
- * <mark data-unverified>, which stays a visible highlight in most CMSs.
- * Source ids the model invented do not count.
- */
-function renderMarkdown(
-  output: z.infer<typeof articleSchema>,
-  validIds: Set<string>,
-): string {
-  const blocks = [`# ${inline(output.title)}`];
-  for (const section of output.sections) {
-    blocks.push(`## ${inline(section.heading)}`);
-    for (const paragraph of section.paragraphs) {
-      const verified = paragraph.sourceIds.some((id) => validIds.has(id));
-      const mark = (text: string) =>
-        verified
-          ? text
-          : `${UNVERIFIED_MARK_OPEN}${text}${UNVERIFIED_MARK_CLOSE}`;
-      const text = inline(paragraph.text);
-      if (text) blocks.push(mark(text));
-      const items = paragraph.items.map(inline).filter(Boolean);
-      if (items.length)
-        blocks.push(items.map((item) => `- ${mark(item)}`).join("\n"));
-    }
-  }
-  return `${blocks.join("\n\n")}\n`;
-}
-
-/** One model call, billed as used. */
-async function generateBilled<S extends z.ZodType>(
-  job: Job,
-  schema: S,
-  system: string,
-  operation: "article_generation" | "article_optimization",
-  input: unknown,
-): Promise<z.infer<S>> {
-  // Throws INSUFFICIENT_CREDITS when credits ran out, so the fail path runs.
-  const result = await withResearchAdmission(
-    job.customer,
-    "You need usage credits to generate articles.",
-    async () =>
-      generateText({
-        model: buildChatAgentModel(
-          await requireOpenRouterAccess(),
-          await getOptionalEnvValue("OPENROUTER_MODEL"),
-          "low",
-        ),
-        output: Output.object({ schema }),
-        maxOutputTokens: 8000,
-        abortSignal: AbortSignal.timeout(240_000),
-        system,
-        prompt: JSON.stringify(input),
-        // Admitted above, so settle the actual cost even if credits ran out since.
-        onStepFinish: billOpenRouterStep(
-          { ...job.customer, projectId: job.projectId },
-          "content_generation",
-          operation,
-        ),
-      }),
-  );
-  return schema.parse(result.output);
 }

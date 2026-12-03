@@ -26,7 +26,11 @@ import {
 } from "../queries";
 import { ArticlePreview } from "./ArticlePreview";
 
-const KIND_LABELS = { generated: "Generated", edited: "Edited" } as const;
+const KIND_LABELS = {
+  generated: "Generated",
+  revised: "Revised",
+  edited: "Edited",
+} as const;
 
 export function VersionHistory({
   projectId,
@@ -37,7 +41,9 @@ export function VersionHistory({
 }) {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const rows = item.versions.flatMap((version) =>
-    version.kind === "generated" || version.kind === "edited"
+    version.kind === "generated" ||
+    version.kind === "revised" ||
+    version.kind === "edited"
       ? [{ ...version, kind: version.kind }]
       : [],
   );

@@ -97,7 +97,12 @@ type WithCustomer<S extends z.ZodType> = Omit<z.infer<S>, "projectId"> & {
 
 const ALLOWANCE = "article";
 // Hosted pre-check only; the job bills what each model call actually costs.
-const ARTICLE_ESTIMATED_CREDITS = 30;
+// 30 covered the one writing call. The revision round (articleRevision.ts) is a
+// second call on the same model with the same 8,000-token output cap: it
+// rewrites the whole article, and output tokens dominate the price, so it can
+// cost about as much as the first call (its input is the draft instead of the
+// sources and context). Two calls: 2 × 30. T037 checks it against real runs.
+const ARTICLE_ESTIMATED_CREDITS = 60;
 const TITLE_MAX = 200;
 const STARTUP_GRACE_MS = 60_000;
 
@@ -1104,6 +1109,13 @@ async function loadItem(
     usedKeyphrases,
     projectDomain: ctx.projectDomain,
     keyphraseSuggestions,
+    revision: item.revisionStatus
+      ? {
+          status: item.revisionStatus,
+          redBefore: item.revisionRedBefore ?? 0,
+          redAfter: item.revisionRedAfter,
+        }
+      : null,
   };
 }
 

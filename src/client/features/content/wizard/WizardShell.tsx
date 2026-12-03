@@ -15,6 +15,7 @@ import { ArticleStep } from "./ArticleStep";
 import { BriefStep } from "./BriefStep";
 import { KnowledgeStep } from "./KnowledgeStep";
 import { PromptStep } from "./PromptStep";
+import { RevisionStatus } from "./RevisionStatus";
 import { StyleStep } from "./StyleStep";
 import type { WizardStepProps } from "./WizardFooter";
 
@@ -109,6 +110,7 @@ function WizardBody({
         description={
           <span className="flex flex-wrap items-center gap-2">
             <StatusBadge item={item} />
+            <RevisionStatus item={item} />
             {limit !== null && (
               <span className="tabular-nums">
                 Knowledge: {used.toLocaleString()} / {limit.toLocaleString()}{" "}
