@@ -149,7 +149,7 @@ src/client/features/growth-actions/{ActionsPage,ReviewList,TasksTable,IssuesTabl
 src/client/features/content/plan/{TopicsTable,TopicSheet,PlanCalendar,ContentOverviewTab}.tsx
 src/client/features/ai-visibility/FanOutQueries.tsx   + a route under ai-visibility/
 docs/maintainers/specs/0024-growth-actions-and-content-plan.md
-docs/maintainers/fan-out-comparability.md   (method first, results after the run; run approved 2026-12-03, not run)
+docs/maintainers/fan-out-comparability.md   (method only, no results; run approved as a spend, then dropped by the user on 2026-12-03 (T210))
 scripts/fan-out-comparability.ts            F0: paid comparison, local JSONL output, no database writes
 ```
 
@@ -191,7 +191,7 @@ Every PR ships with a consumer and with its migration pair.
 | D1 | 4/US9 | Checkpoints (steps 4 and 5 of `impactCapture`), after-values, `measured`, `ImpactService`, Impact view | A2, A3 | — | `get_action_impact` |
 | D2 | 4/US10 | Schedule, indicator, default cap | B2, the measured call bound, cost measured on 2–3 projects | D-5: default analysis cap | `set_growth_analysis_schedule` |
 
-Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run is approved as a spend but has not been run; it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
+Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run was approved as a spend, then dropped by the user on 2026-12-03 (T210); it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
 
 Plugin version bumps: A1, A2, A4, B1, C1, C2, C3, F2, D1 and D2 get one patch each. A3, A5, F0, F1, B0, B2 and B3 get none.
 
@@ -326,17 +326,17 @@ All 14 were approved and are in `spec.md`. The list records why each change was 
 
 ## User decisions
 
-D-1 to D-4 were approved on 2026-12-03 as recommended. D-5 is open.
+D-1 to D-4 were approved on 2026-12-03 as recommended. The D-4 run was then dropped by the user the same day (T210). D-5 is open.
 
 | ID | Decision | Outcome | Status | Blocks |
 |---|---|---|---|---|
 | D-1 | Existing chat tools that start paid jobs (`run_site_audit`, `run_ai_visibility_check`, `run_rank_tracker`, `run_brand_analysis`, `set_ai_visibility_schedule`, `research_ai_visibility_prompts`) run without confirmation today, and B3 puts the chat in the main navigation. | These and `mark_schema_deployed` require approval. Small metered lookups stay as they are. B3 checks seven more chat tools (see the B3 row). | approved | — |
 | D-2 | Existing MCP tools (`submit_indexnow_urls`, `request_content_indexing`, `generate_article`, `optimize_content`) have no confirmation input. | They stay as they are. Confirmation applies to the new `run_action_step` and the paid new tools. A separate PR can add it to the existing tools if wanted. | approved | — |
 | D-3 | AI Agent naming and the beta gate. | Visible "SAM" becomes "AI Agent", the gate is dropped, the `/sam` URL keeps working. | approved | — |
-| D-4 | The fan-out comparison run (approved as a spend of about $1.20 raw, not run; planned total $1.208 for 302 calls including a 2-call paired probe; hard limit $1.25 raw; still needs a date, a project and 30 unbranded prompts; see research.md R18). | Approved 2026-12-03 as a spend, not run. It is not part of any PR. F1 and F2 ship with current settings. It blocks only the comparison results and any later change to collection settings. The one real response is needed before F2 is announced. | approved as a spend, not run | — |
+| D-4 | The fan-out comparison run (approved as a spend of about $1.20 raw, then dropped by the user on 2026-12-03 before any call; the plan was 302 calls for $1.208 including a 2-call paired probe, with a hard limit of $1.25 raw; see research.md R18). | Approved 2026-12-03 as a spend, then dropped by the user the same day (T210), because the approved size would almost always read "not proven". It is not part of any PR. Fan-out queries are stored under the current settings (F1), and collection settings stay unchanged (FR-405). It may be revisited once real answers show how many queries are returned; any new run needs a new approval. The one real response is needed before F2 is announced. | approved as a spend, then dropped by the user on 2026-12-03 (T210) | — |
 | D-5 | Default analysis cap. | Set it after measuring 2–3 projects. | open | D2 |
 
-Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run is approved as a spend but has not been run; it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
+Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run was approved as a spend, then dropped by the user on 2026-12-03 (T210); it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
 
 ## Risks
 

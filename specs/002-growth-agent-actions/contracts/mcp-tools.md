@@ -2,7 +2,7 @@
 
 This feature adds 15 MCP tools across 10 PRs. Stage is the delivery stage from the plan (1 = actions, 2 = analysis, 3 = content plan and fan-out, 4 = measurement and schedule). The PR ids are the ones in the plan's delivery order.
 
-Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run is approved as a spend but has not been run; it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
+Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run was approved as a spend, then dropped by the user on 2026-12-03 (T210); it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
 
 ## Shared rules
 

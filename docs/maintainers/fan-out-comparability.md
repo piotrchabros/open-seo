@@ -1,5 +1,7 @@
 # Fan-out comparability test (FR-405)
 
+**Status: the run is not planned.** The user dropped it on 2026-12-03, before any call. Fan-out queries are stored under the current request settings, and the setting stays off. The method below is kept in case the question is revisited after real answers show how many queries are returned. Any run needs a new approval.
+
 This is the method for one test. It asks whether adding `force_web_search` to the ChatGPT scraper request changes the mention rate or the citation rate of tracked prompts.
 
 ## Status
@@ -114,4 +116,4 @@ This is a simulation with no real difference between the arms. It used 30 prompt
 
 ## Results
 
-None. They are added only after the approved run.
+None. The run was dropped before any call.

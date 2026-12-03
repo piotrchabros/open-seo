@@ -2,7 +2,7 @@
 
 This guide holds the end-to-end checks for each story. Each story's PR must pass its own section, plus the shared gates. For the tables, enums and states behind these checks see [data-model.md](./data-model.md). For function and tool names, inputs and errors see [contracts/server-functions.md](./contracts/server-functions.md), [contracts/mcp-tools.md](./contracts/mcp-tools.md) and [contracts/growth-jobs.md](./contracts/growth-jobs.md). Design reasoning is in [research.md](./research.md).
 
-Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run is approved as a spend but has not been run; it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
+Spec changes 1-14 and decisions D-1 to D-4 were approved by the user on 2026-12-03, and `spec.md` contains the changes. D-5 (the default analysis cap) is open and blocks D2. The D-4 comparison run was approved as a spend, then dropped by the user on 2026-12-03 (T210); it blocks no PR. A PR starts when the PRs it depends on are merged and it has no open need.
 
 ## Cost markers
 
@@ -129,9 +129,9 @@ Free for the storage checks.
 3. Add one query to the plan twice. There is one keyword with source `fan_out`, and the second call returns `alreadyAdded`.
 4. The tracker request body (`aiTrackingTaskBody`) is unchanged.
 
-### Fan-out comparison (FR-405): approved 2026-12-03, not run
+### Fan-out comparison (FR-405): dropped 2026-12-03
 
-This is a **paid run**, not part of any PR or automatic check. The user approved about $1.20 raw. It starts only when the preconditions in R18 of [research.md](./research.md) are met, and it stops at its $1.25 limit. A higher spend or a second run needs a new approval. Until it passes, the request setting stays off. Method and pass rule are in `docs/maintainers/fan-out-comparability.md`.
+This was a **paid run**, not part of any PR or automatic check. The user approved about $1.20 raw, then dropped the run on 2026-12-03 before any call (T210). There is nothing to check here. Fan-out queries are stored under the current request settings, and the request setting stays off. Any future run needs a new approval. Method and pass rule are in `docs/maintainers/fan-out-comparability.md`.
 
 ## US9: Before and after measurement
 

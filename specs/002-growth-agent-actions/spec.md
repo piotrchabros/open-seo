@@ -29,6 +29,7 @@ The product is built under OpenSEO's own name, design system and wording. The re
 - Q: Do the existing MCP tools get a confirmation step? → A: No, they stay as they are. The new paid tools, and the new tool that runs a step of an action, do (FR-205).
 - Q: What happens to the beta notice and the old name of the chat? → A: The visible name is "AI Agent" everywhere, the beta notice is dropped and the existing address keeps working (FR-115).
 - Q: Is the paid fan-out comparison approved? → A: Yes, as a spend of about 1.20 USD at provider price. It has not been run (FR-405).
+- Q: Will the paid fan-out comparison still run? → A: No. The user dropped it on 2026-12-03, before any call. Fan-out queries are stored under the current request settings, and collection settings stay unchanged (FR-405). The question may be revisited once real answers show how many queries are returned; any new run needs a new approval.
 - Q: What is the default cost cap? → A: Still open. It is set after measuring 2 or 3 projects and before schedules ship (FR-102).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -393,7 +394,7 @@ The usage targets SC-002, SC-004 and SC-006 are hypotheses to be checked on the 
 - All organization members with access to a project can manage its actions.
 - Existing integrations, the content studio, the knowledge base and the billing checks are reused.
 - Whether fan-out queries are available depends on the answer data provider and must be confirmed with a real response before the fan-out page is announced.
-- The paid fan-out comparison (FR-405) is approved and has not been run. No release depends on it. Until it passes, collection settings stay as they are.
+- The paid fan-out comparison (FR-405) was approved and then dropped by the user on 2026-12-03, before any call. No release depends on it. Collection settings stay as they are, and fan-out queries are stored under the current settings. Any later run needs a new approval.
 - The default cost cap is not set yet, so schedules cannot ship.
 
 ### Out of Scope

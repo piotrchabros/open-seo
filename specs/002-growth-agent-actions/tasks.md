@@ -81,7 +81,7 @@ These rules come from plan.md, AGENTS.md and the review guidelines.
 | F2 | 3 / US8 | T133-T140 | F1, C2 | `get_fan_out_queries`, `add_fan_out_query` → bump | none for the PR; one real response before it is announced |
 | D1 | 4 / US9 | T141-T148 | A2, A3 | `get_action_impact` → bump | none |
 | D2 | 4 / US10 | T149-T158 | B2, costs measured on 2-3 projects | `set_growth_analysis_schedule` → bump | **D-5**: default analysis cap (blocks every D2 task) |
-| (no PR) | Polish | T159-T170 | see each task | none (no bump) | T169 and T170 are paid and need the user |
+| (no PR) | Polish | T159-T170 | see each task | none (no bump) | T170 is paid and needs the user; T169 was dropped by the user on 2026-12-03 (T210) |
 
 A PR starts when the PRs it depends on are merged and it has no open need. F0, F1 and B0 depend on nothing and are **startable at once**, even though they appear later in this file. The US9 base (baselines, the `impactCapture` before-values and the baseline reader) is part of PR A2 and ships in stage 1. T113 belongs to whichever of B1 and C2 is merged later. It does not block C2, T114 or C3.
 
@@ -1126,8 +1126,9 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 ### Paid runs: separate, last in this file, not for agents
 
 - [ ] T169 (no PR) **PAID. Not to be run by an agent. No other task depends on it.** The user runs the live fan-out comparison with `scripts/fan-out-comparability.ts` and adds the results to `docs/maintainers/fan-out-comparability.md`. Implements FR-405 and R18 (D-4). Depends on T128, T129.
+  - DROPPED 2026-12-03: the user decided not to run the comparison (T210). Do not run it. Fan-out queries are stored under the current request settings (F1), and collection settings stay unchanged (FR-405). The question may be revisited once real answers show how many queries are returned; any future run needs a new approval.
   - Needs from the user: the **date**, the **project** (brand, competitors, market) and **30 unbranded tracked prompts**. Prefer prompts where the brand is sometimes mentioned. The account key must cover the endpoint.
-  - The spend of about $1.20 raw is approved (D-4) and the run has not happened. Planned: 302 calls, $1.208, with the 2-call paired probe first. **Hard limit: $1.25 raw.** A higher spend, a price above $0.004 per call or a second run needs a new approval.
+  - The spend of about $1.20 raw was approved (D-4), then dropped before any call. Planned: 302 calls, $1.208, with the 2-call paired probe first. **Hard limit: $1.25 raw.** A higher spend, a price above $0.004 per call or a second run needs a new approval.
   - Until it passes, the request settings stay as they are. If it passes, turning the setting on is a separate change with a marked date in the trend.
 - [ ] T170 (no PR) **PAID. Not to be run by an agent. Run it right after B1 is merged; its number only keeps the file in order.** The user measures the cost of analysis model calls, and the measured bound is then set as `ANALYSIS_CALL_MAX_USD` in `src/shared/growth-analysis-cost.ts` in its own small PR. Implements FR-102, SC-009 and R8. Depends on T076, T077.
   - On a local copy, set the constant to 0.015 without committing it. Run one analysis with a key on 3 projects, each with at least 10 new proposals, so that at least 9 calls are logged. Each run shows its estimate first and is capped at $0.045 raw. If a call passes 0.015, the run stops; report it before raising the value.
@@ -1146,7 +1147,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 - **US6** needs PR A2 only, so C1 can start while stage 1 finishes. **US7** needs US6 and US2 (A4).
 - **US8**: F0 and F1 need nothing. F2 needs F1 and C2.
 - **US9 (D1)** needs A2 and A3, not stage 2 or 3. **US10 (D2)** needs B2 and decision D-5.
-- **Polish** tasks need the stage they name. T169 needs only F0 and the user, and blocks nothing. T170 needs B1 and the user. It opens model text in analyses and is needed by D2.
+- **Polish** tasks need the stage they name. T169 was dropped by the user on 2026-12-03 (T210) and blocks nothing. T170 needs B1 and the user. It opens model text in analyses and is needed by D2.
 
 ### PR graph
 
@@ -1158,7 +1159,7 @@ A1 ─► A2 ─► A3 ─► A4 ─► A5 ─► B1 ─► B2 ─► B3
             C2 + A4 ─► C3
             C2 + F1 ─► F2                         (F1 startable at once)
                               B2 + D-5 ─► D2
-F0 ─► live comparison (paid, by the user)         (F0 startable at once)
+F0 ─► live comparison: dropped (T169, T210)       (F0 startable at once)
 ```
 
 B2 also needs A3, which B1 already implies. The small edit T113 ships with the later of B1 and C2, so C2 does not depend on B1. T024 (account deletion) ships with A1, although its line is under the PR A2 heading. It needs only T004.
@@ -1227,4 +1228,5 @@ O-1 to O-11 were resolved on 2026-12-03 and are written into the tasks and the d
   - It returns no response time and no `Link` header, which `slow-response`, `canonical-conflict` and `canonicalized-page` need. Return both from `fetchReadinessPage`, or leave these types to a new site audit.
   - `runPageReporters` stops early on a JavaScript shell, and the re-check never renders. Treat `javascriptShell` as unreadable, except for the issue type that reports the shell itself.
   - It follows redirects, while the audit records every hop as its own page. Decide what a page that now redirects means, and normalize `finalUrl` with `normalizeUrl` before comparing it with the canonical.
-- [ ] T210 [US8] (no PR) **User decision before T169.** Decide whether the ±5 point rule in `docs/maintainers/fan-out-comparability.md` fits the approved run size. In a simulation with no real difference between the arms, 30 prompts × 5 repeats almost always reads "not proven", above all with prompts where the brand is sometimes mentioned. Options: run it anyway and accept a likely "not proven", change the margin, or approve more answers. The method document must be updated before the first call. Also confirm the four rules it adds to R18 (missing answers, the stop after more than 6 of them, no signal, the variance correction). T169 should wait for this.
+- [x] T210 [US8] (no PR) **User decision before T169.** Decide whether the ±5 point rule in `docs/maintainers/fan-out-comparability.md` fits the approved run size. In a simulation with no real difference between the arms, 30 prompts × 5 repeats almost always reads "not proven", above all with prompts where the brand is sometimes mentioned. Options: run it anyway and accept a likely "not proven", change the margin, or approve more answers. The method document must be updated before the first call. Also confirm the four rules it adds to R18 (missing answers, the stop after more than 6 of them, no signal, the variance correction). T169 should wait for this.
+  - Decided 2026-12-03 by the user: a fourth option, drop the paid comparison. T169 is dropped and will not run. Fan-out queries keep being stored under the current request settings (F1), and collection settings stay unchanged (FR-405). The question may be revisited after real answers show how many queries are returned; any future run needs a new approval. The method document stays as it is.
