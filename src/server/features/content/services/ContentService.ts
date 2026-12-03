@@ -992,6 +992,7 @@ export const ContentService = {
   createItem,
   createItemFromFile,
   saveStep,
+  assertCanGenerate,
   generateArticle,
   createAndGenerate,
   saveVersion,

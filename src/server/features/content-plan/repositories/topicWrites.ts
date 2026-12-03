@@ -1,4 +1,4 @@
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { chunk, groupBy, uniqueBy } from "remeda";
 import { DB_BATCH_SIZE, runBatch } from "@/db/runBatch";
 import {
@@ -23,7 +23,7 @@ type Tx = Parameters<Parameters<typeof runBatch>[0]>[0];
 
 const kw = contentTopicKeywords;
 const ID_LIST_SIZE = 90;
-// Keywords per CASE placement update: 3 params each plus 6 for the rest.
+// Keywords per CASE placement update: 3 params each plus 7 for the rest.
 const CASE_KEYWORDS = 30;
 // Inputs per `addKeywords` batch: at most 58 statements.
 const ADD_KEYWORDS_CHUNK = 300;
@@ -34,6 +34,9 @@ const SOURCE_ROWS = 20;
 const METRIC_ROWS = 9;
 const TOPIC_ROWS = 8;
 const SCORE_BATCH = 50;
+// Literals, not parameters: a placement update must stay within D1's 100
+// parameters.
+const isUndecided = sql`${contentTopics.status} = 'active' and not ${contentTopics.pinned} and not ${contentTopics.editedByUser}`;
 
 /** Statements that add the keywords that are not stored yet, then every source. Idempotent. */
 async function keywordStatements(
@@ -212,7 +215,10 @@ export async function savePurchase(
   ]);
 }
 
-/** Opens the new topics and places or sets aside keywords; "user" placements stay. */
+/**
+ * Opens the new topics and places or sets aside keywords; "user" placements
+ * and the keywords of decided topics stay.
+ */
 export async function saveGrouping(
   projectId: string,
   input: {
@@ -240,11 +246,22 @@ export async function saveGrouping(
     createdAt: now,
     updatedAt: now,
   }));
-  const movable = (ids: string[]) =>
+  // The user may have decided on a keyword's topic during the build.
+  const movable = (tx: Tx, ids: string[]) =>
     and(
       eq(kw.projectId, projectId),
       inArray(kw.id, ids),
       ne(kw.placement, "user"),
+      or(
+        isNull(kw.topicId),
+        inArray(
+          kw.topicId,
+          tx
+            .select({ id: contentTopics.id })
+            .from(contentTopics)
+            .where(and(eq(contentTopics.projectId, projectId), isUndecided)),
+        ),
+      ),
     );
   const byReason = groupBy(input.setAside, (s) => s.reason);
   // One CASE update places up to CASE_KEYWORDS keywords in any topics.
@@ -263,7 +280,12 @@ export async function saveGrouping(
           setAsideReason: null,
           updatedAt: now,
         })
-        .where(movable(part.map((p) => p.keywordId))),
+        .where(
+          movable(
+            tx,
+            part.map((p) => p.keywordId),
+          ),
+        ),
   );
   const statements: ((tx: Tx) => Promise<unknown>)[] = [
     ...chunk(topicRows, TOPIC_ROWS).map(
@@ -282,7 +304,12 @@ export async function saveGrouping(
               setAsideReason: part[0]?.reason ?? null,
               updatedAt: now,
             })
-            .where(movable(part.map((p) => p.keywordId))),
+            .where(
+              movable(
+                tx,
+                part.map((p) => p.keywordId),
+              ),
+            ),
       ),
     ),
   ];

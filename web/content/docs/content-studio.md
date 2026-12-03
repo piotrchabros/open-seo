@@ -187,4 +187,4 @@ The [MCP server](/docs/mcp) has these content tools:
 - `update_content_topic` pins, rejects, renames, merges, splits and accepts topics, moves a plan date, and sets the monthly capacity. It is free.
 - `get_content_plan` returns the dated plan for a date range. It is free.
 
-To write a planned topic, use **Write** in the app. An article made with `generate_article` isn't linked to the topic, doesn't get its brief, and doesn't change its plan status when you publish it.
+To write a planned topic, call `generate_article` with the topic's action as `actionId`. The article is linked to the action and gets the topic's brief, like **Write** in the app. For an action that improves a page, use `optimize_content` with `actionId`. If a check refuses the request after the article was created, the empty article stays with the action, and the same call continues it. Without `actionId`, an article isn't linked to the topic.

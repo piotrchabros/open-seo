@@ -1,21 +1,40 @@
-import { beforeEach, expect, it, vi } from "vitest";
-import { growthActions, growthActionTargets } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  contentItems,
+  contentTopics,
+  contentVersions,
+  growthActionEvents,
+  growthActions,
+  growthActionTargets,
+} from "@/db/schema";
 import {
   actionValues,
   day,
   growthActionTestSupport,
 } from "@/server/features/growth-actions/services/growthActionTestSupport";
+import { generateArticleTool } from "./content-tools";
 import { runActionStepTool } from "./run-action-step-tool";
 import { makeToolContext } from "./tool-test-support";
 
-const { testDb, createWorkflow } = await vi.hoisted(async () => {
-  const { createTestDb } = await import("@/db/testDb");
-  return { testDb: await createTestDb(), createWorkflow: vi.fn() };
-});
+const { testDb, createWorkflow, getOpenRouterAccess } = await vi.hoisted(
+  async () => {
+    const { createTestDb } = await import("@/db/testDb");
+    return {
+      testDb: await createTestDb(),
+      createWorkflow:
+        vi.fn<(job: { params: { kind: string; itemId?: string } }) => void>(),
+      getOpenRouterAccess: vi.fn(),
+    };
+  },
+);
 vi.mock("cloudflare:workers", () => ({
   env: {
     DATABASE_PROVIDER: "d1",
-    GROWTH_JOB_WORKFLOW: { create: createWorkflow },
+    GROWTH_JOB_WORKFLOW: {
+      create: createWorkflow,
+      get: async () => ({ status: async () => ({ status: "running" }) }),
+    },
   },
 }));
 vi.mock("@/db", () => ({
@@ -29,12 +48,23 @@ vi.mock("@/server/lib/runtime-env", () => ({
   getOptionalEnvValue: async () => undefined,
   usesBetterAuthServer: async () => false,
 }));
+// No model is called; the modules only have to load.
+vi.mock("ai", () => ({
+  generateText: vi.fn(),
+  Output: { object: (value: unknown) => value },
+}));
+vi.mock("@/server/lib/openrouter", () => ({
+  getOpenRouterAccess,
+  requireOpenRouterAccess: async () => ({ apiKey: "key" }),
+  buildChatAgentModel: vi.fn(),
+}));
 
 const { exec, action, syncAt, userSets } = growthActionTestSupport(testDb);
 const PAGE = "https://openseo.so/page";
 const fetchMock = vi.fn<(input: string | URL | Request) => Promise<Response>>();
 
 beforeEach(async () => {
+  getOpenRouterAccess.mockReturnValue({ apiKey: "key" });
   await testDb.seedProject();
   vi.setSystemTime(day(4));
   fetchMock.mockImplementation(async (input) => {
@@ -125,3 +155,94 @@ it.each([
     expect(outside).toHaveBeenCalled();
   },
 );
+
+describe("generate_article with an actionId", () => {
+  const generate = () =>
+    generateArticleTool.handler(
+      { projectId: "project", actionId: "own" },
+      makeToolContext({
+        organizationId: "organization",
+        clientLabel: "Claude Desktop",
+      }),
+    );
+  const articleJobs = () =>
+    createWorkflow.mock.calls.filter(
+      ([{ params }]) => params.kind === "articleGeneration",
+    );
+
+  beforeEach(async () => {
+    await testDb.db
+      .insert(growthActions)
+      .values(actionValues("own", { origin: "user", status: "open" }));
+    await testDb.db.insert(contentTopics).values({
+      id: "topic",
+      projectId: "project",
+      name: "Topic",
+      origin: "user",
+      recommendation: "new_page",
+      reasonKey: "not_scored",
+      score: 50,
+      actionId: "own",
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
+  });
+
+  it("writes the topic's article through its action", async () => {
+    const { itemId } = (await generate()).structuredContent;
+
+    const [row] = await testDb.db.select().from(growthActions);
+    expect(row.contentItemId).toBe(itemId);
+    const [brief] = await testDb.db
+      .select()
+      .from(contentVersions)
+      .where(eq(contentVersions.kind, "brief"));
+    expect(brief.bodyMarkdown).toContain("None found.");
+    const [started] = await testDb.db
+      .select()
+      .from(growthActionEvents)
+      .where(eq(growthActionEvents.toStatus, "in_progress"));
+    expect(started).toMatchObject({
+      reason: "started",
+      actorKind: "mcp",
+      actorLabel: "Claude Desktop",
+    });
+    expect(articleJobs()).toHaveLength(1);
+    expect(articleJobs()[0][0].params.itemId).toBe(itemId);
+  });
+
+  it("retries a failed generation on the same item, but refuses once it has text", async () => {
+    const { itemId } = (await generate()).structuredContent;
+    const setItem = (values: Partial<typeof contentItems.$inferInsert>) =>
+      testDb.db
+        .update(contentItems)
+        .set(values)
+        .where(eq(contentItems.id, itemId));
+
+    await setItem({ generationStatus: "failed" });
+    expect((await generate()).structuredContent.itemId).toBe(itemId);
+
+    await setItem({ generationStatus: null });
+    await testDb.db.insert(contentVersions).values({
+      id: "edit",
+      itemId,
+      kind: "edited",
+      bodyMarkdown: "Text.",
+      createdBy: "user",
+      createdAt: day(4),
+    });
+    await expect(generate()).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(articleJobs()).toHaveLength(2);
+  });
+
+  it("creates nothing without a key", async () => {
+    getOpenRouterAccess.mockReturnValue(null);
+
+    await expect(generate()).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+    });
+
+    expect(await testDb.db.select().from(contentItems)).toEqual([]);
+    expect((await action("own")).status).toBe("open");
+  });
+});

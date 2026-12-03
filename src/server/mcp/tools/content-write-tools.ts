@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
 import { ContentService } from "@/server/features/content/services/ContentService";
+import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
+import { mcpActor } from "@/server/mcp/action-actor";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -35,6 +37,13 @@ const optimizeInputSchema = {
   title: createContentItemSchema.shape.title.describe(
     "Optional working title for the optimized article.",
   ),
+  actionId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Id of an optimize action (get_action nextStep names this tool): rewrites the page the action owns. Pass it alone, without sourceUrl, sourceText, revisesItemId or title.",
+    ),
   documentIds: generateArticleTool.config.inputSchema.documentIds,
   style: generateArticleTool.config.inputSchema.style,
 } as const;
@@ -46,7 +55,7 @@ export const optimizeContentTool = {
   config: {
     title: "Optimize content",
     description:
-      "Rewrite an existing page or article to be more likely to be cited by AI engines, from a public URL, pasted text or a published content item. The URL is fetched safely. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, an unreadable URL or an unknown document) creates nothing.",
+      "Rewrite an existing page or article to be more likely to be cited by AI engines, from a public URL, pasted text, a published content item or an optimize action (actionId). The URL is fetched safely. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, an unreadable URL or an unknown document) creates nothing, except with actionId: a call refused after the start (such as an unknown document) can leave the action's empty article, so call again with the same actionId. The same call retries a failed generation. An article that already has text is never overwritten.",
     inputSchema: optimizeInputSchema,
     outputSchema: generateArticleTool.config.outputSchema,
     annotations: {
@@ -57,16 +66,42 @@ export const optimizeContentTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: OptimizeArgs, context) => {
-    const { projectId, ...source } = args;
-    if (!source.sourceUrl && !source.sourceText && !source.revisesItemId) {
-      throw new AppError(
-        "VALIDATION_ERROR",
-        "Pass sourceUrl, sourceText, or revisesItemId.",
-      );
-    }
+    const { projectId, actionId, ...source } = args;
     const customer = { ...context.billing, projectId };
-    const { itemId, proposedPrompt, estimatedCredits } =
-      await ContentService.createAndGenerate({ customer, ...source });
+    let result;
+    if (actionId) {
+      if (
+        source.sourceUrl ||
+        source.sourceText ||
+        source.revisesItemId ||
+        source.title
+      ) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "actionId cannot be combined with sourceUrl, sourceText, revisesItemId or title.",
+        );
+      }
+      result = {
+        ...(await GrowthActionService.generateActionContent({
+          customer,
+          actionId,
+          type: "optimize",
+          actor: mcpActor(context.auth),
+          documentIds: source.documentIds,
+          style: source.style,
+        })),
+        proposedPrompt: null,
+      };
+    } else {
+      if (!source.sourceUrl && !source.sourceText && !source.revisesItemId) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "Pass sourceUrl, sourceText, revisesItemId or actionId.",
+        );
+      }
+      result = await ContentService.createAndGenerate({ customer, ...source });
+    }
+    const { itemId, proposedPrompt, estimatedCredits } = result;
     return mcpResponse({
       text: `Queued optimization ${itemId}${estimatedCredits !== null ? ` (needs about ${estimatedCredits} credits)` : ""}. Poll get_content_item until generationStatus is null or failed.`,
       meta: buildProjectMeta(context, projectId, contentPath(projectId)),

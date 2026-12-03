@@ -164,7 +164,7 @@ const modelAnswers = (costUsd: number, answer: () => unknown) =>
     h.paid.push("model");
     const openrouter = { usage: { cost: costUsd } };
     await onStepFinish({ providerMetadata: { openrouter } });
-    return { output: answer() };
+    return { output: await answer() };
   });
 
 beforeEach(async () => {
@@ -277,12 +277,8 @@ it("buys nothing again for 30 days, also after empty results and null volumes", 
 });
 
 it("keeps a missing volume null, counts it, and gives every keyword a source and date", async () => {
-  await seedSearch(
-    "running shoes",
-    "shoes running",
-    "rain boots",
-    "openseo app",
-  );
+  const all = ["running shoes", "shoes running", "rain boots", "openseo app"];
+  await seedSearch(...all);
   await seedCompetitors("alpha.io");
   // The answer leaves out "shoes running".
   h.volumes.set("running shoes", 900).set("rain boots", null);
@@ -352,6 +348,24 @@ it("never changes a decided topic, and what joins it is not its main keyword", a
     joiner: { topicId, isMain: false },
     newcomer: { topicId, isMain: false },
   });
+});
+
+it("a build leaves the keywords of a topic decided while the model groups", async () => {
+  await seedSearch("rain boots", "running shoes");
+  await build();
+  const before = await places();
+  h.keys.OPENROUTER_API_KEY = "key";
+  const topic = { topicId: null, name: "footwear", keywordIds: ["k1", "k2"] };
+  modelAnswers(0.01, async () => {
+    await setTopic("rain boots", { status: "accepted" });
+    return { topics: [topic], offOfferIds: [] };
+  });
+  const { topics } = await build();
+
+  const after = await places();
+  expect(after["rain boots"]).toEqual(before["rain boots"]);
+  const footwear = topics.find((t) => t.name === "footwear");
+  expect(after["running shoes"].topicId).toBe(footwear?.id);
 });
 
 it("keeps a user-placed keyword and the keywords of the topic it was moved to", async () => {

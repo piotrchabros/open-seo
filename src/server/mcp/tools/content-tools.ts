@@ -2,6 +2,8 @@ import { z } from "zod";
 import { AppError } from "@/server/lib/errors";
 import { errorCodeSchema } from "@/shared/error-codes";
 import { ContentService } from "@/server/features/content/services/ContentService";
+import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
+import { mcpActor } from "@/server/mcp/action-actor";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
@@ -106,11 +108,18 @@ const generateInputSchema = {
     .min(1)
     .optional()
     .describe(
-      "Tracked prompt id (from get_content_recommendations) to write for. Pass exactly one of promptId or title.",
+      "Tracked prompt id (from get_content_recommendations) to write for. Pass exactly one of promptId, title or actionId.",
     ),
   title: createContentItemSchema.shape.title.describe(
-    "Working title for an article without a tracked prompt. Pass exactly one of promptId or title.",
+    "Working title for an article without a tracked prompt. Pass exactly one of promptId, title or actionId.",
   ),
+  actionId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Id of a content action (get_action nextStep names this tool): writes the article the action owns, with its topic brief. Pass exactly one of promptId, title or actionId.",
+    ),
   documentIds: saveContentStepSchema.shape.documentIds.describe(
     "Knowledge document ids (from list_knowledge) to ground the article in.",
   ),
@@ -126,7 +135,7 @@ export const generateArticleTool = {
   config: {
     title: "Generate article",
     description:
-      "Write an article for a tracked prompt or a title, grounded in the project's knowledge documents. Pass exactly one of promptId or title. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Paragraphs the sources do not support are wrapped in <mark data-unverified> so you can review or rewrite them. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, or an unknown document) creates nothing.",
+      "Write an article for a tracked prompt, a title or a content action, grounded in the project's knowledge documents. Pass exactly one of promptId, title or actionId. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Paragraphs the sources do not support are wrapped in <mark data-unverified> so you can review or rewrite them. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, or an unknown document) creates nothing, except with actionId: a call refused after the start (such as an unknown document) can leave the action's empty article, so call again with the same actionId. The same call retries a failed generation. An article that already has text is never overwritten.",
     inputSchema: generateInputSchema,
     outputSchema: z.looseObject({
       itemId: z.string(),
@@ -144,22 +153,33 @@ export const generateArticleTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: GenerateArgs, context) => {
-    const { projectId, promptId, title, documentIds, style } = args;
-    if (!promptId === !title) {
+    const { projectId, promptId, title, actionId, documentIds, style } = args;
+    if ([promptId, title, actionId].filter(Boolean).length !== 1) {
       throw new AppError(
         "VALIDATION_ERROR",
-        "Provide exactly one of promptId or title.",
+        "Provide exactly one of promptId, title or actionId.",
       );
     }
     const customer = { ...context.billing, projectId };
-    const { itemId, proposedPrompt, estimatedCredits } =
-      await ContentService.createAndGenerate({
-        customer,
-        promptId,
-        title,
-        documentIds,
-        style,
-      });
+    const { itemId, estimatedCredits, proposedPrompt } = actionId
+      ? {
+          ...(await GrowthActionService.generateActionContent({
+            customer,
+            actionId,
+            type: "content",
+            actor: mcpActor(context.auth),
+            documentIds,
+            style,
+          })),
+          proposedPrompt: null,
+        }
+      : await ContentService.createAndGenerate({
+          customer,
+          promptId,
+          title,
+          documentIds,
+          style,
+        });
     return mcpResponse({
       text: `Queued article ${itemId}${estimatedCredits !== null ? ` (needs about ${estimatedCredits} credits)` : ""}. Poll get_content_item until generationStatus is null or failed.`,
       meta: buildProjectMeta(context, projectId, contentPath(projectId)),
