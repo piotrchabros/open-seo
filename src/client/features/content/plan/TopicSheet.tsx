@@ -20,6 +20,7 @@ import type { ContentTopicDetail } from "@/types/schemas/contentPlan";
 import { contentTopicQueryOptions } from "../queries";
 import {
   NO_DATA,
+  PLAN_STATUS_LABELS,
   REASON_LABELS,
   RECOMMENDATION_LABELS,
   TOPIC_STATUS_LABELS,
@@ -137,6 +138,12 @@ function TopicBody({
     <div className="space-y-6">
       <div className="flex flex-wrap gap-2">
         <Badge variant="secondary">{TOPIC_STATUS_LABELS[topic.status]}</Badge>
+        {topic.plan ? (
+          <Badge variant="outline">
+            {PLAN_STATUS_LABELS[topic.plan.status]}, due{" "}
+            {formatDay(topic.plan.dueDate)}
+          </Badge>
+        ) : null}
         {topic.pinned ? <Badge variant="info">Pinned</Badge> : null}
         {topic.intent ? (
           <Badge variant="outline" className="capitalize">

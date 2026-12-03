@@ -84,6 +84,7 @@ export function TopicsTab({ projectId }: { projectId: string }) {
                 onBuild={() => setConfirming(true)}
               />
               <TopicsTable
+                projectId={projectId}
                 topics={list.topics}
                 activeTopicId={topicId}
                 onOpen={setTopicId}

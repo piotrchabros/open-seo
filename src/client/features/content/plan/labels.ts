@@ -5,6 +5,7 @@ import {
   type ContentTopicStatus,
   type KeywordSetAsideReason,
   type KeywordSource,
+  type PlanStatus,
   type TopicBuildPartialReason,
   type TopicRecommendation,
   type TopicReasonKey,
@@ -41,6 +42,14 @@ export const TOPIC_STATUS_LABELS: Record<ContentTopicStatus, string> = {
   accepted: "Accepted",
   rejected: "Rejected",
   merged: "Merged",
+};
+
+export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
+  planned: "Planned",
+  writing: "Writing",
+  ready: "Ready",
+  published: "Published",
+  dropped: "Dropped",
 };
 
 export const SET_ASIDE_LABELS: Record<KeywordSetAsideReason, string> = {

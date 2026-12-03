@@ -301,7 +301,7 @@ export type ContentOverview = ContentRecommendationList & {
 
 export const contentSearchSchema = z.object({
   tab: z
-    .enum(["content", "topics", "templates"])
+    .enum(["overview", "topics", "plan", "content", "templates"])
     .catch("content")
     .default("content"),
 });

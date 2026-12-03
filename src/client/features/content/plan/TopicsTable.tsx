@@ -1,15 +1,30 @@
 import { useMemo, useState } from "react";
-import { createColumnHelper, type SortingState } from "@tanstack/react-table";
+import {
+  createColumnHelper,
+  type ColumnDef,
+  type RowSelectionState,
+  type SortingState,
+} from "@tanstack/react-table";
 import { firstBy } from "remeda";
 import { ExportMenu } from "@/client/components/ExportMenu";
-import { DataTable, useDataTable } from "@/client/components/table/DataTable";
+import {
+  DataTable,
+  makeSelectionColumn,
+  useDataTable,
+  useSelectionAnchor,
+} from "@/client/components/table/DataTable";
 import { DataTableToolbar } from "@/client/components/table/DataTableToolbar";
 import { SortableHeader } from "@/client/components/table/SortableHeader";
 import {
   numericNullsLast,
   stringNullsLast,
 } from "@/client/components/table/nullSafeSort";
+import {
+  TableBulkActionBar,
+  TableBulkActionButton,
+} from "@/client/components/table/TableBulkActionBar";
 import { TablePagination } from "@/client/components/table/TablePagination";
+import { Check } from "lucide-react";
 import { Badge } from "@/client/components/ui/badge";
 import { Input } from "@/client/components/ui/input";
 import { FilterSelect } from "@/client/features/growth-actions/FilterSelect";
@@ -19,14 +34,17 @@ import {
   CONTENT_TOPIC_STATUSES,
   KEYWORD_INTENTS,
   KEYWORD_SOURCES,
+  MAX_ACCEPT_TOPICS,
   TOPIC_RECOMMENDATIONS,
   type ContentTopicStatus,
   type KeywordSource,
   type TopicRecommendation,
 } from "@/types/schemas/contentPlan";
 import { exportTopicsCsv } from "./exportTopics";
+import { useAcceptTopics } from "./planQueries";
 import {
   NO_DATA,
+  PLAN_STATUS_LABELS,
   REASON_LABELS,
   RECOMMENDATION_LABELS,
   SOURCE_LABELS,
@@ -83,6 +101,12 @@ const columns = [
           {topic.status !== "active" ? (
             <Badge variant="secondary">
               {TOPIC_STATUS_LABELS[topic.status]}
+            </Badge>
+          ) : null}
+          {topic.plan ? (
+            <Badge variant="info">
+              {PLAN_STATUS_LABELS[topic.plan.status]}, due{" "}
+              {formatDay(topic.plan.dueDate)}
             </Badge>
           ) : null}
           {topic.pinned ? <Badge variant="outline">Pinned</Badge> : null}
@@ -197,14 +221,19 @@ const columns = [
 ];
 
 export function TopicsTable({
+  projectId,
   topics,
   onOpen,
   activeTopicId,
 }: {
+  projectId: string;
   topics: TopicRow[];
   onOpen: (topicId: string) => void;
   activeTopicId: string | null;
 }) {
+  const anchorRef = useSelectionAnchor();
+  const accept = useAcceptTopics(projectId);
+  const [selection, setSelection] = useState<RowSelectionState>({});
   const [text, setText] = useState("");
   const [filters, setFilters] = useState<Filters>({});
   const [sorting, setSorting] = useState<SortingState>([
@@ -227,94 +256,131 @@ export function TopicsTable({
     [topics, status, recommendation, intent, source, needle],
   );
 
+  const allColumns = useMemo<ColumnDef<TopicRow>[]>(
+    () => [
+      makeSelectionColumn<TopicRow>(
+        anchorRef,
+        (row) => `Select ${row.original.name}`,
+      ),
+      ...columns,
+    ],
+    [anchorRef],
+  );
+
   const table = useDataTable({
     data: rows,
-    columns,
+    columns: allColumns,
     getRowId: (row) => row.id,
-    state: { sorting },
+    state: { sorting, rowSelection: selection },
     onSortingChange: setSorting,
+    onRowSelectionChange: setSelection,
+    // Only active topics can be accepted.
+    enableRowSelection: (row) => row.original.status === "active",
     withSorting: true,
     withPagination: true,
     initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
   });
   const total = rows.length;
+  const selectedIds = Object.keys(selection).filter((id) => selection[id]);
+  const tooMany = selectedIds.length > MAX_ACCEPT_TOPICS;
 
   return (
-    <DataTable
-      table={table}
-      isFiltered={
-        needle !== "" || !!(status || recommendation || intent || source)
-      }
-      onClearFilters={() => {
-        setText("");
-        setFilters({});
-      }}
-      empty={{
-        title: "No topics",
-        description: "Topics appear here when a build has grouped keywords.",
-      }}
-      activeRowId={activeTopicId ?? undefined}
-      onRowClick={(row) => onOpen(row.original.id)}
-      toolbar={
-        <DataTableToolbar
-          actions={
-            <ExportMenu
-              actions={["csv"]}
-              disabled={total === 0}
-              onExport={() =>
-                // Every filtered row in displayed order, not only this page.
-                void exportTopicsCsv(
-                  table.getPrePaginationRowModel().rows.map((r) => r.original),
-                )
+    <>
+      <DataTable
+        table={table}
+        isFiltered={
+          needle !== "" || !!(status || recommendation || intent || source)
+        }
+        onClearFilters={() => {
+          setText("");
+          setFilters({});
+        }}
+        empty={{
+          title: "No topics",
+          description: "Topics appear here when a build has grouped keywords.",
+        }}
+        activeRowId={activeTopicId ?? undefined}
+        onRowClick={(row) => onOpen(row.original.id)}
+        toolbar={
+          <DataTableToolbar
+            actions={
+              <ExportMenu
+                actions={["csv"]}
+                disabled={total === 0}
+                onExport={() =>
+                  // Every filtered row in displayed order, not only this page.
+                  void exportTopicsCsv(
+                    table
+                      .getPrePaginationRowModel()
+                      .rows.map((r) => r.original),
+                  )
+                }
+              />
+            }
+          >
+            <Input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Search topics"
+              aria-label="Search topics"
+              className="w-56"
+            />
+            <FilterSelect
+              label="All statuses"
+              value={status}
+              options={toOptions(STATUSES, TOPIC_STATUS_LABELS)}
+              onChange={(next) => setFilters({ ...filters, status: next })}
+            />
+            <FilterSelect
+              label="All recommendations"
+              value={recommendation}
+              options={toOptions(TOPIC_RECOMMENDATIONS, RECOMMENDATION_LABELS)}
+              onChange={(next) =>
+                setFilters({ ...filters, recommendation: next })
               }
             />
-          }
-        >
-          <Input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            placeholder="Search topics"
-            aria-label="Search topics"
-            className="w-56"
-          />
-          <FilterSelect
-            label="All statuses"
-            value={status}
-            options={toOptions(STATUSES, TOPIC_STATUS_LABELS)}
-            onChange={(next) => setFilters({ ...filters, status: next })}
-          />
-          <FilterSelect
-            label="All recommendations"
-            value={recommendation}
-            options={toOptions(TOPIC_RECOMMENDATIONS, RECOMMENDATION_LABELS)}
-            onChange={(next) =>
-              setFilters({ ...filters, recommendation: next })
+            <FilterSelect
+              label="Any intent"
+              value={intent}
+              options={toOptions(KEYWORD_INTENTS, INTENT_LABELS)}
+              onChange={(next) => setFilters({ ...filters, intent: next })}
+            />
+            <FilterSelect
+              label="All sources"
+              value={source}
+              options={toOptions(KEYWORD_SOURCES, SOURCE_LABELS)}
+              onChange={(next) => setFilters({ ...filters, source: next })}
+            />
+          </DataTableToolbar>
+        }
+        footer={
+          total > PAGE_SIZE ? (
+            <TablePagination
+              page={table.getState().pagination.pageIndex + 1}
+              pageSize={PAGE_SIZE}
+              totalCount={total}
+              onPageChange={(page) => table.setPageIndex(page - 1)}
+            />
+          ) : undefined
+        }
+      />
+      <TableBulkActionBar
+        selectedCount={selectedIds.length}
+        onClear={() => setSelection({})}
+        actions={
+          <TableBulkActionButton
+            icon={<Check />}
+            disabled={tooMany || accept.isPending}
+            onClick={() =>
+              accept.mutate(selectedIds, { onSuccess: () => setSelection({}) })
             }
-          />
-          <FilterSelect
-            label="Any intent"
-            value={intent}
-            options={toOptions(KEYWORD_INTENTS, INTENT_LABELS)}
-            onChange={(next) => setFilters({ ...filters, intent: next })}
-          />
-          <FilterSelect
-            label="All sources"
-            value={source}
-            options={toOptions(KEYWORD_SOURCES, SOURCE_LABELS)}
-            onChange={(next) => setFilters({ ...filters, source: next })}
-          />
-        </DataTableToolbar>
-      }
-      footer={
-        total > PAGE_SIZE ? (
-          <TablePagination
-            page={table.getState().pagination.pageIndex + 1}
-            pageSize={PAGE_SIZE}
-            totalCount={total}
-            onPageChange={(page) => table.setPageIndex(page - 1)}
-          />
-        ) : undefined
-      }
-    />
+          >
+            {tooMany
+              ? `Select up to ${MAX_ACCEPT_TOPICS}`
+              : `Accept (${selectedIds.length})`}
+          </TableBulkActionButton>
+        }
+      />
+    </>
   );
 }
