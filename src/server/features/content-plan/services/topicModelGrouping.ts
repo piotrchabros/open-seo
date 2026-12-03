@@ -1,7 +1,9 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { withResearchAdmission } from "@/server/billing/researchSpend";
-import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
+import {
+  billResearchSpend,
+  withResearchAdmission,
+} from "@/server/billing/researchSpend";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { requireOpenRouterCostUsd } from "@/server/lib/chatAgent";
 import {
@@ -117,11 +119,6 @@ export async function groupKeywordsWithModel(input: {
   const placements: { topicId: string; keywordId: string }[] = [];
   const setAside: string[] = [];
   let costUsd = 0;
-  const bill = billOpenRouterStep(
-    { ...input.customer, projectId: input.projectId },
-    "content_topics",
-    "topic_grouping",
-  );
   try {
     const result = await withResearchAdmission(
       input.customer,
@@ -149,9 +146,23 @@ export async function groupKeywordsWithModel(input: {
             })),
           }),
           // Admitted above, so the actual cost is settled even if credits ran out since.
+          // The SDK swallows what this callback throws, so a missing cost bills the call's bound on hosted.
           onStepFinish: async (step) => {
-            costUsd += await requireOpenRouterCostUsd(step.providerMetadata);
-            await bill(step);
+            costUsd = await requireOpenRouterCostUsd(
+              step.providerMetadata,
+              GROUPING_CALL_MAX_USD,
+            );
+            await billResearchSpend(
+              { ...input.customer, projectId: input.projectId },
+              [
+                {
+                  provider: "openrouter",
+                  creditFeature: "content_topics",
+                  operation: "topic_grouping",
+                  costUsd,
+                },
+              ],
+            );
           },
         }),
     );

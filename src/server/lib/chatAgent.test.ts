@@ -22,6 +22,7 @@ beforeEach(() => {
 
 it("treats a missing cost as free off hosted, and refuses it on hosted", async () => {
   await expect(requireOpenRouterCostUsd(noCost)).resolves.toBe(0);
+  await expect(requireOpenRouterCostUsd(noCost, 1)).resolves.toBe(0);
   vi.mocked(isHostedServerAuthMode).mockResolvedValue(true);
   await expect(requireOpenRouterCostUsd(noCost)).rejects.toThrow();
 });

@@ -185,10 +185,12 @@ export async function generateOutreachDraft(input: {
         system: SYSTEM_PROMPT,
         prompt,
         // Admitted above, so settle the actual cost even if the output is unusable.
+        // A missing cost bills the estimate on hosted, DRAFT_MAX_USD.
         onStepFinish: billOpenRouterStep(
           customer,
           "outreach_draft",
           "outreach_draft",
+          DRAFT_MAX_USD,
         ),
       }),
   );
