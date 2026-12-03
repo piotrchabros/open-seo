@@ -20,9 +20,11 @@ import { eq } from "drizzle-orm";
 import { db, withPgClient } from "@/db";
 import { user } from "@/db/schema";
 import {
+  clientErrorTransform,
   openRouterCostUsd,
   staticAssistantModel,
 } from "@/server/lib/chatAgent";
+import { toClientError } from "@/server/lib/errors";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
 import { ProjectContextService } from "@/server/features/project-context/services/ProjectContextService";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
@@ -418,6 +420,7 @@ export class SamChatAgent extends Think {
         // single turn outgrow the Durable Object memory limit.
         maxSteps: 40,
         maxOutputTokens: 16_000,
+        experimental_transform: clientErrorTransform,
       };
     });
   }
@@ -518,12 +521,15 @@ export class SamChatAgent extends Think {
 
   // The return value becomes the stored chat-terminal body that reconnecting
   // clients replay — returning nothing would make it the string "undefined".
-  onChatError(error: unknown, ctx?: ChatErrorContext): unknown {
+  // Its message is also broadcast to the client, so it is only an error code
+  // (raw provider text stays in the logs). Model stream failures never reach
+  // this hook; they go through clientErrorTransform.
+  onChatError(error: unknown, ctx?: ChatErrorContext): Error {
     console.error("[sam] chat turn error", ctx?.stage, error);
     // A stopped or failed turn still consumed what it consumed.
     this.flushSpend();
     this.telemetry.error(error, ctx, this.messages, this.billing);
-    return error;
+    return toClientError(error);
   }
 
   // Meter the turn's remainder without holding the turn (and the queue
