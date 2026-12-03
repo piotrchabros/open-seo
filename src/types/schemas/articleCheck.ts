@@ -6,13 +6,13 @@ import {
   type ArticleCheck,
 } from "@/shared/article-check";
 
-const ruleSchema = z.object({
+const ruleSchema = z.looseObject({
   id: z.enum(RULE_IDS),
   color: z.enum(RULE_COLORS),
   value: z.union([z.string(), z.number()]).nullable(),
   target: z.string().nullable(),
   locations: z.array(
-    z.object({
+    z.looseObject({
       paragraph: z.number().int().optional(),
       heading: z.number().int().optional(),
       image: z.number().int().optional(),
@@ -21,16 +21,16 @@ const ruleSchema = z.object({
   hint: z.string(),
 });
 
-const groupSchema = z.object({
+const groupSchema = z.looseObject({
   score: z.enum(SCORE_COLORS),
   rules: z.array(ruleSchema),
 });
 
 /** Output schema for the article check (MCP). */
-export const articleCheckSchema = z.object({
+export const articleCheckSchema = z.looseObject({
   seo: groupSchema,
   readability: groupSchema,
-  stats: z.object({
+  stats: z.looseObject({
     words: z.number(),
     sentences: z.number(),
     paragraphs: z.number(),

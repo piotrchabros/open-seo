@@ -298,7 +298,7 @@ async function listSynonyms(
 async function listSameKeyphrase(
   projectId: string,
   keyphrase: string,
-  excludeItemId: string,
+  excludeItemId?: string,
 ): Promise<{ itemId: string; title: string }[]> {
   return db
     .select({ itemId: contentItems.id, title: contentItems.title })
@@ -307,7 +307,7 @@ async function listSameKeyphrase(
       and(
         eq(contentItems.projectId, projectId),
         eq(contentItems.focusKeyphrase, keyphrase),
-        ne(contentItems.id, excludeItemId),
+        excludeItemId ? ne(contentItems.id, excludeItemId) : undefined,
       ),
     )
     .orderBy(desc(contentItems.updatedAt), asc(contentItems.id))

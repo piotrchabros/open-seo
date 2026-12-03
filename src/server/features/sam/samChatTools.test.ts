@@ -183,6 +183,7 @@ const FREE = [
   "get_content_recommendations",
   "list_content_items",
   "get_content_item",
+  "check_article",
   "list_actions",
   "get_action",
   "get_growth_analysis",

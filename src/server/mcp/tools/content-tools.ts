@@ -12,6 +12,7 @@ import { projectIdSchema } from "@/server/mcp/schemas";
 import { formatMcpTable, truncatedCell } from "@/server/mcp/table";
 import {
   CONTENT_GENERATION_STATUSES,
+  CONTENT_SCORES,
   CONTENT_ITEM_STATUSES,
   CONTENT_RECOMMENDATION_TYPES,
   contentItemRefSchema,
@@ -203,6 +204,16 @@ const itemInputSchema = {
   ),
 } as const;
 
+export const contentSeoOutputSchema = z.looseObject({
+  focusKeyphrase: z.string().nullable(),
+  synonyms: z.array(z.string()),
+  seoTitle: z.string().nullable(),
+  metaDescription: z.string().nullable(),
+  slug: z.string().nullable(),
+  seoScore: z.enum(CONTENT_SCORES).nullable(),
+  readabilityScore: z.enum(CONTENT_SCORES).nullable(),
+});
+
 type ItemArgs = z.infer<z.ZodObject<typeof itemInputSchema>>;
 
 export const getContentItemTool = {
@@ -210,7 +221,7 @@ export const getContentItemTool = {
   config: {
     title: "Get content item",
     description:
-      "Read a content item: status, generation progress, citation count, the latest article body in Markdown and the sources it used. generationStatus is null once generation has finished; failed means it did not complete, and generationError then holds the reason code. Unverified paragraphs are wrapped in <mark data-unverified>.",
+      "Read a content item: status, generation progress, citation count, the latest article body in Markdown and the sources it used. Also returns the SEO fields (focus keyphrase, synonyms, SEO title, meta description, slug) and the stored SEO and readability scores (green, orange or red; null until the article has text); use check_article for the rule-by-rule check and update_content_item to change the fields. generationStatus is null once generation has finished; failed means it did not complete, and generationError then holds the reason code. Unverified paragraphs are wrapped in <mark data-unverified>.",
     inputSchema: itemInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),
@@ -223,6 +234,7 @@ export const getContentItemTool = {
         .looseObject({ kind: z.string(), bodyMarkdown: z.string() })
         .nullable(),
       sources: z.array(z.looseObject({ title: z.string() })),
+      seo: contentSeoOutputSchema,
       ...optionalMetaOutputSchema,
     }),
     // Not read-only: loading the item reconciles a dead background generation
@@ -239,7 +251,7 @@ export const getContentItemTool = {
       organizationId: context.auth.organizationId,
       itemId: args.itemId,
     });
-    const header = `${item.title} (${item.status}, generation: ${item.generationStatus ?? "done"}${item.generationError ? ` (${item.generationError})` : ""}, ${item.citations} citations)`;
+    const header = `${item.title} (${item.status}, generation: ${item.generationStatus ?? "done"}${item.generationError ? ` (${item.generationError})` : ""}, ${item.citations} citations, ${item.seo.focusKeyphrase ? `keyphrase: "${item.seo.focusKeyphrase}"` : "no keyphrase"}, SEO ${item.seo.seoScore ?? "not scored"}, readability ${item.seo.readabilityScore ?? "not scored"})`;
     return mcpResponse({
       text: item.latest ? `${header}\n\n${item.latest.bodyMarkdown}` : header,
       meta: buildProjectMeta(

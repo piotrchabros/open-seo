@@ -788,6 +788,18 @@
         "destructive_justification": "Status reconciliation preserves collected results and does not delete or overwrite user-authored data."
       }
     },
+    "check_article": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Checks an article's text against SEO and readability rules and returns the results; saves nothing.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads an article and returns check results."
+      }
+    },
     "list_content_items": {
       "annotations": {
         "readOnlyHint": false,
