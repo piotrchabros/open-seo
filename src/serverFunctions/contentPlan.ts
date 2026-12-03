@@ -1,9 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { ContentPlanService } from "@/server/features/content-plan/services/ContentPlanService";
 import { ContentTopicService } from "@/server/features/content-plan/services/ContentTopicService";
+import { TopicTitleService } from "@/server/features/content-plan/services/topicTitles";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   acceptContentTopicsSchema,
+  createArticleFromTitleSchema,
   contentPlanOverviewSchema,
   contentPlanQuerySchema,
   contentProjectSchema,
@@ -136,5 +138,32 @@ export const getContentPlanOverview = createServerFn({ method: "GET" })
       projectId: context.projectId,
       from: data.from,
       to: data.to,
+    }),
+  );
+
+export const getTopicTitles = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(contentTopicRefSchema)
+  .handler(async ({ data, context }) =>
+    TopicTitleService.getTopicTitles({
+      projectId: context.projectId,
+      topicId: data.topicId,
+    }),
+  );
+
+export const createArticleFromTitle = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(createArticleFromTitleSchema)
+  .handler(async ({ data, context }) =>
+    TopicTitleService.createArticleFromTitle({
+      customer: {
+        organizationId: context.organizationId,
+        userId: context.userId,
+        userEmail: context.userEmail,
+        projectId: context.projectId,
+      },
+      topicId: data.topicId,
+      title: data.title,
+      keyword: data.keyword,
     }),
   );

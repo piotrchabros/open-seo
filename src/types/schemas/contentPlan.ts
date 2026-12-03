@@ -121,6 +121,11 @@ export const contentTopicRefSchema = contentProjectSchema.extend({
   topicId: z.string().min(1),
 });
 
+export const createArticleFromTitleSchema = contentTopicRefSchema.extend({
+  title: z.string().trim().min(1).max(200),
+  keyword: z.string().trim().min(1).max(100),
+});
+
 export const refreshTopicSearchDataSchema = contentProjectSchema.extend({
   days: z.union([z.literal(28), z.literal(90), z.literal(180)]),
 });
@@ -399,4 +404,18 @@ export type ContentTopicDetail = {
   cannibalization: { keyword: string; pages: TopicKeywordPage[] }[];
   prompts: { id: string; text: string; topic: string | null }[];
   brief: TopicBrief;
+};
+
+export type TitleSuggestion = {
+  title: string;
+  keyword: string;
+  volume: number | null;
+  impressions: number | null;
+  polished: boolean;
+};
+
+export type TopicTitles = {
+  titles: TitleSuggestion[];
+  volumesMissing: boolean;
+  polishEstimateUsd: number | null;
 };

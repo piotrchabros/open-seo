@@ -417,4 +417,5 @@ export const ContentTopicService = {
   refreshSearchData,
   updateTopic,
   addFanOutQuery,
+  marketOf,
 };

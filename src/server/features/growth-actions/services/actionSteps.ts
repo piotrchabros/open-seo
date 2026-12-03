@@ -5,6 +5,10 @@ import { refreshRecommendationsQuietly } from "@/server/features/content/service
 import { ContentService } from "@/server/features/content/services/ContentService";
 import { ContentTopicRepository } from "@/server/features/content-plan/repositories/ContentTopicRepository";
 import { ContentTopicService } from "@/server/features/content-plan/services/ContentTopicService";
+import {
+  linkItemToTopic,
+  rankTopicKeywords,
+} from "@/server/features/content-plan/services/topicTitles";
 import type { StoredTopic } from "@/server/features/content-plan/types";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
 import { RECHECKABLE_STATUSES } from "@/server/features/growth-actions/repositories/growthActionRecheckWrites";
@@ -99,15 +103,14 @@ export async function startActionContent(input: {
 
   // Before createItem, so a failing brief leaves no item.
   const topic = await topicOf(projectId, detail);
-  const brief = topic
-    ? (
-        await ContentTopicService.getTopic({
-          projectId,
-          organizationId: customer.organizationId,
-          topicId: topic.id,
-        })
-      ).brief.markdown
+  const topicDetail = topic
+    ? await ContentTopicService.getTopic({
+        projectId,
+        organizationId: customer.organizationId,
+        topicId: topic.id,
+      })
     : undefined;
+  const brief = topicDetail?.brief.markdown;
 
   const { itemId } = await ContentService.createItem(
     {
@@ -120,6 +123,13 @@ export async function startActionContent(input: {
   );
   let winner: string | null = null;
   try {
+    if (topic && topicDetail)
+      await linkItemToTopic(
+        customer,
+        itemId,
+        topic.id,
+        rankTopicKeywords(topicDetail.keywords)[0]?.keyword,
+      );
     if (brief)
       await ContentService.saveStep({
         customer,

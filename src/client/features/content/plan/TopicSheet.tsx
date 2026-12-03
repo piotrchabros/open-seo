@@ -27,6 +27,7 @@ import {
   type TopicRow,
 } from "./labels";
 import { KeywordPicker } from "./SetAsideList";
+import { TopicTitles } from "./TopicTitles";
 import { TopicActions } from "./TopicActions";
 
 const LINK_CLASS =
@@ -203,6 +204,9 @@ function TopicBody({
             )}
           />
         )}
+      </Section>
+      <Section title="Titles">
+        <TopicTitles projectId={projectId} topicId={topic.id} />
       </Section>
       <Section title="Brief">
         {brief.missing.length > 0 ? (

@@ -98,7 +98,7 @@ export function cleanSeoText(value: string): string {
   return value.replaceAll("\0", "").replace(/\s+/g, " ").trim();
 }
 
-const normalizeKeyphrase = (value: string) =>
+export const normalizeKeyphrase = (value: string) =>
   cleanSeoText(value).toLocaleLowerCase();
 
 const SLUG_RE = /^(?:[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*)?$/u;

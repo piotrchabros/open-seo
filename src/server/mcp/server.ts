@@ -56,6 +56,7 @@ import {
   getContentTopicsTool,
   updateContentTopicTool,
 } from "@/server/mcp/tools/content-plan-tools";
+import { suggestArticleTitlesTool } from "@/server/mcp/tools/topic-title-tools";
 import {
   createActionTool,
   getActionTool,
@@ -450,6 +451,7 @@ export function registerOpenSeoTools(
   register(addFanOutQueryTool);
   register(getActionImpactTool);
   register(updateContentTopicTool);
+  register(suggestArticleTitlesTool);
   register(runActionStepTool);
   register(runGrowthAnalysisTool);
   register(getGrowthAnalysisTool);
