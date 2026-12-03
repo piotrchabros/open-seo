@@ -93,7 +93,26 @@ export const contentTopicListSchema = z.object({
   sort: z.enum(["score", "volume", "name"]).optional(),
 });
 
-const MAX_TOPIC_KEYWORD_IDS = 90;
+export const MAX_TOPIC_KEYWORD_IDS = 90;
+export const CANNIBALIZATION_DAYS = [28, 90, 180] as const;
+
+export const contentProjectSchema = z.object({ projectId: z.string().min(1) });
+
+export const startTopicBuildSchema = contentProjectSchema.extend({
+  maxCostUsd: z.number().min(0).max(100),
+});
+
+export const contentTopicsQuerySchema = contentProjectSchema.extend(
+  contentTopicListSchema.shape,
+);
+
+export const contentTopicRefSchema = contentProjectSchema.extend({
+  topicId: z.string().min(1),
+});
+
+export const refreshTopicSearchDataSchema = contentProjectSchema.extend({
+  days: z.union([z.literal(28), z.literal(90), z.literal(180)]),
+});
 
 const topicIdSchema = z.string().min(1);
 const keywordIdsSchema = z
@@ -128,6 +147,10 @@ export const contentTopicActionSchema = z.discriminatedUnion("type", [
     topicId: topicIdSchema.nullable(),
   }),
 ]);
+
+export const updateContentTopicSchema = contentProjectSchema.extend({
+  action: contentTopicActionSchema,
+});
 
 export type ContentTopicAction = z.infer<typeof contentTopicActionSchema>;
 

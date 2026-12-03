@@ -33,7 +33,7 @@ function NewArticleRoute() {
         <ProjectWebsiteGate projectId={projectId}>
           <OpenRouterKeyGate
             projectId={projectId}
-            description="Article generation uses OpenRouter to write from your knowledge. My content still works without a key."
+            description="Article generation uses OpenRouter to write from your knowledge. The library still works without a key."
           >
             {itemId ? (
               <WizardShell

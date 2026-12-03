@@ -21,6 +21,7 @@ import { ContentChart } from "./ContentChart";
 import { ContentLoopBanner } from "./ContentLoopBanner";
 import { LibraryTable } from "./LibraryTable";
 import { NewArticleMenu } from "./NewArticleMenu";
+import { TopicsTab } from "./plan/TopicsTab";
 import {
   contentOverviewQueryOptions,
   contentRange,
@@ -41,9 +42,10 @@ export function ContentPage({
 }) {
   const [months, setMonths] = useState<ContentRangeMonths>(6);
   const { from, to } = contentRange(months);
-  const overviewQuery = useQuery(
-    contentOverviewQueryOptions(projectId, from, to),
-  );
+  const overviewQuery = useQuery({
+    ...contentOverviewQueryOptions(projectId, from, to),
+    enabled: tab === "content",
+  });
 
   return (
     <div className="space-y-6">
@@ -61,13 +63,19 @@ export function ContentPage({
         className="gap-4"
       >
         <TabsList aria-label="Content" className="h-9">
+          <TabsTrigger value="topics" className="px-3">
+            Topics
+          </TabsTrigger>
           <TabsTrigger value="content" className="px-3">
-            My content
+            Library
           </TabsTrigger>
           <TabsTrigger value="templates" className="px-3">
             Templates
           </TabsTrigger>
         </TabsList>
+        <TabsContent value="topics">
+          <TopicsTab projectId={projectId} />
+        </TabsContent>
         <TabsContent value="content" className="space-y-6">
           <QueryState
             query={overviewQuery}
