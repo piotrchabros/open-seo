@@ -929,7 +929,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 **Independent Test**: Set the monthly capacity to 4 and accept 6 topics. Confirm that 4 land in the first month and 2 in the next, and open one in the wizard (quickstart.md, US7).
 
-- [ ] T115 [US7] (C3) Add `content_plan_items` to `src/db/content-plan.schema.ts` and `src/db/pg/content-plan.schema.ts`, add `monthly_capacity` to `growth_settings` and `topic_id` to `growth_action_sources` in `src/db/growth-actions.schema.ts` and its pg mirror, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-305, FR-314 and R16. Depends on T114, T053.
+- [x] T115 [US7] (C3) Add `content_plan_items` to `src/db/content-plan.schema.ts` and `src/db/pg/content-plan.schema.ts`, add `monthly_capacity` to `growth_settings` and `topic_id` to `growth_action_sources` in `src/db/growth-actions.schema.ts` and its pg mirror, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-305, FR-314 and R16. Depends on T114, T053.
   - **`content_plan_items`**: a topic that was accepted into the plan. The plan status is derived, not stored.
     - `id`: text PK
     - `project_id`: text FK c
@@ -945,16 +945,16 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
     - `topic_id`: text null, FK n to content_topics. C3
     - with its own index.
   - Add `content_plan_items.author_user_id` → null to `src/server/account-deletion/AccountDeletionRepository.ts` and its test.
-- [ ] T116 [P] [US7] (C3) Implement the pure `fillCalendar` in `src/server/features/content-plan/services/calendarFill.ts`, with tests in `src/server/features/content-plan/services/calendarFill.test.ts`. Implements FR-314 and R16. Depends on nothing.
+- [x] T116 [P] [US7] (C3) Implement the pure `fillCalendar` in `src/server/features/content-plan/services/calendarFill.ts`, with tests in `src/server/features/content-plan/services/calendarFill.test.ts`. Implements FR-314 and R16. Depends on nothing.
   - Items with `placed_by='user'`, or with a started article, stay. The rest are ordered by score descending, then topic name, and go to the first month from the current one with a free slot, with dates spread evenly over the days left.
   - Tests: capacity 4 with 6 items gives 4 and 2; a user-placed item never moves and uses a slot; the same input gives the same dates.
 - [ ] T117 [US7] (C3) Implement `src/server/features/content-plan/repositories/ContentPlanRepository.ts` and `src/server/features/content-plan/services/ContentPlanService.ts`: accept, remove, move, capacity, plan and overview. Implements FR-001, FR-305, FR-314, FR-315 and R16. Depends on T115, T116, T023.
   - Accept creates the plan item and exactly one Content or Optimize action as `open` through `upsertCandidates`, linked both ways through `content_topics.action_id`, with the keys of T003 (`content:topic:<topicId>` or `optimize:page:<urlKey>`). An existing action with the same key is linked instead, and one that is still `proposed` moves to `open`.
   - The plan status (`planned`, `writing`, `ready`, `published`, `dropped`) is derived from the action and the content item. `fillCalendar` runs on accept, un-accept, capacity change and refresh. The author is validated against current members.
   - Without Search Console the overview returns impressions null with the reason.
-- [ ] T118 [US7] (C3) Read topic sources in `src/server/features/growth-actions/services/importFindings.ts` (`topic:<id>`), so a topic's action refreshes and completes when its article is published. Implements FR-212, FR-305 and FR-315. Depends on T117.
-- [ ] T119 [US7] (C3) Start writing from a topic in `src/server/features/growth-actions/services/actionSteps.ts` (`startActionContent`) and save the output of `buildTopicBrief` as a `brief` version through `ContentService` (`src/server/features/content/services/ContentService.ts`). Implements FR-215, FR-306 and R16. Depends on T118, T045, T100.
-- [ ] T120 [US7] (C3) Add tests in `src/server/features/content-plan/services/ContentPlanService.test.ts`. Covers FR-305, FR-314 and FR-315. Depends on T119.
+- [x] T118 [US7] (C3) Read topic sources in `src/server/features/growth-actions/services/importFindings.ts` (`topic:<id>`), so a topic's action refreshes and completes when its article is published. Implements FR-212, FR-305 and FR-315. Depends on T117.
+- [x] T119 [US7] (C3) Start writing from a topic in `src/server/features/growth-actions/services/actionSteps.ts` (`startActionContent`) and save the output of `buildTopicBrief` as a `brief` version through `ContentService` (`src/server/features/content/services/ContentService.ts`). Implements FR-215, FR-306 and R16. Depends on T118, T045, T100.
+- [x] T120 [US7] (C3) Add tests in `src/server/features/content-plan/services/ContentPlanService.test.ts`. Covers FR-305, FR-314 and FR-315. Depends on T119.
   - Accepting twice, and accepting when an action for the target exists, leave one action. Un-accept keeps `action_id`, and accepting again links the same action. A published item shows as published on topic, plan item and action. A user-moved item keeps its date after a capacity change.
 - [ ] T121 [US7] (C3) Add six server functions in `src/serverFunctions/contentPlan.ts` with schemas in `src/types/schemas/contentPlan.ts`. Implements FR-004, FR-305, FR-314 and FR-315. Depends on T119.
   - **`getContentPlan`** (GET). Input beyond `projectId`: `from?, to?, q?`. Output: `{ capacity, items[] }`. Errors: none extra. Cost: Free
@@ -971,10 +971,10 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 - [ ] T122 [P] [US7] (C3) Build `src/client/features/content/plan/PlanCalendar.tsx`: capacity (1 to 60, shown default 4), months with topic, author, due date and status, move, remove, open in the wizard, a list view with search, filters and CSV. Implements FR-004, FR-314 and FR-315. Depends on T121.
 - [ ] T123 [P] [US7] (C3) Build `src/client/features/content/plan/ContentOverviewTab.tsx`: impressions, plan results and best pages with their period, and the Search Console gap explained. Implements FR-007, FR-315 and SC-010. Depends on T121.
 - [ ] T124 [US7] (C3) Add the Overview and Plan tabs to `src/client/features/content/ContentPage.tsx` and `contentSearchSchema` in `src/types/schemas/content.ts`, and Accept, Un-accept and Write to `src/client/features/content/plan/TopicsTable.tsx` and `src/client/features/content/plan/TopicSheet.tsx`. Implements FR-305 and FR-315. Depends on T122, T123.
-- [ ] T125 [US7] (C3) Add `get_content_plan` in `src/server/mcp/tools/content-plan-tools.ts`, register it in `src/server/mcp/server.ts`, and extend `update_content_topic` with `accept`, `move`, `capacity` and `unaccept { topicId }`, which call the same service. Implements FR-206, FR-308 and R21. Depends on T119.
+- [x] T125 [US7] (C3) Add `get_content_plan` in `src/server/mcp/tools/content-plan-tools.ts`, register it in `src/server/mcp/server.ts`, and extend `update_content_topic` with `accept`, `move`, `capacity` and `unaccept { topicId }`, which call the same service. Implements FR-206, FR-308 and R21. Depends on T119.
   - **`get_content_plan`**. Inputs beyond `projectId`: `from?, to?`. Output: plan items. Annotations: readOnly. Billing: free. Confirmation: none.
   - `unaccept` returns `{ topicId, actionId: string | null }`. CSV and MCP return the same values, sources and dates.
-- [ ] T126 [US7] (C3) Bump the patch version once in the three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json` files for `get_content_plan` (R22). Depends on T125.
+- [x] T126 [US7] (C3) Bump the patch version once in the three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json` files for `get_content_plan` (R22). Depends on T125.
 - [ ] T127 [US7] (C3) Run the US7 section of `specs/002-growth-agent-actions/quickstart.md` and `verify-local-mcp` for `get_content_plan` and the new `update_content_topic` operations. Covers SC-005 and SC-012. Depends on T124, T120, T126.
 
 **Checkpoint**: Topics lead to planned, written and published articles with one action each.

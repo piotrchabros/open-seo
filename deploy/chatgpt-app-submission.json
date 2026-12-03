@@ -836,6 +836,18 @@
         "destructive_justification": "Only reads topics."
       }
     },
+    "get_content_plan": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads the content plan to the caller and changes nothing.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads plan items."
+      }
+    },
     "get_fan_out_queries": {
       "annotations": {
         "readOnlyHint": true,
@@ -867,9 +879,9 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Pins, renames, merges, splits or moves keywords between the project's content topics.",
+        "read_only_justification": "Pins, renames, merges, splits or moves keywords between the project's content topics, and adds topics to the content plan, each with one linked action, reschedules them or takes them out.",
         "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
-        "destructive_justification": "Edits topic grouping only; keywords are kept and can be moved back, and it never deletes user-authored data."
+        "destructive_justification": "Edits topic grouping and plan scheduling only; keywords are kept and can be moved back, and a topic taken out of the plan keeps its action and article and can be accepted again."
       }
     },
     "get_action": {
