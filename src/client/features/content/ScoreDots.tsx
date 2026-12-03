@@ -7,7 +7,7 @@ import {
   SelectValue,
 } from "@/client/components/ui/select";
 import type { ContentLibraryRow, ContentScore } from "@/types/schemas/content";
-import { SCORE_LABELS } from "./libraryLabels";
+import { SCORE_DOT_CLASSES, SCORE_LABELS } from "./libraryLabels";
 
 const ALL = "all";
 const NEEDS_WORK = "needs_work";
@@ -16,12 +16,6 @@ const SCORE_ITEMS = [
   { value: ALL, label: "Any score" },
   { value: NEEDS_WORK, label: "Needs work" },
 ];
-
-const SCORE_DOT: Record<ContentScore, string> = {
-  green: "bg-green-600",
-  orange: "bg-amber-600",
-  red: "bg-red-600",
-};
 
 export const matchesScoreFilter = (row: ContentLibraryRow, filter: string) =>
   filter === ALL ||
@@ -42,7 +36,7 @@ function ScoreDot({
       role="img"
       title={label}
       aria-label={label}
-      className={`inline-block size-2 rounded-full ${score ? SCORE_DOT[score] : "bg-muted-foreground/30"}`}
+      className={`inline-block size-2 rounded-full ${score ? SCORE_DOT_CLASSES[score] : "bg-muted-foreground/30"}`}
     />
   );
 }

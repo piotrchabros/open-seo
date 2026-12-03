@@ -1063,6 +1063,12 @@ async function loadItem(
         )
       : [];
 
+  // Items scored before scores existed, or never scored.
+  const rescored =
+    latest && item.scoredVersionId !== latest.id
+      ? await scoreItem(projectId, itemId)
+      : null;
+
   return {
     id: item.id,
     origin: item.origin,
@@ -1105,9 +1111,10 @@ async function loadItem(
     estimatedCredits: estimated,
     changes,
     readiness,
-    seo: seoView(item, synonyms),
+    seo: { ...seoView(item, synonyms), ...rescored },
     usedKeyphrases,
     projectDomain: ctx.projectDomain,
+    language: ctx.language,
     keyphraseSuggestions,
     revision: item.revisionStatus
       ? {

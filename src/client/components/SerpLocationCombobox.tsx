@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { MapPin, Search, X } from "lucide-react";
 import { Badge } from "@/client/components/ui/badge";
@@ -15,6 +15,7 @@ import {
 } from "@/client/components/ui/combobox";
 import { InputGroupAddon } from "@/client/components/ui/input-group";
 import { Spinner } from "@/client/components/ui/spinner";
+import { useDebouncedValue } from "@/client/hooks/useDebouncedValue";
 import { searchSerpLocations } from "@/serverFunctions/serp-locations";
 import { formatLocationLabel } from "@/shared/keyword-locations";
 import type { SerpLocationResult } from "@/server/lib/dataforseo/serp-locations";
@@ -33,19 +34,10 @@ type Props = {
   invalid?: boolean;
 };
 
-function useDebounce<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
-
 function useSerpLocationSearch(countryCode: string) {
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
-  const debounced = useDebounce(trimmed, 350);
+  const debounced = useDebouncedValue(trimmed, 350);
 
   const searchQuery = useQuery({
     queryKey: ["serpLocations", countryCode, debounced],

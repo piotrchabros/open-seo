@@ -80,6 +80,23 @@ it("saving a version rescores the item", async () => {
   expect(row.readabilityScore).not.toBeNull();
 });
 
+it("viewing an item scored before scores existed scores it", async () => {
+  const itemId = await createPasted("Content plan");
+  await testDb.db
+    .update(contentItems)
+    .set({ seoScore: null, readabilityScore: null, scoredVersionId: null })
+    .where(eq(contentItems.id, itemId));
+
+  const view = await ContentService.getItem(ref(itemId));
+
+  expect(view.seo.seoScore).not.toBeNull();
+  const [row] = await testDb.db
+    .select()
+    .from(contentItems)
+    .where(eq(contentItems.id, itemId));
+  expect(row.scoredVersionId).toBe(view.latest?.id);
+});
+
 it("items with the same keyphrase list each other as used", async () => {
   const a = await createPasted("Plan A");
   const b = await createPasted("Plan B");

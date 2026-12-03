@@ -333,6 +333,8 @@ export type ContentItemView = {
   /** Other items of the project with the same keyphrase (at most 20). */
   usedKeyphrases: { itemId: string; title: string }[];
   projectDomain: string | null;
+  /** ISO 639-1; the checker's language. */
+  language: string;
   /** Up to 5 project keywords found in the latest body, by volume; [] when a keyphrase is set or there is no body. */
   keyphraseSuggestions: string[];
   /** The last generation's revision round against red rules; null when none ran. */

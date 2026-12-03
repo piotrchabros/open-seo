@@ -34,6 +34,8 @@ import {
   updateContentStatus,
 } from "@/serverFunctions/content";
 import type { ContentItemView } from "@/types/schemas/content";
+import { CheckSidebar } from "../check/CheckSidebar";
+import { selectParagraph } from "../check/locateParagraph";
 import { PublishDialog } from "../PublishDialog";
 import {
   contentItemQueryOptions,
@@ -248,78 +250,110 @@ function ArticleEditor({
   const unverified = countUnverified(body);
   const { copy } = useCopy();
   const publishable = stripUnverifiedMarks(body);
+  const [tab, setTab] = useState("preview");
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  // Switch to the editor, then select the paragraph once the textarea mounts.
+  const locate = (paragraph: number) => {
+    setTab("edit");
+    requestAnimationFrame(() => {
+      const el = gridRef.current?.querySelector<HTMLTextAreaElement>(
+        'textarea[name="body"]',
+      );
+      if (el) selectParagraph(el, paragraph);
+    });
+  };
 
   return (
-    <Tabs defaultValue="preview">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <TabsList>
-          <TabsTrigger value="preview">Preview</TabsTrigger>
-          <TabsTrigger value="edit">Edit</TabsTrigger>
-        </TabsList>
-        <div className="flex flex-wrap items-center gap-2">
-          {unverified > 0 && (
-            <span className="text-sm text-amber-700 dark:text-amber-400">
-              {unverified}{" "}
-              {unverified === 1 ? "passage needs" : "passages need"} a source
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              void copy(publishable, "Article copied as Markdown.")
-            }
-          >
-            <Copy data-icon="inline-start" />
-            Copy
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() =>
-              downloadFile(
-                publishable,
-                articleFilename(item.title),
-                "text/markdown",
-              )
-            }
-          >
-            <Download data-icon="inline-start" />
-            Download
-          </Button>
+    <div
+      ref={gridRef}
+      className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
+    >
+      <Tabs
+        className="min-w-0"
+        value={tab}
+        onValueChange={(v) => setTab(String(v))}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <TabsList>
+            <TabsTrigger value="preview">Preview</TabsTrigger>
+            <TabsTrigger value="edit">Edit</TabsTrigger>
+          </TabsList>
+          <div className="flex flex-wrap items-center gap-2">
+            {unverified > 0 && (
+              <span className="text-sm text-amber-700 dark:text-amber-400">
+                {unverified}{" "}
+                {unverified === 1 ? "passage needs" : "passages need"} a source
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                void copy(publishable, "Article copied as Markdown.")
+              }
+            >
+              <Copy data-icon="inline-start" />
+              Copy
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                downloadFile(
+                  publishable,
+                  articleFilename(item.title),
+                  "text/markdown",
+                )
+              }
+            >
+              <Download data-icon="inline-start" />
+              Download
+            </Button>
+          </div>
         </div>
-      </div>
-      <TabsContent value="preview" className="rounded-lg border p-4 text-sm">
-        <ArticlePreview body={body} />
-      </TabsContent>
-      <TabsContent value="edit">
-        <form.AppForm>
-          <form.Form className="space-y-3">
-            <form.AppField name="body">
-              {(field) => (
-                <field.TextareaField
-                  label="Article (Markdown)"
-                  rows={24}
-                  className="font-mono text-xs"
-                />
-              )}
-            </form.AppField>
-            <form.Subscribe selector={(state) => state.values.body}>
-              {(value) => (
-                <Button
-                  type="submit"
-                  variant="outline"
-                  pending={save.isPending}
-                  disabled={!value.trim() || value === body}
-                >
-                  Save changes
-                </Button>
-              )}
-            </form.Subscribe>
-          </form.Form>
-        </form.AppForm>
-      </TabsContent>
-    </Tabs>
+        <TabsContent value="preview" className="rounded-lg border p-4 text-sm">
+          <ArticlePreview body={body} />
+        </TabsContent>
+        <TabsContent value="edit">
+          <form.AppForm>
+            <form.Form className="space-y-3">
+              <form.AppField name="body">
+                {(field) => (
+                  <field.TextareaField
+                    label="Article (Markdown)"
+                    rows={24}
+                    className="font-mono text-xs"
+                  />
+                )}
+              </form.AppField>
+              <form.Subscribe selector={(state) => state.values.body}>
+                {(value) => (
+                  <Button
+                    type="submit"
+                    variant="outline"
+                    pending={save.isPending}
+                    disabled={!value.trim() || value === body}
+                  >
+                    Save changes
+                  </Button>
+                )}
+              </form.Subscribe>
+            </form.Form>
+          </form.AppForm>
+        </TabsContent>
+      </Tabs>
+      <form.Subscribe selector={(state) => state.values.body}>
+        {(markdown) => (
+          <CheckSidebar
+            projectId={projectId}
+            item={item}
+            markdown={markdown}
+            onLocate={locate}
+          />
+        )}
+      </form.Subscribe>
+    </div>
   );
 }
 
