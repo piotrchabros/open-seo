@@ -74,6 +74,8 @@ beforeEach(() => {
       ('act-shared', 'p-shared', 'k', 'content', 'user', 'open', 't', 't', 'r', '[]', 'high', 'small', 'alice', 'alice', 'ev-shared', 'now', 'now');
     INSERT INTO growth_action_events (id, action_id, to_status, actor_kind, actor_user_id, reason, created_at) VALUES
       ('ev-shared', 'act-shared', 'open', 'user', 'alice', 'kept', 'now');
+    INSERT INTO content_topic_builds (id, project_id, status, grouping_mode, location_code, language_code, estimated_cost_usd, cap_usd, created_by_user_id, created_at) VALUES
+      ('build-shared', 'p-shared', 'completed', 'rule', 2840, 'en', 0, 0, 'alice', 'now');
     INSERT INTO account_deletion_requests (user_id, requested_at, delete_after) VALUES
       ('alice', '2026-11-01T00:00:00.000Z', '2026-11-15T00:00:00.000Z');
   `);
@@ -111,6 +113,9 @@ describe("account erasure", () => {
     expect(query("SELECT actor_user_id FROM growth_action_events")).toEqual([
       { actor_user_id: "gdpr-deleted-user" },
     ]);
+    expect(
+      query("SELECT created_by_user_id FROM content_topic_builds"),
+    ).toEqual([{ created_by_user_id: "gdpr-deleted-user" }]);
     expect(query("SELECT * FROM account_deletion_requests")).toEqual([]);
   });
 

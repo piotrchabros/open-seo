@@ -750,7 +750,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 **Independent Test**: Build topics for a project with and without Search Console. Confirm that every value shows its source and date (quickstart.md, US6).
 
-- [ ] T094 [US6] (C1) Create six tables in `src/db/content-plan.schema.ts` and `src/db/pg/content-plan.schema.ts`, add `cannibalization_days` to `growth_settings` in `src/db/growth-actions.schema.ts` and its pg mirror, register everything, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-301, FR-304, FR-307, FR-311, SC-005 and R14 to R16. Depends on T031.
+- [x] T094 [US6] (C1) Create six tables in `src/db/content-plan.schema.ts` and `src/db/pg/content-plan.schema.ts`, add `cannibalization_days` to `growth_settings` in `src/db/growth-actions.schema.ts` and its pg mirror, register everything, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-301, FR-304, FR-307, FR-311, SC-005 and R14 to R16. Depends on T031.
   - **`content_topic_builds`**: one row per topic build.
     - `id`: text PK
     - `project_id`: text FK c
@@ -833,14 +833,14 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
   - **`growth_settings`** gains
     - `cannibalization_days`: integer default 90. C1. One of 28, 90, 180
   - Add `content_topic_builds.created_by_user_id` → `DELETED_USER_ID` to `src/server/account-deletion/AccountDeletionRepository.ts` and its test.
-- [ ] T095 [P] [US6] (C1) Create the enums, filters and result types in `src/types/schemas/contentPlan.ts`, and the credit feature `content_topics` with its label in `src/shared/billing-credit-features.ts`. Implements FR-301 and FR-303. Depends on nothing.
-- [ ] T096 [US6] (C1) Implement `src/server/features/content-plan/repositories/ContentTopicRepository.ts`: builds, topics, keywords with sources in one batch, pages, fetch log, and the join to `keyword_metrics` by project, keyword and market. Implements FR-301, FR-302, FR-303, SC-005, SC-010 and R14. Depends on T094, T095.
+- [x] T095 [P] [US6] (C1) Create the enums, filters and result types in `src/types/schemas/contentPlan.ts`, and the credit feature `content_topics` with its label in `src/shared/billing-credit-features.ts`. Implements FR-301 and FR-303. Depends on nothing.
+- [x] T096 [US6] (C1) Implement `src/server/features/content-plan/repositories/ContentTopicRepository.ts`: builds, topics, keywords with sources in one batch, pages, fetch log, and the join to `keyword_metrics` by project, keyword and market. Implements FR-301, FR-302, FR-303, SC-005, SC-010 and R14. Depends on T094, T095.
   - A keyword is never saved without a source row. A volume the provider omits is saved as a null `keyword_metrics` row. Compare `fetched_at` as parsed times, because SQLite defaults use a different format. Sums exclude nulls and return the number of keywords without data. Volume and Search Console values are never added.
-- [ ] T097 [P] [US6] (C1) Implement the pure rule grouping, normalizing and set-aside in `src/server/features/content-plan/services/topicGrouping.ts`. Implements FR-002, FR-304, FR-311 and R15. Depends on T095.
+- [x] T097 [P] [US6] (C1) Implement the pure rule grouping, normalizing and set-aside in `src/server/features/content-plan/services/topicGrouping.ts`. Implements FR-002, FR-304, FR-311 and R15. Depends on T095.
   - Normalize with `normalizeKeyword`. Set aside, recoverable with a reason: `competitor_brand`, `own_brand`, `off_offer` (competitor-only keywords that share no token with the offer vocabulary: context sections, research keywords, prompts, saved keywords, own queries), `user`.
   - Tokens without stopwords, cut to 5-character stems. Process by volume descending, impressions descending, text ascending. A keyword joins the first topic with the same intent class and either the same own best page or a token Jaccard ≥ 0.6.
   - Keywords with `placement='user'` and topics that are pinned, rejected, accepted, merged or edited are never changed.
-- [ ] T098 [P] [US6] (C1) Implement the pure recommendation, cannibalization and score in `src/server/features/content-plan/services/topicScoring.ts`. Implements FR-112, FR-302, FR-312, FR-313 and R15. Depends on T095.
+- [x] T098 [P] [US6] (C1) Implement the pure recommendation, cannibalization and score in `src/server/features/content-plan/services/topicScoring.ts`. Implements FR-112, FR-302, FR-312, FR-313 and R15. Depends on T095.
   - `skip`: best own page at position ≤ 3 with no cannibalization. `optimize`: an own page with impressions. `new_page`: no own page. Cannibalization: two or more own pages with impressions for one query in the chosen period (28, 90 or 180 days, default 90).
   - Score `= round(100 × S × (0.6 + 0.4·C))` with `S = 0.35·demand + 0.15·(1 − difficulty/100) + 0.20·competitor gap + 0.15·offer fit + 0.15·AI visibility`. Demand is the larger of normalized volume and normalized impressions, not their sum. Missing factors use 0.5 and lower the confidence as in T002.
 - [ ] T099 [US6] (C1) Implement the optional model grouping in `src/server/features/content-plan/services/topicModelGrouping.ts`: batches of 150 keywords plus the existing topic names, output maps keyword ids to topics. Implements FR-002, FR-302, FR-311 and R9, R15. Depends on T097.

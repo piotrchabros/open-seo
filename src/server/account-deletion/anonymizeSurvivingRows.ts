@@ -4,6 +4,7 @@ import {
   audits,
   brandAnalysisRuns,
   contentItems,
+  contentTopicBuilds,
   contentVersions,
   growthActionEvents,
   growthActions,
@@ -74,5 +75,9 @@ export function anonymizeSurvivingRows(tx: Tx, userId: string) {
       .update(growthActionEvents)
       .set({ actorUserId: DELETED_USER_ID })
       .where(eq(growthActionEvents.actorUserId, userId)),
+    tx
+      .update(contentTopicBuilds)
+      .set({ createdByUserId: DELETED_USER_ID })
+      .where(eq(contentTopicBuilds.createdByUserId, userId)),
   ];
 }
