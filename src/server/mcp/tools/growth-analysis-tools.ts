@@ -15,14 +15,21 @@ import {
   ANALYSIS_OUTCOMES,
   ANALYSIS_SOURCES,
   ANALYSIS_STATUSES,
+  type GrowthAnalysisHistoryRow,
   type GrowthAnalysisResult,
-  type GrowthAnalysisSummaryRow,
 } from "@/types/schemas/growthAnalysis";
+import {
+  ACTION_RETURN_REASONS,
+  EFFORT_LEVELS,
+} from "@/types/schemas/growthActions";
 
 const actionsMeta = (
   context: Parameters<typeof buildProjectMeta>[0],
   projectId: string,
-) => buildProjectMeta(context, projectId, `/p/${projectId}/actions`);
+) =>
+  buildProjectMeta(context, projectId, `/p/${projectId}/actions`, {
+    tab: "analysis",
+  });
 
 // ─── run_growth_analysis ─────────────────────────────────────────────────────
 
@@ -149,7 +156,7 @@ const summaryRowSchema = z.looseObject({
 // Model calls cost fractions of a cent, which the default cell rounds to 0.
 const usd = (value: number) => `$${value}`;
 
-const historyTable = (history: GrowthAnalysisSummaryRow[]) =>
+const historyTable = (history: GrowthAnalysisHistoryRow[]) =>
   formatMcpTable(
     history,
     [
@@ -160,6 +167,7 @@ const historyTable = (history: GrowthAnalysisSummaryRow[]) =>
         header: "Reason",
         value: (a) => a.partialReason ?? a.skipReason ?? a.error,
       },
+      { header: "Data used", value: (a) => a.sourcesUsed.join(", ") || null },
       { header: "Created", value: (a) => a.createdAt },
       { header: "Completed", value: (a) => a.completedAt },
       { header: "Estimate", value: (a) => usd(a.estimatedCostUsd) },
@@ -244,9 +252,17 @@ export const getGrowthAnalysisTool = {
           outcome: z.enum(ANALYSIS_OUTCOMES),
           title: z.string(),
           score: z.number(),
+          reason: z.string(),
+          effort: z.enum(EFFORT_LEVELS),
+          smallSample: z.boolean(),
+          returnReason: z.enum(ACTION_RETURN_REASONS).nullable(),
         }),
       ),
-      history: z.array(summaryRowSchema),
+      history: z.array(
+        summaryRowSchema.extend({
+          sourcesUsed: z.array(z.enum(ANALYSIS_SOURCES)),
+        }),
+      ),
       ...optionalMetaOutputSchema,
     }),
     // Read-only for the caller; reading only marks a dead run as interrupted.

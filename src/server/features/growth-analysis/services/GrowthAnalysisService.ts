@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { sortBy } from "remeda";
+import { groupBy, sortBy } from "remeda";
 import {
   checkUsageCreditsDepleted,
   type BillingCustomerContext,
@@ -7,10 +7,7 @@ import {
 import { syncActions } from "@/server/features/growth-actions/services/syncActions";
 import { SYSTEM_ACTOR } from "@/server/features/growth-actions/types";
 import { GrowthAnalysisRepository as repo } from "@/server/features/growth-analysis/repositories/GrowthAnalysisRepository";
-import {
-  ANALYSIS_SOURCE_INFO,
-  checkSources,
-} from "@/server/features/growth-analysis/services/analysisCandidates";
+import { checkSources } from "@/server/features/growth-analysis/services/analysisCandidates";
 import {
   canWriteAnalysisText,
   PROPOSALS_PER_CALL,
@@ -27,9 +24,11 @@ import {
   ANALYSIS_CALL_MAX_USD,
   DEFAULT_ANALYSIS_CAP_USD,
 } from "@/shared/growth-analysis-cost";
+import { ANALYSIS_SOURCE_INFO } from "@/shared/growth-analysis-sources";
 import {
   ANALYSIS_SOURCES,
   type GrowthAnalysisEstimate,
+  type GrowthAnalysisHistoryRow,
   type GrowthAnalysisResult,
   type GrowthAnalysisSummaryRow,
 } from "@/types/schemas/growthAnalysis";
@@ -215,9 +214,20 @@ const toSummaryRow = (run: Run): GrowthAnalysisSummaryRow => ({
 });
 
 /** Newest first. */
-async function list(projectId: string): Promise<GrowthAnalysisSummaryRow[]> {
+async function list(projectId: string): Promise<GrowthAnalysisHistoryRow[]> {
   await takeOverStaleRun(projectId);
-  return (await repo.list(projectId, HISTORY_LIMIT)).map(toSummaryRow);
+  const [runs, used] = await Promise.all([
+    repo.list(projectId, HISTORY_LIMIT),
+    repo.listUsedSources(projectId),
+  ]);
+  const usedById = groupBy(used, (row) => row.analysisId);
+  return runs.map((run) => {
+    const sources = new Set(usedById[run.id]?.map((row) => row.source));
+    return {
+      ...toSummaryRow(run),
+      sourcesUsed: ANALYSIS_SOURCES.filter((source) => sources.has(source)),
+    };
+  });
 }
 
 /** The newest analysis without an id; null when there is none. */
@@ -234,7 +244,10 @@ async function get(
     return null;
   }
   // The result shows the current status of its actions.
-  await syncActions(projectId, SYSTEM_ACTOR);
+  // Skipped while the run is in flight: the client polls, and the poll that finds it finished syncs.
+  if (run.status !== "queued" && run.status !== "running") {
+    await syncActions(projectId, SYSTEM_ACTOR);
+  }
   const [inputs, actions] = await Promise.all([
     repo.listInputs(projectId, run.id),
     repo.listLinks(projectId, run.id),

@@ -20,12 +20,16 @@ import {
 } from "@/types/schemas/growthActions";
 import { ActionForm } from "./ActionForm";
 import { ActionSheet } from "./ActionSheet";
+import { AnalysisPanel } from "./AnalysisPanel";
+import { AnalysisStartDialog } from "./AnalysisStartDialog";
 import { ImpactTable } from "./ImpactTable";
 import { IssuesTable } from "./IssuesTable";
 import {
   growthActionsQueryOptions,
+  growthAnalysesQueryOptions,
   growthImpactQueryOptions,
   growthIssuesQueryOptions,
+  isAnalysisActive,
   type ActionList,
 } from "./queries";
 import { ReviewList } from "./ReviewList";
@@ -90,6 +94,17 @@ export function ActionsPage({
     enabled: tab === "issues",
   });
 
+  const analysesQuery = useQuery({
+    ...growthAnalysesQueryOptions(projectId),
+    // Also on another tab while a run is active, so its end refreshes the lists.
+    enabled: (query) =>
+      tab === "analysis" ||
+      (query.state.data?.some((row) => isAnalysisActive(row.status)) ?? false),
+  });
+  const [analysisDialog, setAnalysisDialog] = useState<{
+    resumeAnalysisId?: string;
+  } | null>(null);
+
   const impactQuery = useQuery({
     ...growthImpactQueryOptions(projectId),
     enabled: tab === "impact",
@@ -132,7 +147,10 @@ export function ActionsPage({
         }}
         className="gap-4"
       >
-        <TabsList aria-label="Actions" className="h-9">
+        <TabsList
+          aria-label="Actions"
+          className="h-9 max-w-full justify-start overflow-x-auto"
+        >
           <TabsTrigger value="review" className="px-3">
             Review{counts ? ` (${counts.proposed})` : null}
           </TabsTrigger>
@@ -144,6 +162,9 @@ export function ActionsPage({
           </TabsTrigger>
           <TabsTrigger value="issues" className="px-3">
             Issues
+          </TabsTrigger>
+          <TabsTrigger value="analysis" className="px-3">
+            Analysis
           </TabsTrigger>
           <TabsTrigger value="impact" className="px-3">
             Impact
@@ -202,6 +223,23 @@ export function ActionsPage({
             )}
           </QueryState>
         </TabsContent>
+        <TabsContent value="analysis">
+          <QueryState
+            query={analysesQuery}
+            errorFallback="Could not load analyses."
+          >
+            {(history) => (
+              <AnalysisPanel
+                projectId={projectId}
+                history={history}
+                search={search}
+                onSearchChange={onSearchChange}
+                onStart={() => setAnalysisDialog({})}
+                onResume={(id) => setAnalysisDialog({ resumeAnalysisId: id })}
+              />
+            )}
+          </QueryState>
+        </TabsContent>
         <TabsContent value="impact">
           <QueryState
             query={impactQuery}
@@ -228,6 +266,17 @@ export function ActionsPage({
         actionId={search.actionId ?? null}
         onClose={() => onSearchChange({ actionId: undefined })}
       />
+      {analysisDialog ? (
+        <AnalysisStartDialog
+          projectId={projectId}
+          resumeAnalysisId={analysisDialog.resumeAnalysisId}
+          onClose={() => setAnalysisDialog(null)}
+          onOpenAnalysis={(analysisId) => {
+            setAnalysisDialog(null);
+            onSearchChange({ analysisId, q: undefined, type: undefined });
+          }}
+        />
+      ) : null}
       {creating ? (
         <ActionForm
           projectId={projectId}

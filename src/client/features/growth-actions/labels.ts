@@ -1,3 +1,11 @@
+import type { TopicBuildPartialReason } from "@/types/schemas/contentPlan";
+import type {
+  AnalysisInputStatus,
+  AnalysisOutcome,
+  AnalysisSkipReason,
+  AnalysisStatus,
+  AnalysisTextSource,
+} from "@/types/schemas/growthAnalysis";
 import type {
   ACTION_RETURN_REASONS,
   ActionEventReason,
@@ -156,3 +164,46 @@ export function memberName(
   const member = members?.find((m) => m.userId === userId);
   return member ? member.name || member.email : "Unknown member";
 }
+
+export const ANALYSIS_STATUS_LABELS: Record<AnalysisStatus, string> = {
+  queued: "Queued",
+  running: "Running",
+  completed: "Completed",
+  partial: "Partial",
+  interrupted: "Interrupted",
+  skipped: "Skipped",
+};
+
+export const ANALYSIS_OUTCOME_LABELS: Record<AnalysisOutcome, string> = {
+  new: "New",
+  returned: "Returned",
+  existing: "Already listed",
+};
+
+export const ANALYSIS_INPUT_STATUS_LABELS: Record<AnalysisInputStatus, string> =
+  {
+    used: "Used",
+    empty: "No data",
+    missing: "Not set up",
+    failed: "Could not be read",
+  };
+
+export const ANALYSIS_TEXT_SOURCE_LABELS: Record<AnalysisTextSource, string> = {
+  rule: "Standard text",
+  model: "Written by a model",
+};
+
+export const ANALYSIS_PARTIAL_LABELS: Record<TopicBuildPartialReason, string> =
+  {
+    cap_reached: "The cost cap was reached, so the rest uses standard text",
+    credits: "Credits ran out",
+    source_failed: "A data source could not be read",
+    model_failed: "The model failed, so the rest uses standard text",
+  };
+
+export const ANALYSIS_SKIP_LABELS: Record<AnalysisSkipReason, string> = {
+  already_running: "Another analysis was already running",
+  over_cap: "The estimated cost was above the cap",
+  insufficient_credits: "Not enough credits",
+  start_failed: "The analysis could not start",
+};

@@ -294,9 +294,10 @@ export const growthImpactSchema = z.object({
 /** URL state of the Actions page. */
 export const actionsSearchSchema = z.object({
   tab: z
-    .enum(["review", "tasks", "issues", "impact"])
+    .enum(["review", "tasks", "issues", "analysis", "impact"])
     .catch("review")
     .default("review"),
+  analysisId: z.string().min(1).optional().catch(undefined),
   actionId: z.string().min(1).optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   type: z.enum(GROWTH_ACTION_TYPES).optional().catch(undefined),
