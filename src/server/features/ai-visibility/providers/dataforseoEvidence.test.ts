@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseDataforseoAnswer } from "./dataforseoEvidence";
+import { llmResponseResultSchema } from "@/server/lib/dataforseoLlmSchemas";
+import {
+  parseDataforseoAnswer,
+  parseLlmResponseAnswer,
+} from "./dataforseoEvidence";
 
 describe("DataForSEO answer evidence", () => {
   it("keeps safe cited pages without tracking parameters and drops citation pills from prose", () => {
@@ -134,5 +138,61 @@ describe("DataForSEO answer evidence", () => {
         "google_ai_overview",
       ),
     ).toMatchObject({ answerMarkdown: null, citations: [] });
+  });
+});
+
+// One body both parsers read: the scraper's markdown and the model API's items.
+const answerWith = (fields: object) => ({
+  markdown: "OpenSEO",
+  items: [{ type: "message", sections: [{ text: "OpenSEO" }] }],
+  ...fields,
+});
+
+describe.each([
+  ["LLM Scraper", (raw: unknown) => parseDataforseoAnswer(raw, "chatgpt")],
+  [
+    "LLM Responses",
+    (raw: unknown) =>
+      parseLlmResponseAnswer(llmResponseResultSchema.parse(raw)),
+  ],
+])("%s fan-out queries", (_, parse) => {
+  it("keeps clean unique queries and skips malformed items", () => {
+    const result = parse(
+      answerWith({
+        fan_out_queries: [
+          "Best\0 SEO tools",
+          "best seo tools ",
+          7,
+          null,
+          { query: "x" },
+          " ",
+          // The cut at 500 falls inside the emoji.
+          `${"a".repeat(499)}😀`,
+        ],
+      }),
+    );
+    expect(result?.fanOutQueries).toEqual([
+      { query: "Best SEO tools", queryKey: "best seo tools", position: 1 },
+      { query: "a".repeat(499), queryKey: "a".repeat(499), position: 2 },
+    ]);
+  });
+
+  it("keeps at most 20 queries", () => {
+    const queries = Array.from({ length: 25 }, (_item, i) => `query ${i}`);
+    expect(
+      parse(answerWith({ fan_out_queries: queries }))?.fanOutQueries,
+    ).toHaveLength(20);
+  });
+
+  it.each([
+    {},
+    { fan_out_queries: null },
+    { fan_out_queries: [] },
+    { fan_out_queries: "x" },
+  ])("reads the answer without queries from %j", (fields) => {
+    expect(parse(answerWith(fields))).toMatchObject({
+      answerMarkdown: "OpenSEO",
+      fanOutQueries: [],
+    });
   });
 });

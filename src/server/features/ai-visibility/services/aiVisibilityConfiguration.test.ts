@@ -192,6 +192,7 @@ describe("aiBrands", () => {
             answerText,
             citations: [],
             collectedAt: null,
+            fanOutQueries: [],
           },
           own,
         ).mentioned,

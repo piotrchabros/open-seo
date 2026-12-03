@@ -18,20 +18,16 @@ import {
   type AiBrand,
   type AiEngine,
 } from "@/shared/ai-visibility";
-import {
-  parseSponsored,
-  type SponsoredPlacement,
-} from "../providers/dataforseoSponsored";
+import { parseSponsored } from "../providers/dataforseoSponsored";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
 import {
   parseDataforseoAnswer,
   parseLlmResponseAnswer,
-  type ParsedAiAnswer,
 } from "../providers/dataforseoEvidence";
+import { saveAiAnswer } from "./aiAnswerStorage";
 import type { AiPostedHold } from "./aiVisibilityBilling";
 import { aiBrands } from "./aiVisibilityConfiguration";
 import { AI_ANSWER_FAILURES } from "./aiVisibilityErrors";
-import { matchAiBrand } from "./aiVisibilityMatching";
 import { recordAiRunOutcome } from "./aiVisibilityRunOutcome";
 
 // Each function here is one workflow step body: inputs are its parameters and
@@ -458,39 +454,4 @@ async function saveAiOutcome(
     ? parseSponsored(outcome.result, task.engine)
     : null;
   await saveAiAnswer(task.tag, answer, context.brands, sponsored);
-}
-
-/** Saves one answer with its citations and brand results. */
-async function saveAiAnswer(
-  observationId: string,
-  answer: ParsedAiAnswer,
-  brands: AiBrand[],
-  sponsored: { placements: SponsoredPlacement[] } | null = null,
-) {
-  await repo.persistAnswer({
-    observationId,
-    values: {
-      status: "completed",
-      collectedAt: answer.collectedAt ?? new Date().toISOString(),
-      answerMarkdown: answer.answerMarkdown,
-      error: null,
-      adsCollected: sponsored ? sponsored.placements.length > 0 : null,
-    },
-    sources: answer.citations.map((citation) => ({
-      id: crypto.randomUUID(),
-      observationId,
-      ...citation,
-    })),
-    matches: brands.map((brand) => ({
-      id: crypto.randomUUID(),
-      observationId,
-      ...brand,
-      ...matchAiBrand(answer, brand),
-    })),
-    placements: (sponsored?.placements ?? []).map((placement) => ({
-      id: crypto.randomUUID(),
-      observationId,
-      ...placement,
-    })),
-  });
 }

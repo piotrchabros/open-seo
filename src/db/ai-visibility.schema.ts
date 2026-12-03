@@ -270,6 +270,27 @@ export const aiSponsoredPlacements = sqliteTable(
   (t) => [index("ai_sponsored_placements_observation_idx").on(t.observationId)],
 );
 
+// Searches an engine ran to write an answer. No rows means "not collected".
+export const aiFanOutQueries = sqliteTable(
+  "ai_fan_out_queries",
+  {
+    id: text("id").primaryKey(),
+    observationId: text("observation_id")
+      .notNull()
+      .references(() => aiObservations.id, { onDelete: "cascade" }),
+    query: text("query").notNull(),
+    queryKey: text("query_key").notNull(), // normalizeKeyword(query)
+    position: integer("position").notNull(), // from 1
+  },
+  (t) => [
+    uniqueIndex("ai_fan_out_queries_observation_key_idx").on(
+      t.observationId,
+      t.queryKey,
+    ),
+    index("ai_fan_out_queries_key_idx").on(t.queryKey),
+  ],
+);
+
 // Per-project cache of provider metrics for a cited source domain (Story 8).
 // Null monthly_visits / domain_rating mean the provider had no data.
 export const aiSourceDomainMetrics = sqliteTable(
