@@ -10,6 +10,7 @@ import { withMcpProjectAuth } from "@/server/mcp/project-auth";
 import { projectIdSchema } from "@/server/mcp/schemas";
 import {
   contentPath,
+  contentSeoOutputSchema,
   generateArticleTool,
 } from "@/server/mcp/tools/content-tools";
 import {
@@ -17,6 +18,7 @@ import {
   contentItemRefSchema,
   createContentItemSchema,
   requestIndexingSchema,
+  saveContentSeoSchema,
   saveContentVersionSchema,
   updateContentStatusSchema,
 } from "@/types/schemas/content";
@@ -124,16 +126,51 @@ const updateInputSchema = {
   bodyMarkdown: saveContentVersionSchema.shape.bodyMarkdown
     .optional()
     .describe(
-      "New article body in Markdown; saved as a new edited version. Pass exactly one of bodyMarkdown or status.",
+      "New article body in Markdown; saved as a new edited version. Pass at most one of bodyMarkdown or status; SEO fields can go alone or with either.",
     ),
   status: updateContentStatusSchema.shape.status
     .optional()
     .describe(
-      "New status: draft, ready or published. Pass exactly one of bodyMarkdown or status.",
+      "New status: draft, ready or published. Pass at most one of bodyMarkdown or status; SEO fields can go alone or with either.",
     ),
   publicationUrl: updateContentStatusSchema.shape.publicationUrl.describe(
     "Public URL of the article. Required when status is published.",
   ),
+  focusKeyphrase: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe(
+      "Focus keyphrase, up to 100 characters (saved lower-case). An empty string clears it; omit to keep it.",
+    ),
+  synonyms: z
+    .array(z.string().max(1000))
+    .max(5)
+    .optional()
+    .describe(
+      "Up to 5 keyphrase synonyms of up to 100 characters each. An empty array clears them; omit to keep them.",
+    ),
+  seoTitle: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe(
+      "SEO title, up to 200 characters. An empty string clears it; omit to keep it.",
+    ),
+  metaDescription: z
+    .string()
+    .max(2000)
+    .optional()
+    .describe(
+      "Meta description, up to 320 characters. An empty string clears it; omit to keep it.",
+    ),
+  slug: z
+    .string()
+    .max(1000)
+    .optional()
+    .describe(
+      "URL slug, up to 100 characters of letters, digits and single hyphens. An empty string clears it; omit to keep it.",
+    ),
 } as const;
 
 type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
@@ -143,13 +180,14 @@ export const updateContentItemTool = {
   config: {
     title: "Update content item",
     description:
-      "Edit a content item: save a new article body (kept as a new version) or change its status to draft, ready or published. Pass exactly one of bodyMarkdown or status. Publishing needs publicationUrl. Returns the compact item, not the body.",
+      "Edit a content item: save a new article body (kept as a new version), change its status to draft, ready or published, and/or set its SEO fields (focusKeyphrase, synonyms, seoTitle, metaDescription, slug). Pass at most one of bodyMarkdown or status; SEO fields can go alone or with either. Publishing needs publicationUrl. Saving rescores the article. Returns the compact item with its seo block (fields and SEO and readability scores), not the body. Use check_article for the rule-by-rule check.",
     inputSchema: updateInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),
       status: z.enum(CONTENT_ITEM_STATUSES),
       publicationUrl: z.string().nullable(),
       latestVersionId: z.string().nullable(),
+      seo: contentSeoOutputSchema,
       ...optionalMetaOutputSchema,
     }),
     annotations: {
@@ -160,36 +198,62 @@ export const updateContentItemTool = {
     },
   },
   handler: withMcpProjectAuth(async (args: UpdateArgs, context) => {
-    const { projectId, itemId, bodyMarkdown, status, publicationUrl } = args;
-    const customer = { ...context.billing, projectId };
-    let item;
-    if (status && !bodyMarkdown) {
-      item = await ContentService.updateStatus({
-        customer,
-        itemId,
-        status,
-        publicationUrl,
-      });
-    } else if (bodyMarkdown && !status) {
-      item = await ContentService.saveVersion({
-        customer,
-        itemId,
-        bodyMarkdown,
-      });
-    } else {
+    const {
+      projectId,
+      itemId,
+      bodyMarkdown,
+      status,
+      publicationUrl,
+      ...seoArgs
+    } = args;
+    const hasSeo = Object.values(seoArgs).some((v) => v !== undefined);
+    if (bodyMarkdown && status) {
       throw new AppError(
         "VALIDATION_ERROR",
-        "Provide exactly one of bodyMarkdown or status.",
+        "Pass bodyMarkdown or status, not both.",
       );
     }
+    if (!bodyMarkdown && !status && !hasSeo) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Pass bodyMarkdown, status or SEO fields.",
+      );
+    }
+    // Checked before the SEO save so a refused publish leaves nothing half written.
+    if (status === "published" && !publicationUrl) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Add the URL where the article is published.",
+      );
+    }
+    const seo = hasSeo
+      ? saveContentSeoSchema.parse({ projectId, itemId, ...seoArgs })
+      : null;
+    const customer = { ...context.billing, projectId };
+    if (seo) await ContentService.saveSeo({ customer, ...seo });
+    const item = status
+      ? await ContentService.updateStatus({
+          customer,
+          itemId,
+          status,
+          publicationUrl,
+        })
+      : bodyMarkdown
+        ? await ContentService.saveVersion({ customer, itemId, bodyMarkdown })
+        : await ContentService.getItem({
+            projectId,
+            organizationId: context.auth.organizationId,
+            itemId,
+          });
     const result = {
       id: item.id,
       status: item.status,
       publicationUrl: item.publicationUrl,
       latestVersionId: item.latest?.id ?? null,
+      seo: item.seo,
     };
     return mcpResponse({
-      text: `Updated ${item.title} (${item.status}).`,
+      text: `Updated ${item.title} (${item.status}). SEO ${item.seo.seoScore ?? "not scored"}, readability ${item.seo.readabilityScore ?? "not scored"}.`,
       meta: buildProjectMeta(context, projectId, contentPath(projectId)),
       structuredContent: result,
     });

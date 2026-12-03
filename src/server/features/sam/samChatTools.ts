@@ -123,6 +123,7 @@ import {
 } from "@/server/mcp/tools/search-console-tools";
 import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
+import { checkArticleTool } from "@/server/mcp/tools/content-check-tools";
 import {
   adaptMcpTool,
   type McpToolDefinition,
@@ -314,6 +315,7 @@ export function buildSamMcpTools(
     get_content_recommendations: adaptTool(getContentRecommendationsTool),
     list_content_items: adaptTool(listContentItemsTool),
     get_content_item: adaptTool(getContentItemTool),
+    check_article: adaptTool(checkArticleTool),
     list_actions: adaptTool(listActionsTool),
     get_action: adaptTool(getActionTool),
     create_action: adaptTool(createActionTool),

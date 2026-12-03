@@ -1,8 +1,13 @@
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
+import { AppError } from "@/server/lib/errors";
 import { checkArticle, type ArticleCheck } from "@/shared/article-check";
 import { resolveKeywordDataLanguage } from "@/shared/keyword-locations";
-import { CONTENT_BODY_KINDS, type ContentScore } from "@/types/schemas/content";
+import {
+  CONTENT_BODY_KINDS,
+  normalizeKeyphrase,
+  type ContentScore,
+} from "@/types/schemas/content";
 
 /** The project facts the checker and keyphrase suggestions need. */
 export async function projectSeoContext(projectId: string): Promise<{
@@ -58,6 +63,60 @@ export async function checkItemMarkdown(
     language: ctx.language,
     projectDomain: ctx.projectDomain,
     usedKeyphrases,
+  });
+}
+
+/** The item's latest body checked with its stored SEO fields; saves nothing. */
+export async function checkItemLatest(
+  projectId: string,
+  itemId: string,
+): Promise<ArticleCheck> {
+  const latest = await repo.latestVersion(
+    projectId,
+    itemId,
+    CONTENT_BODY_KINDS,
+  );
+  if (!latest) {
+    if (!(await repo.getItem(projectId, itemId))) {
+      throw new AppError("NOT_FOUND", "Content item not found.");
+    }
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "This content item has no article text yet.",
+    );
+  }
+  const check = await checkItemMarkdown(projectId, itemId, latest.bodyMarkdown);
+  if (!check) throw new AppError("NOT_FOUND", "Content item not found.");
+  return check;
+}
+
+/** Checks pasted Markdown with the project's language (unless given) and domain; saves nothing. */
+export async function checkProjectText(
+  projectId: string,
+  input: {
+    markdown: string;
+    keyphrase?: string;
+    synonyms?: string[];
+    title?: string;
+    metaDescription?: string;
+    slug?: string;
+    language?: string;
+  },
+): Promise<ArticleCheck> {
+  const ctx = await projectSeoContext(projectId);
+  const keyphrase = normalizeKeyphrase(input.keyphrase ?? "");
+  return checkArticle({
+    markdown: input.markdown,
+    title: input.title ?? "",
+    metaDescription: input.metaDescription || null,
+    slug: input.slug || null,
+    keyphrase: keyphrase || null,
+    synonyms: input.synonyms ?? [],
+    language: input.language ?? ctx.language,
+    projectDomain: ctx.projectDomain,
+    usedKeyphrases: keyphrase
+      ? await repo.listSameKeyphrase(projectId, keyphrase)
+      : [],
   });
 }
 

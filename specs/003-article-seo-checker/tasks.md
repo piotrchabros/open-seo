@@ -113,8 +113,8 @@ description: "Task list for Demand-Based Article Titles and Article SEO Checker"
 
 **Independent test**: quickstart.md "MCP (US5)".
 
-- [ ] T032 [US5] (B1) Add `src/server/mcp/tools/content-check-tools.ts` with read-only `check_article` (contracts/interfaces.md): by `itemId`, or by `text` with optional `keyphrase`, `synonyms`, `title`, `metaDescription`, `slug`, `language`; output `articleCheckSchema`; saves nothing. Register it and add it to `samChatTools.ts`. Depends on T012.
-- [ ] T033 [US5] (B1) Extend `update_content_item` in `src/server/mcp/tools/content-write-tools.ts` with `focusKeyphrase`, `synonyms`, `seoTitle`, `metaDescription`, `slug` (through `ContentService.saveSeo`), and return the `seo` block from `get_content_item`. Bump the plugin version once. Depends on T032.
+- [x] T032 [US5] (B1) Add `src/server/mcp/tools/content-check-tools.ts` with read-only `check_article` (contracts/interfaces.md): by `itemId`, or by `text` with optional `keyphrase`, `synonyms`, `title`, `metaDescription`, `slug`, `language`; output `articleCheckSchema`; saves nothing. Register it and add it to `samChatTools.ts`. Depends on T012.
+- [x] T033 [US5] (B1) Extend `update_content_item` in `src/server/mcp/tools/content-write-tools.ts` with `focusKeyphrase`, `synonyms`, `seoTitle`, `metaDescription`, `slug` (through `ContentService.saveSeo`), and return the `seo` block from `get_content_item`. Bump the plugin version once. Depends on T032.
 
 ---
 
