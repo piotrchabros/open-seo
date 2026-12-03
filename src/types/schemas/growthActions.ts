@@ -243,9 +243,19 @@ export const changeGrowthActionStatusSchema = z.object({
   note: z.string().trim().max(1000).optional(),
 });
 
+export const growthImpactSchema = z.object({
+  projectId,
+  actionId: z.string().min(1).optional(),
+  status: z.enum(MEASUREMENT_STATUSES).optional(),
+  q: z.string().min(1).optional(),
+});
+
 /** URL state of the Actions page. */
 export const actionsSearchSchema = z.object({
-  tab: z.enum(["review", "tasks", "issues"]).catch("review").default("review"),
+  tab: z
+    .enum(["review", "tasks", "issues", "impact"])
+    .catch("review")
+    .default("review"),
   actionId: z.string().min(1).optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   type: z.enum(GROWTH_ACTION_TYPES).optional().catch(undefined),
@@ -254,5 +264,7 @@ export const actionsSearchSchema = z.object({
   assignee: z.string().min(1).optional().catch(undefined),
   severity: z.enum(["critical", "warning", "info"]).optional().catch(undefined),
   issueType: z.string().min(1).optional().catch(undefined),
+  measurement: z.enum(MEASUREMENT_STATUSES).optional().catch(undefined),
+  metric: z.enum(IMPACT_METRICS).optional().catch(undefined),
 });
 export type ActionsSearch = z.infer<typeof actionsSearchSchema>;

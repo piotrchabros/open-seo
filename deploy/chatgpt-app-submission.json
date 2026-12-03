@@ -848,6 +848,18 @@
         "destructive_justification": "Only reads actions; refreshing derived action state never deletes or overwrites user-authored data."
       }
     },
+    "get_action_impact": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Returns the stored before and after values of completed growth actions and changes nothing.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads stored measurements; deletes and overwrites nothing."
+      }
+    },
     "create_action": {
       "annotations": {
         "readOnlyHint": false,

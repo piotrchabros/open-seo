@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { GrowthActionService } from "@/server/features/growth-actions/services/GrowthActionService";
+import { ImpactService } from "@/server/features/growth-actions/services/ImpactService";
 import { AppError } from "@/server/lib/errors";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
@@ -7,6 +8,7 @@ import {
   createGrowthActionSchema,
   growthActionRefSchema,
   growthActionViewSchema,
+  growthImpactSchema,
   growthIssuePagesSchema,
   growthProjectSchema,
   updateGrowthActionSchema,
@@ -49,6 +51,13 @@ export const getGrowthIssuePages = createServerFn({ method: "GET" })
       auditId: data.auditId,
       issueType: data.issueType,
     }),
+  );
+
+export const getGrowthImpact = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(growthImpactSchema)
+  .handler(async ({ data, context }) =>
+    ImpactService.listImpact({ ...data, projectId: context.projectId }),
   );
 
 export const createGrowthAction = createServerFn({ method: "POST" })

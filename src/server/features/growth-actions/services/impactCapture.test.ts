@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one suite for the impact capture and comparison jobs, sharing their seeding helpers */
 import type { WorkflowStep } from "cloudflare:workers";
 import { eq } from "drizzle-orm";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -6,7 +7,9 @@ import {
   contentItems,
   contentRecommendations,
   growthActionBaselines,
+  growthActionEvents,
   growthActionMeasurements,
+  growthActions,
   growthJobs,
   gscConnections,
 } from "@/db/schema";
@@ -24,6 +27,7 @@ import { GrowthActionService } from "./GrowthActionService";
 import { day, growthActionTestSupport } from "./growthActionTestSupport";
 import { startDueImpactCaptures } from "./impactCapture";
 import { runImpactCaptureJob } from "./impactCaptureJob";
+import { ImpactService } from "./ImpactService";
 
 // `queue` holds the started jobs until a test runs them.
 const { testDb, runBatch, queue, querySearch } = await vi.hoisted(async () => {
@@ -66,10 +70,14 @@ vi.mock("@/server/lib/gscClient", () => ({
 const { db } = testDb;
 const support = growthActionTestSupport(testDb);
 const { actions, moves, syncAt, userSets } = support;
-const { seedPrompt, seedWrite, seedAnswers, seedRankChecks } = support;
+const { seedPrompt, seedWrite, seedAnswers, seedRankChecks, dump } = support;
 
 const PAGE = { kind: "page", url: "https://openseo.so/pricing" } as const;
+const BLOG = { kind: "page", url: "https://openseo.so/blog" } as const;
 const PROMPT = { kind: "prompt", promptId: "prompt" } as const;
+const HIT = { mentioned: true, cited: true };
+const MENTION = { mentioned: true, cited: false };
+const MISS = { mentioned: false, cited: false };
 
 const step = {
   do: (_name: string, _config: unknown, fn: () => Promise<unknown>) => fn(),
@@ -420,4 +428,439 @@ it("starts no second job while one started within 10 minutes is live", async () 
     "impactCapture",
     "impactCapture",
   ]);
+});
+
+/** Search Console answers by the last day of the window asked for. */
+const serveSearch = (rowsByEnd: Record<string, GscSearchAnalyticsRow[]>) =>
+  querySearch.mockImplementation(
+    async (_siteUrl, { endDate }) => rowsByEnd[endDate] ?? [],
+  );
+
+/** The checkpoints of the current completion per metric; `label` picks a target. */
+async function impact(actionId: string, label = "") {
+  const { rows } = await ImpactService.listImpact({
+    projectId: "project",
+    actionId,
+  });
+  return Object.fromEntries(
+    rows
+      .filter(
+        (row) => row.supersededAt === null && row.targetLabel.includes(label),
+      )
+      .map((row) => [row.metric, row.checkpoints]),
+  );
+}
+
+async function statusOf(actionId: string) {
+  const [row] = await db
+    .select()
+    .from(growthActions)
+    .where(eq(growthActions.id, actionId));
+  return row.status;
+}
+
+/**
+ * A prompt answered by chatgpt and gemini on the days around day 20. Before: 3
+ * answers, 66.7% mentioned, 33.3% cited. After the first 2 weeks: 3 answers,
+ * 66.7% mentioned, 0% cited.
+ */
+async function seedComparable() {
+  await seedPrompt();
+  await seedAnswers(10, [HIT, MISS]);
+  await seedAnswers(12, [MENTION]);
+  await seedAnswers(25, [MENTION, MENTION]);
+  await seedAnswers(26, [MISS]);
+}
+
+/** A page action that is complete and has final before-values, Search Console answering. */
+async function finalizedPage() {
+  await connect();
+  serveSearch({ "2026-03-20": [searchRow(PAGE.url, 10, 200, 4)] });
+  const id = await create([PAGE]);
+  await change(day(20), "done", id);
+  await runQueuedJobs();
+  expect(await dailyRun(23)).toBe(1);
+  return id;
+}
+
+/** A metric whose checkpoints were all compared: before, after and change per checkpoint. */
+const compared = (
+  metric: string,
+  figures: [before: number, after: number, delta: number][],
+) => [
+  metric,
+  figures.map(([beforeValue, afterValue, delta]) => ({
+    status: "compared",
+    reason: null,
+    beforeValue,
+    afterValue,
+    change: delta,
+  })),
+];
+
+/** Days from the first to the last of a window, both included. */
+const span = (from: string, to: string) =>
+  (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+
+/** The 2, 4 and 8 week checkpoints closed for one reason. */
+const closed = (reason: string, rest: object) =>
+  Array.from({ length: 3 }, () => ({
+    status: "not_enough_data",
+    reason,
+    ...rest,
+  }));
+
+it("compares prompt, keyword and page over equal 2, 4 and 8 week windows and measures the action once", async () => {
+  await seedPrompt();
+  await connect();
+  // Day 10: three engines. Perplexity answers only before, so it is left out.
+  await seedAnswers(-20, [HIT]);
+  await seedAnswers(-5, [MISS]);
+  await seedAnswers(10, [HIT, MISS, MENTION]);
+  await seedAnswers(12, [MENTION, HIT]);
+  await seedAnswers(25, [HIT, MISS]);
+  await seedAnswers(30, [MENTION, MISS]);
+  await seedAnswers(40, [HIT, HIT]);
+  await seedAnswers(60, [MISS, MISS]);
+  await seedRankChecks([
+    [-20, 8, null],
+    [-3, 4, 4],
+    [8, 6, 9],
+    [15, null, null],
+    [22, 5, 9],
+    [28, null, null],
+    [45, 3, 3],
+    [70, 2, null],
+  ]);
+  serveSearch({
+    "2026-03-20": [
+      searchRow(PAGE.url, 20, 400, 4),
+      searchRow("https://openseo.so/", 99, 999, 1),
+    ],
+    "2026-04-03": [
+      searchRow(PAGE.url, 10, 150, 3),
+      searchRow("https://www.openseo.so/pricing/", 20, 300, 3),
+    ],
+    "2026-04-17": [searchRow(PAGE.url, 40, 800, 2.5)],
+    "2026-05-15": [searchRow(PAGE.url, 50, 1000, 2)],
+  });
+  const id = await create([
+    PROMPT,
+    { kind: "keyword", keyword: "SEO Tools" },
+    PAGE,
+  ]);
+  await change(day(20), "done", id);
+  await runQueuedJobs();
+
+  // The prompt and keyword 2 weeks are due on day 35, the page 3 days later.
+  expect(await dailyRun(35)).toBe(1);
+  expect(await statusOf(id)).toBe("measured");
+  const early = await impact(id);
+  expect(early.ai_visibility[0]).toMatchObject({ status: "compared" });
+  expect(early.gsc_clicks[0]).toMatchObject({ status: "pending" });
+
+  expect(await dailyRun(52)).toBe(1);
+  expect(await dailyRun(80)).toBe(1);
+
+  const final = await impact(id);
+  expect(final).toMatchObject(
+    Object.fromEntries([
+      compared("ai_visibility", [
+        [75, 50, -25],
+        [60, 66.7, 6.7],
+        [66.7, 50, -16.7],
+      ]),
+      compared("ai_citation_rate", [
+        [50, 25, -25],
+        [40, 50, 10],
+        [50, 37.5, -12.5],
+      ]),
+      compared("rank_position", [
+        [6, 5, -1],
+        [5, 4, -1],
+        [6, 3.3, -2.7],
+      ]),
+      compared("gsc_clicks", [
+        [20, 30, 10],
+        [20, 40, 20],
+        [20, 50, 30],
+      ]),
+      compared("gsc_impressions", [
+        [400, 450, 50],
+        [400, 800, 400],
+        [400, 1000, 600],
+      ]),
+      compared("gsc_position", [
+        [4, 3, -1],
+        [4, 2.5, -1.5],
+        [4, 2, -2],
+      ]),
+    ]),
+  );
+  for (const { weeks, ...window } of (
+    await ImpactService.listImpact({ projectId: "project", actionId: id })
+  ).rows[0].checkpoints) {
+    expect(span(window.beforeFrom, window.beforeTo)).toBe(weeks * 7);
+    expect(span(window.afterFrom, window.afterTo)).toBe(weeks * 7);
+  }
+  const measured = await db
+    .select()
+    .from(growthActionEvents)
+    .where(eq(growthActionEvents.toStatus, "measured"));
+  expect(measured).toMatchObject([{ actorKind: "system", reason: "measured" }]);
+
+  // Nothing is left to do: a repeated run writes nothing and starts no job.
+  const stored = await dump();
+  const rows = await db.select().from(growthActionMeasurements);
+  expect(await dailyRun(81)).toBe(0);
+  await runImpactCaptureJob({ projectId: "project" }, step);
+  expect(await dump()).toEqual(stored);
+  expect(await db.select().from(growthActionMeasurements)).toEqual(rows);
+});
+
+it("closes what has no data with a reason, leaves the action done and stores null, not 0", async () => {
+  await seedPrompt();
+  // Two answers are too few; nothing after.
+  await seedAnswers(10, [MENTION, MISS]);
+  const id = await create([
+    PROMPT,
+    { kind: "keyword", keyword: "untracked" },
+    PAGE,
+  ]);
+  await change(day(20), "done", id);
+
+  expect(await dailyRun(80)).toBe(1);
+
+  const empty = { afterValue: null, afterSample: 0 };
+  const stored = await impact(id);
+  expect(stored).toMatchObject({
+    ai_visibility: closed("too_few_answers", {
+      beforeValue: 50,
+      beforeSample: 2,
+      ...empty,
+    }),
+    ai_citation_rate: closed("too_few_answers", {
+      beforeValue: 0,
+      beforeSample: 2,
+      ...empty,
+    }),
+    rank_position: closed("no_rank_data", {
+      beforeValue: null,
+      beforeSample: 0,
+      ...empty,
+    }),
+    // No connection: closed at once, though the before-values never became final.
+    gsc_clicks: closed("not_connected", {
+      beforeValue: null,
+      afterValue: null,
+    }),
+    gsc_impressions: closed("not_connected", {
+      beforeValue: null,
+      afterValue: null,
+    }),
+    gsc_position: closed("not_connected", {
+      beforeValue: null,
+      afterValue: null,
+    }),
+  });
+  expect(await statusOf(id)).toBe("done");
+  const jobs = await db.select().from(growthJobs);
+  expect(new Set(jobs.map((job) => job.kind))).toEqual(
+    new Set(["impactCapture"]),
+  );
+});
+
+it("closes a page with too few impressions, or no impressions on one side for the position", async () => {
+  await connect();
+  // Before: 20 impressions on pricing, none on blog. After: none on pricing, 60 on blog.
+  serveSearch({
+    "2026-03-20": [searchRow(PAGE.url, 1, 20, 3)],
+    "2026-04-03": [searchRow(BLOG.url, 5, 60, 2)],
+  });
+  const id = await create([PAGE, BLOG]);
+  await change(day(20), "done", id);
+
+  expect(await dailyRun(38)).toBe(1);
+
+  const [pricing, blog] = [
+    await impact(id, "pricing"),
+    await impact(id, "blog"),
+  ];
+  expect(pricing.gsc_clicks[0]).toMatchObject({
+    status: "not_enough_data",
+    reason: "no_impressions",
+    beforeValue: 1,
+    beforeSample: 20,
+    afterValue: null,
+    afterSample: 0,
+  });
+  expect(blog.gsc_clicks[0]).toMatchObject({
+    status: "compared",
+    beforeValue: null,
+    beforeSample: 0,
+    afterValue: 5,
+    afterSample: 60,
+    change: null,
+  });
+  expect(blog.gsc_position[0]).toMatchObject({
+    status: "not_enough_data",
+    reason: "no_impressions",
+  });
+});
+
+it("keeps a page pending while Search Console is down, then compares it", async () => {
+  const id = await finalizedPage();
+  querySearch.mockRejectedValue(new GscApiError(503, "unavailable"));
+
+  expect(await dailyRun(38)).toBe(1);
+  expect((await impact(id)).gsc_clicks[0]).toMatchObject({
+    status: "pending",
+    reason: null,
+  });
+
+  serveSearch({ "2026-04-03": [searchRow(PAGE.url, 12, 300, 2)] });
+  expect(await dailyRun(39)).toBe(1);
+  expect((await impact(id)).gsc_clicks[0]).toMatchObject({
+    status: "compared",
+    beforeValue: 10,
+    afterValue: 12,
+    change: 2,
+  });
+});
+
+it("gives up a page 7 days after it came due and stops the daily jobs", async () => {
+  const id = await finalizedPage();
+  querySearch.mockRejectedValue(new GscApiError(503, "unavailable"));
+  const first = async () => (await impact(id)).gsc_clicks[0];
+
+  expect(await dailyRun(38)).toBe(1);
+  expect(await dailyRun(45)).toBe(1);
+  expect(await first()).toMatchObject({ status: "pending" });
+
+  expect(await dailyRun(46)).toBe(1);
+  expect(await first()).toMatchObject({
+    status: "not_enough_data",
+    reason: "not_connected",
+    beforeValue: 10,
+    afterValue: null,
+  });
+  // The 4 and 8 week checkpoints are not due yet.
+  expect((await impact(id)).gsc_clicks[1]).toMatchObject({ status: "pending" });
+  expect(await dailyRun(47)).toBe(0);
+});
+
+it("keeps the compared result and label of a deleted prompt and closes its later checkpoints", async () => {
+  await seedComparable();
+  const id = await create([PROMPT]);
+  await change(day(20), "done", id);
+  expect(await dailyRun(35)).toBe(1);
+
+  await db.delete(aiPrompts);
+  expect(await dailyRun(80)).toBe(1);
+
+  const { rows } = await ImpactService.listImpact({
+    projectId: "project",
+    actionId: id,
+  });
+  expect(rows).toMatchObject([
+    {
+      metric: "ai_citation_rate",
+      checkpoints: [{ change: -33.3 }, { change: null }, { change: null }],
+    },
+    {
+      metric: "ai_visibility",
+      targetLabel: "Which SEO tools?",
+      targetRemoved: true,
+      checkpoints: [
+        { status: "compared", beforeValue: 66.7, afterValue: 66.7, change: 0 },
+        {
+          status: "not_enough_data",
+          reason: "target_removed",
+          beforeValue: 66.7,
+        },
+        {
+          status: "not_enough_data",
+          reason: "target_removed",
+          beforeValue: 66.7,
+        },
+      ],
+    },
+  ]);
+});
+
+it("keeps the compared history of a measured action completed again", async () => {
+  await seedComparable();
+  const id = await create([PROMPT]);
+  await change(day(20), "done", id);
+  expect(await dailyRun(35)).toBe(1);
+  expect(await statusOf(id)).toBe("measured");
+
+  await change(day(40), "open", id);
+  await change(day(42), "done", id);
+
+  const { rows } = await ImpactService.listImpact({
+    projectId: "project",
+    actionId: id,
+  });
+  expect(rows.filter((row) => row.metric === "ai_visibility")).toMatchObject([
+    {
+      doneAt: day(42),
+      supersededAt: null,
+      checkpoints: [
+        { status: "pending" },
+        { status: "pending" },
+        { status: "pending" },
+      ],
+    },
+    {
+      doneAt: day(20),
+      supersededAt: day(42),
+      checkpoints: [
+        { status: "compared", beforeValue: 66.7, afterValue: 66.7 },
+        { status: "not_enough_data", reason: "reopened" },
+        { status: "not_enough_data", reason: "reopened" },
+      ],
+    },
+  ]);
+});
+
+it("closes the due checkpoints of an action that stays reopened", async () => {
+  await seedComparable();
+  const id = await create([PROMPT]);
+  await change(day(20), "done", id);
+  await change(day(30), "open", id);
+
+  expect(await dailyRun(35)).toBe(1);
+
+  expect((await impact(id)).ai_visibility).toMatchObject([
+    {
+      status: "not_enough_data",
+      reason: "reopened",
+      beforeValue: 66.7,
+      afterValue: null,
+    },
+    { status: "pending" },
+    { status: "pending" },
+  ]);
+  expect(await statusOf(id)).toBe("open");
+});
+
+it("marks a compared action measured on the next daily run when the first attempt fails", async () => {
+  await seedComparable();
+  const id = await create([PROMPT]);
+  await change(day(20), "done", id);
+  // The comparison is saved by the first batch, the status change by the second.
+  runBatch
+    .mockImplementationOnce(testDb.runBatch)
+    .mockRejectedValueOnce(new Error("database is busy"));
+
+  expect(await dailyRun(35)).toBe(1);
+  expect((await impact(id)).ai_visibility[0]).toMatchObject({
+    status: "compared",
+  });
+  expect(await statusOf(id)).toBe("done");
+
+  expect(await dailyRun(36)).toBe(1);
+  expect(await statusOf(id)).toBe("measured");
+  expect(await dailyRun(37)).toBe(0);
 });

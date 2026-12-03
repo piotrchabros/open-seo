@@ -56,6 +56,7 @@ import {
   listActionsTool,
   updateActionTool,
 } from "@/server/mcp/tools/growth-action-tools";
+import { getActionImpactTool } from "@/server/mcp/tools/growth-impact-tools";
 import {
   generateArticleTool,
   getContentItemTool,
@@ -433,6 +434,7 @@ export function registerOpenSeoTools(
   register(updateActionTool);
   register(buildContentTopicsTool);
   register(getContentTopicsTool);
+  register(getActionImpactTool);
 }
 
 export function createOpenSeoMcpServer(

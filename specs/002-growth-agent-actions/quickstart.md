@@ -20,13 +20,13 @@ Do not run a paid step unless you intend to pay for it. Any step with no marker 
 - One `write` and one `index` content recommendation, one schema check with a recommendation, and one completed site audit in which at least 200 pages share one issue.
 - A local test site served through a tunnel, because private addresses are blocked by design. It needs a page with a missing title, and a page titled "10 best ..." that names a competitor and not the brand.
 - Start with **no** `OPENROUTER_API_KEY` in `.dev.vars`. Add one only where a step says so.
-- To run the scheduled jobs locally (US9 and US10), trigger the cron by hand. **Not run yet**: the pinned Vite runtime exposes `/cdn-cgi/handler/scheduled` (see `scripts/selfhost-scheduler.mjs`), but this has not been tried. `$PORT` is the port `pnpm dev` prints.
+- To run the scheduled jobs locally (US9 and US10), trigger the cron by hand through `/cdn-cgi/handler/scheduled`. `$PORT` is the port `pnpm dev` prints.
 
   ```bash
   # US9 only: clear today's marker so daily maintenance runs again
   pnpm wrangler kv key delete "daily-maintenance:$(date -u +%F)" --binding KV --local
   # US9 and US10: run the 5-minute cron once
-  curl "http://127.0.0.1:$PORT/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*&format=json"
+  curl "http://localhost:$PORT/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*&format=json"
   ```
 
   **Warning**: this cron also starts every due rank check and AI visibility run, which are paid. First turn off all tracker schedules in the local database, or run without DataForSEO credentials.
@@ -137,7 +137,7 @@ This was a **paid run**, not part of any PR or automatic check. The user approve
 
 Free. No paid collection is ever started.
 
-1. Backdate `done_at` by 15 days and seed data on both sides. Run the daily job (see Prerequisites for the trigger, not run yet). The 2-week row is `compared` and the action is `measured`. Repeat with backdated data at 4 and 8 weeks and check each checkpoint.
+1. Backdate `done_at` by 15 days and seed data on both sides. Run the daily job (see Prerequisites for the trigger). The 2-week row is `compared` and the action is `measured`. Repeat with backdated data at 4 and 8 weeks and check each checkpoint.
 2. With no data, the row reads "not enough data" with a reason, and no paid call happens.
 3. Reopen the action and complete it again. There are two baselines, and the old one is marked superseded.
 4. Delete the linked prompt. The results stay and the target reads removed.

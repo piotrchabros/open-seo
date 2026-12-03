@@ -19,7 +19,7 @@ import {
   ACTION_LABELS,
   type ActionSourceState,
 } from "@/types/schemas/growthActions";
-import { ActionBaseline } from "./ActionBaseline";
+import { ActionImpact } from "./ActionImpact";
 import { EvidenceList, RankFactors } from "./ActionEvidence";
 import { ActionForm } from "./ActionForm";
 import { ActionHistory } from "./ActionHistory";
@@ -194,14 +194,7 @@ function ActionBody({
           <Targets targets={action.targets} />
         </Section>
       ) : null}
-      {action.baseline ? (
-        <Section title="Starting values">
-          {/* Up to 25 targets with several rows each. */}
-          <div className="max-h-96 overflow-y-auto">
-            <ActionBaseline baseline={action.baseline} />
-          </div>
-        </Section>
-      ) : null}
+      <ActionImpact projectId={projectId} actionId={action.id} />
       {action.sources.length > 0 ? (
         <Section title="Sources">
           <Sources sources={action.sources} />

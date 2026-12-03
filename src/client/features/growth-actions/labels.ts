@@ -6,6 +6,8 @@ import type {
   GrowthActionStatus,
   GrowthActionType,
   IMPACT_METRICS,
+  MEASUREMENT_REASONS,
+  MEASUREMENT_STATUSES,
   OpportunityLevel,
   UserActionStatus,
 } from "@/types/schemas/growthActions";
@@ -74,6 +76,28 @@ export const METRIC_LABELS: Record<(typeof IMPACT_METRICS)[number], string> = {
   gsc_impressions: "Search impressions",
   gsc_position: "Average search position",
   rank_position: "Tracked rank",
+};
+
+export const MEASUREMENT_STATUS_LABELS: Record<
+  (typeof MEASUREMENT_STATUSES)[number],
+  string
+> = {
+  pending: "Pending",
+  compared: "Compared",
+  not_enough_data: "Not enough data",
+};
+
+export const MEASUREMENT_REASON_LABELS: Record<
+  (typeof MEASUREMENT_REASONS)[number],
+  string
+> = {
+  too_few_answers:
+    "Fewer than 3 answers from AI engines that answered in both periods",
+  no_impressions: "Too few search impressions",
+  no_rank_data: "No rank check in both periods",
+  not_connected: "Search Console not connected or not reachable",
+  target_removed: "Target was removed",
+  reopened: "Action was reopened",
 };
 
 export const RETURN_LABELS: Record<
