@@ -743,6 +743,13 @@
       "when": 1796307626003,
       "tag": "0105_wandering_vulcan",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "6",
+      "when": 1796336848923,
+      "tag": "0106_jittery_weapon_omega",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,5 @@
 import { hintFor } from "./hints";
-import { countMatches, parseKeyphrase } from "./keyphrase";
+import { countMatches, findMatch, parseKeyphrase } from "./keyphrase";
 import { languageFor } from "./language";
 import { readabilityRules } from "./rules/readability";
 import { seoRules } from "./rules/seo";
@@ -67,4 +67,27 @@ export function checkArticle(input: ArticleCheckInput): ArticleCheck {
       density: Math.round(density * 100) / 100,
     },
   };
+}
+
+/** Candidates (in input order) that match at least once in the text, up to `limit`. */
+export function keyphrasesInText(
+  markdown: string,
+  candidates: readonly string[],
+  language: string,
+  limit: number,
+): string[] {
+  const lang = languageFor(language);
+  const model = buildTextModel(markdown, lang, null);
+  const found: string[] = [];
+  for (const candidate of candidates) {
+    if (found.length >= limit) break;
+    const keyphrase = parseKeyphrase(candidate, lang);
+    if (
+      keyphrase &&
+      model.sentences.some((s) => findMatch(s.stems, keyphrase) !== -1)
+    ) {
+      found.push(candidate);
+    }
+  }
+  return found;
 }

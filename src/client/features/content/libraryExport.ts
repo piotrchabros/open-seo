@@ -1,6 +1,6 @@
 import { exportRows } from "@/client/lib/exportRows";
 import type { ContentLibraryRow } from "@/types/schemas/content";
-import { INDEX_LABELS, STATUS_LABELS } from "./libraryLabels";
+import { INDEX_LABELS, SCORE_LABELS, STATUS_LABELS } from "./libraryLabels";
 
 export function exportLibraryCsv(rows: ContentLibraryRow[]) {
   return exportRows({
@@ -11,6 +11,8 @@ export function exportLibraryCsv(rows: ContentLibraryRow[]) {
       "Name",
       "Related prompt",
       "Status",
+      "SEO score",
+      "Readability score",
       "Author",
       "Publication URL",
       "Published",
@@ -21,6 +23,8 @@ export function exportLibraryCsv(rows: ContentLibraryRow[]) {
       row.title,
       row.prompt,
       STATUS_LABELS[row.status],
+      row.seoScore ? SCORE_LABELS[row.seoScore] : null,
+      row.readabilityScore ? SCORE_LABELS[row.readabilityScore] : null,
       row.authorName,
       row.publicationUrl,
       row.publishedAt,

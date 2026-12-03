@@ -4,6 +4,7 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import { checkMarkdownReadiness } from "./contentReadiness";
+import { languageOf, projectSeoContext, scoreItem } from "./contentScores";
 import {
   refreshRecommendations,
   refreshRecommendationsQuietly,
@@ -54,6 +55,7 @@ import {
 } from "@/server/lib/startWorkflow";
 import { finishGrowthJob, startGrowthJob } from "@/server/workflows/growthJobs";
 import { ownBrandName } from "@/shared/ai-visibility";
+import { keyphrasesInText } from "@/shared/article-check";
 import {
   DEFAULT_CONTENT_STYLE,
   defaultContentBrief,
@@ -61,6 +63,7 @@ import {
 import { limitFor } from "@/shared/growth-limits";
 import { normalizeCitationUrl } from "@/shared/safe-url";
 import {
+  CONTENT_BODY_KINDS,
   CONTENT_MAX_SOURCE_CHARS,
   CONTENT_SOURCE_EXCERPT_CHARS,
   type ContentIndexState,
@@ -70,6 +73,7 @@ import {
   type ContentOverview,
   type ContentRecommendationList,
   type ContentRecommendationType,
+  type ContentSeoView,
   type ContentVersionView,
   type contentItemRefSchema,
   type contentVersionRefSchema,
@@ -77,6 +81,8 @@ import {
   type contentRecommendationsSchema,
   type createContentItemSchema,
   type requestIndexingSchema,
+  cleanSeoText,
+  type saveContentSeoSchema,
   type saveContentStepSchema,
   type saveContentVersionSchema,
   type updateContentStatusSchema,
@@ -109,14 +115,6 @@ async function wizardLimit(organizationId: string): Promise<number | null> {
 
 async function estimatedCredits(): Promise<number | null> {
   return (await isHostedServerAuthMode()) ? ARTICLE_ESTIMATED_CREDITS : null;
-}
-
-async function languageOf(projectId: string): Promise<string> {
-  const [config, project] = await Promise.all([
-    AiVisibilityRepository.getConfiguration(projectId),
-    AiVisibilityRepository.getProject(projectId),
-  ]);
-  return config?.tracker.languageCode ?? project?.languageCode ?? "en";
 }
 
 /**
@@ -183,6 +181,7 @@ async function getOverview(
       status: input.libraryStatus,
       indexState: input.indexState,
       q: input.q,
+      needsWork: input.needsWork,
     }),
     repo.listForRules(projectId),
     repo.monthlyCounts(projectId, input.from, input.to),
@@ -207,12 +206,14 @@ async function listLibrary(input: {
   status?: ContentItemStatus;
   indexState?: ContentIndexState;
   q?: string;
+  needsWork?: boolean;
 }): Promise<ContentLibraryRow[]> {
   const { projectId, organizationId } = input;
   const listed = await repo.listItems(projectId, {
     status: input.status,
     indexState: input.indexState,
     q: input.q,
+    needsWork: input.needsWork,
   });
   const rows = await Promise.all(
     listed.map(async (r) =>
@@ -245,6 +246,8 @@ async function listLibrary(input: {
     indexState: r.indexState,
     indexCheckedAt: r.indexCheckedAt,
     citations: r.publicationUrl ? (citations.get(r.publicationUrl) ?? 0) : 0,
+    seoScore: r.seoScore,
+    readabilityScore: r.readabilityScore,
     updatedAt: r.updatedAt,
   }));
 }
@@ -340,12 +343,36 @@ async function proposePrompt(
   }
 }
 
-/** The imported text and a title for an optimize item. */
+/** A slug from the URL's last path segment, as the page's own slug. */
+function slugFromUrl(url: string): string | null {
+  const segment =
+    URL.parse(url)?.pathname.split("/").filter(Boolean).at(-1) ?? "";
+  let decoded = segment;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    // A malformed escape keeps the raw segment.
+  }
+  const slug = decoded
+    .replace(/\.(?:html?|php|aspx?)$/i, "")
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 100)
+    .replace(/-+$/, "");
+  return slug || null;
+}
+
+/** The imported text, a title and the page's SEO fields for an optimize item. */
 async function readOptimizeSource(input: {
   title?: string;
   sourceText?: string;
   sourceUrl?: string;
-}): Promise<{ title: string; text: string }> {
+}): Promise<{
+  title: string;
+  text: string;
+  seo: Pick<ContentSeoView, "seoTitle" | "metaDescription" | "slug">;
+}> {
   if (!input.sourceText === !input.sourceUrl)
     throw new AppError(
       "VALIDATION_ERROR",
@@ -356,6 +383,7 @@ async function readOptimizeSource(input: {
     return {
       title: (input.title ?? firstLine).slice(0, TITLE_MAX),
       text: input.sourceText,
+      seo: { seoTitle: null, metaDescription: null, slug: null },
     };
   }
   const url = input.sourceUrl ?? "";
@@ -370,6 +398,12 @@ async function readOptimizeSource(input: {
   return {
     title: (input.title ?? page.title ?? page.url).slice(0, TITLE_MAX),
     text: page.markdown,
+    seo: {
+      seoTitle: cleanSeoText(page.title ?? "").slice(0, 200) || null,
+      metaDescription:
+        cleanSeoText(page.metaDescription ?? "").slice(0, 320) || null,
+      slug: slugFromUrl(page.url),
+    },
   };
 }
 
@@ -435,6 +469,7 @@ async function createItem(
         ...base,
         title: source.title,
         status: "draft",
+        ...source.seo,
         // The revision keeps the original's prompt and URL so citations carry over.
         ...(original && {
           revisesItemId: original.id,
@@ -449,6 +484,7 @@ async function createItem(
         createdAt: now,
       },
     );
+    await scoreItem(projectId, itemId);
   }
 
   // Closes the prompt's write recommendation.
@@ -743,7 +779,85 @@ async function saveVersion(
     createdBy: customer.userId,
   });
   if (!versionId) throw itemNotFound();
+  await scoreItem(customer.projectId, itemId);
   return loadItem(scopeOf(customer), itemId);
+}
+
+async function saveSeo(
+  input: WithCustomer<typeof saveContentSeoSchema>,
+): Promise<ContentSeoView> {
+  const { customer, itemId } = input;
+  const { projectId } = customer;
+  const item = await repo.getItem(projectId, itemId);
+  if (!item) throw itemNotFound();
+  // An empty string clears the field.
+  const fields: Partial<
+    Record<
+      "focusKeyphrase" | "seoTitle" | "metaDescription" | "slug",
+      string | null
+    >
+  > = {};
+  for (const key of [
+    "focusKeyphrase",
+    "seoTitle",
+    "metaDescription",
+    "slug",
+  ] as const)
+    if (input[key] !== undefined) fields[key] = input[key] || null;
+  const seen = new Set<string>();
+  const synonyms = input.synonyms?.filter((s) => {
+    const key = s.toLocaleLowerCase();
+    if (!s || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const saved = await repo.saveSeo(
+    projectId,
+    itemId,
+    fields,
+    synonyms,
+    new Date().toISOString(),
+  );
+  if (!saved) throw itemNotFound();
+  await scoreItem(projectId, itemId);
+  // "Previously used keyphrase" must stay right on the items that shared the
+  // old keyphrase and on those that share the new one.
+  if (
+    fields.focusKeyphrase !== undefined &&
+    fields.focusKeyphrase !== item.focusKeyphrase
+  ) {
+    const peers = new Set<string>();
+    for (const keyphrase of [item.focusKeyphrase, fields.focusKeyphrase])
+      if (keyphrase)
+        for (const p of await repo.listSameKeyphrase(
+          projectId,
+          keyphrase,
+          itemId,
+        ))
+          peers.add(p.itemId);
+    for (const peerId of peers) await scoreItem(projectId, peerId);
+  }
+  const [updated, savedSynonyms] = await Promise.all([
+    repo.getItem(projectId, itemId),
+    repo.listSynonyms(projectId, itemId),
+  ]);
+  if (!updated) throw itemNotFound();
+  return seoView(updated, savedSynonyms);
+}
+
+function seoView(
+  item: NonNullable<Awaited<ReturnType<typeof repo.getItem>>>,
+  synonyms: string[],
+): ContentSeoView {
+  return {
+    focusKeyphrase: item.focusKeyphrase,
+    synonyms,
+    seoTitle: item.seoTitle,
+    metaDescription: item.metaDescription,
+    slug: item.slug,
+    seoScore: item.seoScore,
+    readabilityScore: item.readabilityScore,
+  };
 }
 
 async function updateStatus(
@@ -878,13 +992,11 @@ async function loadItem(
     limit,
     articleUsage,
     estimated,
+    synonyms,
+    ctx,
   ] = await Promise.all([
     repo.latestVersion(projectId, itemId, ["brief"]),
-    repo.latestVersion(projectId, itemId, [
-      "generated",
-      "edited",
-      "source_import",
-    ]),
+    repo.latestVersion(projectId, itemId, CONTENT_BODY_KINDS),
     repo.listVersions(projectId, itemId),
     repo.listSources(projectId, itemId),
     item.publicationUrl
@@ -893,6 +1005,8 @@ async function loadItem(
     wizardLimit(scope.organizationId),
     getAllowanceUsage(scope.organizationId, ALLOWANCE),
     estimatedCredits(),
+    repo.listSynonyms(projectId, itemId),
+    projectSeoContext(projectId),
   ]);
 
   const documentIds = new Set(
@@ -908,16 +1022,15 @@ async function loadItem(
   let changes: ContentItemView["changes"] = [];
   let readiness: ContentItemView["readiness"] = null;
   if (item.origin === "optimize") {
-    const [original, generated, language] = await Promise.all([
+    const [original, generated] = await Promise.all([
       repo.latestVersion(projectId, itemId, ["source_import"]),
       repo.latestVersion(projectId, itemId, ["generated"]),
-      languageOf(projectId),
     ]);
     // Computed on read: before and after are both measured on Markdown.
     const count = async (markdown: string) => {
       const { passed, applicable } = await checkMarkdownReadiness(
         markdown,
-        language,
+        ctx.language,
       );
       return { passed, applicable };
     };
@@ -928,6 +1041,22 @@ async function loadItem(
       };
     if (generated) changes = await repo.listChanges(projectId, generated.id);
   }
+
+  const usedKeyphrases = item.focusKeyphrase
+    ? await repo.listSameKeyphrase(projectId, item.focusKeyphrase, itemId)
+    : [];
+  // Suggested only until a keyphrase is set, from the project's own keywords.
+  const keyphraseSuggestions =
+    !item.focusKeyphrase && latest && ctx.market
+      ? keyphrasesInText(
+          latest.bodyMarkdown,
+          (await repo.listKeywordCandidates(projectId, ctx.market)).map(
+            (c) => c.keyword,
+          ),
+          ctx.language,
+          5,
+        )
+      : [];
 
   return {
     id: item.id,
@@ -971,6 +1100,10 @@ async function loadItem(
     estimatedCredits: estimated,
     changes,
     readiness,
+    seo: seoView(item, synonyms),
+    usedKeyphrases,
+    projectDomain: ctx.projectDomain,
+    keyphraseSuggestions,
   };
 }
 
@@ -1004,6 +1137,7 @@ export const ContentService = {
   generateArticle,
   createAndGenerate,
   saveVersion,
+  saveSeo,
   updateStatus,
   requestIndexing,
   getItem,

@@ -1,6 +1,7 @@
 import type {
   ContentIndexState,
   ContentLibraryRow,
+  ContentScore,
   ContentItemOrigin,
   ContentItemStatus,
 } from "@/types/schemas/content";
@@ -18,6 +19,12 @@ export const INDEX_LABELS: Record<ContentIndexState, string> = {
   indexed: "Indexed",
   not_indexed: "Not indexed",
   unknown: "Unknown",
+};
+
+export const SCORE_LABELS: Record<ContentScore, string> = {
+  green: "Good",
+  orange: "Fair",
+  red: "Poor",
 };
 
 export const ORIGIN_HINTS: Partial<Record<ContentItemOrigin, string>> = {
