@@ -7,6 +7,7 @@ import {
   createGrowthActionSchema,
   growthActionRefSchema,
   growthActionViewSchema,
+  growthIssuePagesSchema,
   growthProjectSchema,
   updateGrowthActionSchema,
 } from "@/types/schemas/growthActions";
@@ -31,6 +32,24 @@ export const getGrowthAction = createServerFn({ method: "GET" })
     })),
     outreachDraftEstimate: null,
   }));
+
+export const getGrowthIssues = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(growthProjectSchema)
+  .handler(async ({ context }) =>
+    GrowthActionService.getIssues({ projectId: context.projectId }),
+  );
+
+export const getGrowthIssuePages = createServerFn({ method: "GET" })
+  .middleware(requireProjectContext)
+  .validator(growthIssuePagesSchema)
+  .handler(async ({ data, context }) =>
+    GrowthActionService.getIssuePages({
+      projectId: context.projectId,
+      auditId: data.auditId,
+      issueType: data.issueType,
+    }),
+  );
 
 export const createGrowthAction = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)

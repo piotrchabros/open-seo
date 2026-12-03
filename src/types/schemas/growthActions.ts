@@ -220,6 +220,12 @@ export const growthActionRefSchema = z.object({
   actionId: z.string().min(1),
 });
 
+export const growthIssuePagesSchema = z.object({
+  projectId,
+  auditId: z.string().min(1),
+  issueType: z.string().min(1),
+});
+
 export const createGrowthActionSchema = growthActionCreateSchema.extend({
   projectId,
 });
@@ -239,12 +245,14 @@ export const changeGrowthActionStatusSchema = z.object({
 
 /** URL state of the Actions page. */
 export const actionsSearchSchema = z.object({
-  tab: z.enum(["review", "tasks"]).catch("review").default("review"),
+  tab: z.enum(["review", "tasks", "issues"]).catch("review").default("review"),
   actionId: z.string().min(1).optional().catch(undefined),
   q: z.string().max(200).optional().catch(undefined),
   type: z.enum(GROWTH_ACTION_TYPES).optional().catch(undefined),
   status: z.enum(GROWTH_ACTION_STATUSES).optional().catch(undefined),
   opportunity: z.enum(OPPORTUNITY_LEVELS).optional().catch(undefined),
   assignee: z.string().min(1).optional().catch(undefined),
+  severity: z.enum(["critical", "warning", "info"]).optional().catch(undefined),
+  issueType: z.string().min(1).optional().catch(undefined),
 });
 export type ActionsSearch = z.infer<typeof actionsSearchSchema>;

@@ -20,7 +20,12 @@ import {
 } from "@/types/schemas/growthActions";
 import { ActionForm } from "./ActionForm";
 import { ActionSheet } from "./ActionSheet";
-import { growthActionsQueryOptions, type ActionList } from "./queries";
+import { IssuesTable } from "./IssuesTable";
+import {
+  growthActionsQueryOptions,
+  growthIssuesQueryOptions,
+  type ActionList,
+} from "./queries";
 import { ReviewList } from "./ReviewList";
 import { TasksTable } from "./TasksTable";
 
@@ -72,12 +77,16 @@ export function ActionsPage({
 }) {
   const { tab } = search;
   const [creating, setCreating] = useState(false);
-  // Only the open tab's list is loaded.
+  // Only the open tab's list is loaded. Issues uses the Review list for counts.
   const listQuery = useQuery(
     tab === "tasks"
       ? growthActionsQueryOptions(projectId, "tasks", search.status)
       : growthActionsQueryOptions(projectId, "review"),
   );
+  const issuesQuery = useQuery({
+    ...growthIssuesQueryOptions(projectId),
+    enabled: tab === "issues",
+  });
 
   // Every list carries the counts of all actions. The newest answer is kept, so
   // a tab that is loading or cached does not change them. Placeholder data has
@@ -126,6 +135,9 @@ export function ActionsPage({
               ? ` (${counts.open + counts.in_progress + counts.done + counts.measured})`
               : null}
           </TabsTrigger>
+          <TabsTrigger value="issues" className="px-3">
+            Issues
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="review">
           <QueryState query={listQuery} errorFallback="Could not load actions.">
@@ -163,6 +175,21 @@ export function ActionsPage({
                 />
               )
             }
+          </QueryState>
+        </TabsContent>
+        <TabsContent value="issues">
+          <QueryState
+            query={issuesQuery}
+            errorFallback="Could not load issues."
+          >
+            {(data) => (
+              <IssuesTable
+                projectId={projectId}
+                data={data}
+                search={search}
+                onSearchChange={onSearchChange}
+              />
+            )}
           </QueryState>
         </TabsContent>
       </Tabs>
