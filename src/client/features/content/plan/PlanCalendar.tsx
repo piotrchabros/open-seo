@@ -102,7 +102,7 @@ function Months({
               {monthItems.length} of {capacity}
             </span>
           </h3>
-          <ul className="divide-y rounded-lg border">
+          <ul className="divide-y divide-border rounded-lg border border-border">
             {monthItems.map((item) => (
               <li
                 key={item.id}
@@ -137,6 +137,9 @@ export function PlanCalendar({ projectId }: { projectId: string }) {
           <EmptyState
             title="Nothing planned yet"
             description="Accept topics on the Topics tab to add them to the plan."
+            action={
+              <CapacityInput projectId={projectId} capacity={plan.capacity} />
+            }
           />
         ) : (
           <div className="space-y-4">

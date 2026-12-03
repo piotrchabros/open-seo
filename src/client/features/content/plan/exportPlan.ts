@@ -26,7 +26,7 @@ export function exportPlanCsv(
       row.topic,
       row.authorUserId ? authorName(row.authorUserId) : null,
       row.dueDate,
-      row.placedBy === "user" ? "You" : "Automatic",
+      row.placedBy === "user" ? "Set by hand" : "Automatic",
       PLAN_STATUS_LABELS[row.status],
       RECOMMENDATION_LABELS[row.recommendation],
       row.score,

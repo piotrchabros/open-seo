@@ -975,7 +975,8 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
   - **`get_content_plan`**. Inputs beyond `projectId`: `from?, to?`. Output: plan items. Annotations: readOnly. Billing: free. Confirmation: none.
   - `unaccept` returns `{ topicId, actionId: string | null }`. CSV and MCP return the same values, sources and dates.
 - [x] T126 [US7] (C3) Bump the patch version once in the three `plugins/openseo/.{claude,codex,cursor}-plugin/plugin.json` files for `get_content_plan` (R22). Depends on T125.
-- [ ] T127 [US7] (C3) Run the US7 section of `specs/002-growth-agent-actions/quickstart.md` and `verify-local-mcp` for `get_content_plan` and the new `update_content_topic` operations. Covers SC-005 and SC-012. Depends on T124, T120, T126.
+- [x] T127 [US7] (C3) Run the US7 section of `specs/002-growth-agent-actions/quickstart.md` and `verify-local-mcp` for `get_content_plan` and the new `update_content_topic` operations. Covers SC-005 and SC-012. Depends on T124, T120, T126.
+  - Done on local D1 with seeded topics and no DataForSEO, Google or model calls. `get_content_plan` and the four new operations were called over raw JSON-RPC; the consumer probe starts a model and is left to the user. The wizard was opened up to the brief step.
 
 **Checkpoint**: Topics lead to planned, written and published articles with one action each.
 
