@@ -58,6 +58,7 @@
     "test:e2e:keywords": "playwright test -c tests/playwright.config.ts tests/keyword-research-navigation.spec.ts",
     "billing:backlinks": "tsx scripts/backlinks-cost-profile.ts",
     "billing:brand-lookup": "tsx scripts/brand-lookup-cost-profile.ts",
+    "billing:fan-out-comparability": "tsx scripts/fan-out-comparability.ts",
     "billing:usage": "tsx scripts/dataforseo-account-usage.ts",
     "cleanup:default-projects:d1": "tsx scripts/d1-default-project-cleanup.ts",
     "repair:rank-locations": "tsx scripts/repair-rank-tracking-locations.ts",
