@@ -7,9 +7,11 @@ import { SortableHeader } from "@/client/components/table/SortableHeader";
 import { TablePagination } from "@/client/components/table/TablePagination";
 import { Badge } from "@/client/components/ui/badge";
 import { Button } from "@/client/components/ui/button";
-import { aiMoney } from "@/client/features/ai-visibility/shared";
+import { providerCost } from "@/client/features/ai-visibility/shared";
 import { getStandardErrorMessage } from "@/client/lib/error-messages";
 import { exportRows } from "@/client/lib/exportRows";
+import { isHostedClientAuthMode } from "@/lib/auth-mode";
+import { creditsForProviderUsd } from "@/shared/billing";
 import { ANALYSIS_SOURCE_INFO } from "@/shared/growth-analysis-sources";
 import type { GrowthAnalysisHistoryRow } from "@/types/schemas/growthAnalysis";
 import {
@@ -88,7 +90,7 @@ export function AnalysisHistoryTable({
         header: ({ column }) => <SortableHeader column={column} label="Cost" />,
         cell: ({ row }) => (
           <span className="tabular-nums">
-            {aiMoney(row.original.actualCostUsd)}
+            {providerCost(row.original.actualCostUsd)}
           </span>
         ),
       },
@@ -116,9 +118,11 @@ export function AnalysisHistoryTable({
     initialState: { pagination: { pageIndex: 0, pageSize: PAGE_SIZE } },
   });
 
-  const onExport = (format: "csv") =>
+  const onExport = (format: "csv") => {
+    const hosted = isHostedClientAuthMode();
+    const cost = (usd: number) => (hosted ? creditsForProviderUsd(usd) : usd);
     // Every row, not the visible page.
-    exportRows({
+    return exportRows({
       format,
       feature: "growth_analysis_history",
       filename: "analysis-history",
@@ -128,8 +132,8 @@ export function AnalysisHistoryTable({
         "Trigger",
         "Status",
         "Reason",
-        "Cost USD",
-        "Estimate USD",
+        hosted ? "Cost credits" : "Cost USD",
+        hosted ? "Estimate credits" : "Estimate USD",
         "Data used",
       ],
       rows: table
@@ -140,11 +144,12 @@ export function AnalysisHistoryTable({
           r.trigger,
           ANALYSIS_STATUS_LABELS[r.status],
           reasonText(r),
-          r.actualCostUsd,
-          r.estimatedCostUsd,
+          cost(r.actualCostUsd),
+          cost(r.estimatedCostUsd),
           r.sourcesUsed.length > 0 ? usedLabels(r).join(", ") : null,
         ]),
     });
+  };
 
   return (
     <DataTable

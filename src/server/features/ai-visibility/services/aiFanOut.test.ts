@@ -7,7 +7,7 @@ import {
 } from "@/db/schema";
 import type { runBatch } from "@/db/runBatch";
 import { ContentTopicService } from "@/server/features/content-plan/services/ContentTopicService";
-import { getFanOutQueries } from "./aiFanOut";
+import { getAnswerWithFanOut, getFanOutQueries } from "./aiFanOut";
 import { seedFanOutAnswers } from "./aiFanOutTestSupport";
 
 const { testDb } = await vi.hoisted(async () => {
@@ -64,6 +64,29 @@ it("counts every answer in the filters, and gives an engine without fan-out no n
       collected: null,
       answered: 1,
     },
+  ]);
+});
+
+it("gives one answer its queries in the engine's order, or why it has none", async () => {
+  await seedFanOutAnswers([
+    { engine: "chatgpt", queries: ["b", "a"] },
+    { engine: "chatgpt", queries: [] },
+    { engine: "google_ai_mode", queries: [] },
+  ]);
+
+  const answers = await Promise.all(
+    [0, 1, 2].map((i) =>
+      getAnswerWithFanOut({
+        projectId,
+        observationId: `${projectId}-run-answer-${i}`,
+      }),
+    ),
+  );
+
+  expect(answers.map((a) => a.fanOut)).toEqual([
+    { status: "collected", queries: ["b", "a"] },
+    { status: "not_collected", queries: [] },
+    { status: "not_supported", queries: [] },
   ]);
 });
 

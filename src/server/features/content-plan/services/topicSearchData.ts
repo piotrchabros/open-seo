@@ -3,6 +3,7 @@ import type {
   SearchPage,
   SearchQuery,
 } from "@/server/features/content-plan/types";
+import { loadPageKeys } from "@/server/features/growth-analysis/services/pageKeys";
 import {
   GscNotConnectedError,
   GscService,
@@ -96,24 +97,27 @@ export async function readSearchQueries(
   }
 }
 
-/** Own pages per query, for the given keywords, merged by URL variant. */
+/** Own pages per query, for the given keywords, merged by where each URL leads. */
 export async function readSearchPages(
   projectId: string,
   { from, to }: Window,
   keywords: Set<string>,
 ): Promise<SearchPage[]> {
-  const result = await GscService.getPerformance({
-    projectId,
-    startDate: from,
-    endDate: to,
-    dimensions: ["query", "page"],
-    rowLimit: PAGE_ROWS,
-    dataState: "final",
-  });
+  const [result, { urlKeyOf }] = await Promise.all([
+    GscService.getPerformance({
+      projectId,
+      startDate: from,
+      endDate: to,
+      dimensions: ["query", "page"],
+      rowLimit: PAGE_ROWS,
+      dataState: "final",
+    }),
+    loadPageKeys(projectId),
+  ]);
   const rows = result.rows.flatMap((row) => {
     const keyword = normalizeKeyword(row.keys?.[0] ?? "");
     const url = row.keys?.[1] ?? "";
-    const urlKey = actionUrlKey(url);
+    const urlKey = urlKeyOf(url);
     return keywords.has(keyword) && urlKey
       ? [{ keyword, url, urlKey, ...weigh(row) }]
       : [];
@@ -122,7 +126,9 @@ export async function readSearchPages(
     groupBy(rows, (row) => `${row.keyword}\n${row.urlKey}`),
   ).map((group) => ({
     keyword: group[0].keyword,
-    url: group[0].url,
+    // The final page's own URL when Search Console has it, not a redirected one.
+    url: (group.find((row) => actionUrlKey(row.url) === row.urlKey) ?? group[0])
+      .url,
     urlKey: group[0].urlKey,
     ...toMetrics(sumRows(group)),
   }));

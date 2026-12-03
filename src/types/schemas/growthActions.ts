@@ -226,6 +226,7 @@ export const growthActionPatchSchema = z
     assigneeUserId: actionFieldSchemas.assigneeUserId.nullable(),
     dueDate: actionFieldSchemas.dueDate.nullable(),
     draftMarkdown: z.string().max(MAX_DRAFT_CHARS).nullable(),
+    targets: z.array(actionTargetSchema).min(1).max(25),
   })
   .partial()
   .refine((patch) => Object.values(patch).some((v) => v !== undefined), {

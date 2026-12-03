@@ -6,9 +6,9 @@ import { runCheck, getRun } from "./aiVisibilityRuns";
 import {
   loadAiResults,
   loadAiSources,
-  loadAiAnswer,
   loadAiPageResults,
 } from "./aiVisibilityResults";
+import { getAnswerWithFanOut } from "./aiFanOut";
 import { exportAiData } from "./aiVisibilityExport";
 import {
   estimateAiSourceMetrics,
@@ -55,6 +55,6 @@ export const AiVisibilityService = {
   estimateSourceMetrics: estimateAiSourceMetrics,
   loadSourceMetrics: loadAiSourceMetrics,
   getTrend: loadAiTrend,
-  getAnswer: loadAiAnswer,
+  getAnswer: getAnswerWithFanOut,
   exportData: exportAiData,
 };

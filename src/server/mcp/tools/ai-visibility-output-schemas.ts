@@ -151,6 +151,14 @@ export const aiAnswerOutput = z.looseObject({
   requestedLocationCode: count,
   requestedLanguageCode: text,
   truncated: flag,
+  fanOut: z
+    .looseObject({
+      status: z.enum(["collected", "not_collected", "not_supported"]),
+      queries: z.array(text),
+    })
+    .describe(
+      "Searches the engine listed for this answer, in its order. not_collected: none were listed, which does not mean zero searches. not_supported: this engine does not provide queries.",
+    ),
 });
 export const aiSourcesOutput = z.looseObject({
   runId: nullableText,

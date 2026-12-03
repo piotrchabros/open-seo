@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
+  aiPrompts,
+  aiTrackers,
   growthActions,
   projects,
   rankTrackingConfigs,
@@ -47,6 +49,18 @@ describe("describeToolApproval", () => {
         actionValues("own", { status: "open" }),
         actionValues("secret", { status: "open", projectId: "other" }),
       ]);
+    await testDb.db.insert(aiTrackers).values({
+      id: "other-tracker",
+      projectId: "other",
+      createdAt: "2026-03-01T00:00:00.000Z",
+    });
+    await testDb.db.insert(aiPrompts).values({
+      id: "secret-prompt",
+      trackerId: "other-tracker",
+      topic: "Tools",
+      text: "Secret prompt",
+      createdAt: "2026-03-01T00:00:00.000Z",
+    });
     await testDb.db.insert(rankTrackingConfigs).values({
       id: TRACKER_ID,
       projectId: "project",
@@ -81,5 +95,33 @@ describe("describeToolApproval", () => {
     });
 
     expect(items).toEqual(["own"]);
+  });
+
+  it("names each target an update adds", async () => {
+    const { effect, items } = await describeCall("update_action", {
+      actionId: "own",
+      patch: {
+        targets: [
+          { kind: "page", url: "https://openseo.so/pricing" },
+          { kind: "keyword", keyword: "seo tools" },
+        ],
+      },
+    });
+
+    expect(effect).toBe("Changes 1 action: targets.");
+    expect(items).toEqual([
+      "own",
+      "New target: https://openseo.so/pricing",
+      "New target: seo tools",
+    ]);
+  });
+
+  it("refuses a target prompt of another project", async () => {
+    await expect(
+      describeCall("update_action", {
+        actionId: "own",
+        patch: { targets: [{ kind: "prompt", promptId: "secret-prompt" }] },
+      }),
+    ).rejects.toThrow("Prompt not found.");
   });
 });

@@ -141,7 +141,7 @@ On the knowledge step the person picks documents. An excerpt of each is copied o
 
 ### Generation
 
-Generation is one background model call, run once and never retried. The brief, the selected sources, the project context and the company profile are sent as untrusted data, and the article is written in the tracker's language. The model returns structured sections whose paragraphs cite the ids of the sources behind them. A paragraph or list item that cites no source that was actually sent is wrapped in an unverified marker, so a source id the model made up does not count. Any marker text the model writes itself is stripped before rendering, so only the renderer decides what is marked.
+Generation is one background model call, run once and never retried. The brief, the selected sources, the project context and the company profile are sent as untrusted data, and the article is written in the tracker's language, or the project's when there is no tracker. The model returns structured sections whose paragraphs cite the ids of the sources behind them. A paragraph or list item that cites no source that was actually sent is wrapped in an unverified marker, so a source id the model made up does not count. Any marker text the model writes itself is stripped before rendering, so only the renderer decides what is marked.
 
 Optimize mode starts from the original text and the list of readiness checks it fails. The model revises the text against those fixes, keeps its facts, language and voice, and lists each change with the check it addresses. Readiness is measured on the Markdown before and after.
 

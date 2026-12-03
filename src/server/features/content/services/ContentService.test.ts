@@ -26,7 +26,7 @@ const { testDb, createWorkflow, getWorkflow, generateText } = await vi.hoisted(
           (options: { id: string; params: GrowthJobPayload }) => Promise<void>
         >(),
       getWorkflow: vi.fn(),
-      generateText: vi.fn(),
+      generateText: vi.fn<(options: { prompt: string }) => Promise<unknown>>(),
     };
   },
 );
@@ -272,6 +272,29 @@ it("generation keeps the user's brief and marks unsourced paragraphs", async () 
     "<mark data-unverified>Unsourced claim.</mark>",
   );
   expect(item.status).toBe("draft");
+});
+
+it("without a tracker the article is written in the project's language", async () => {
+  await testDb.client.executeMultiple(
+    "DELETE FROM ai_trackers; UPDATE projects SET language_code = 'pl'",
+  );
+  generateText.mockResolvedValueOnce({ output: { prompt: "Jak śledzić AI?" } });
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "title",
+    title: "Śledzenie AI",
+  });
+  generateText.mockClear();
+  await ContentService.generateArticle({ customer, itemId });
+  const [[{ params }]] = createWorkflow.mock.calls;
+  if (params.kind !== "articleGeneration") throw new Error(params.kind);
+  await runArticleGenerationJob(params, step);
+
+  expect(generateText).toHaveBeenCalled();
+  for (const [{ prompt }] of generateText.mock.calls) {
+    const body: unknown = JSON.parse(prompt);
+    expect(body).toMatchObject({ language: "pl" });
+  }
 });
 
 it("a failed generation stores its error code and a retry clears it", async () => {

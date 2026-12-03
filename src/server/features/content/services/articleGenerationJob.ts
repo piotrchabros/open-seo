@@ -182,7 +182,7 @@ async function generateArticle(
     ]);
   if (!item || !project)
     throw new AppError("NOT_FOUND", "Content item not found.");
-  const language = config?.tracker.languageCode ?? "en";
+  const language = config?.tracker.languageCode ?? project.languageCode;
   const sources = sourceRows.map((s, i) => ({
     id: `S${i + 1}`,
     title: s.title,

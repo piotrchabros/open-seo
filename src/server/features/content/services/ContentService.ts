@@ -112,8 +112,11 @@ async function estimatedCredits(): Promise<number | null> {
 }
 
 async function languageOf(projectId: string): Promise<string> {
-  const config = await AiVisibilityRepository.getConfiguration(projectId);
-  return config?.tracker.languageCode ?? "en";
+  const [config, project] = await Promise.all([
+    AiVisibilityRepository.getConfiguration(projectId),
+    AiVisibilityRepository.getProject(projectId),
+  ]);
+  return config?.tracker.languageCode ?? project?.languageCode ?? "en";
 }
 
 /**

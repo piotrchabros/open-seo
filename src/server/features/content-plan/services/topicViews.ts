@@ -188,7 +188,8 @@ export function filterTopics(
       return false;
     if (filters.recommendation && t.recommendation !== filters.recommendation)
       return false;
-    if (filters.intent && t.intent !== filters.intent) return false;
+    if (filters.intent && (t.intent ?? "unknown") !== filters.intent)
+      return false;
     if (filters.source && !t.sources.some((s) => s.source === filters.source))
       return false;
     return (

@@ -311,7 +311,7 @@ const updateInputSchema = {
   patch: growthActionPatchSchema
     .optional()
     .describe(
-      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate, assigneeUserId or draftMarkdown. draftMarkdown is the message of an outreach action (nothing is sent); with it, the whole patch skips actions of other types. Pass status, patch or both.",
+      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate, assigneeUserId or draftMarkdown. draftMarkdown is the message of an outreach action (nothing is sent); with it, the whole patch skips actions of other types. targets adds prompts (by id), page URLs or keywords to one action that has none; with several actions, or one that already has targets, the call fails and nothing changes. Pass status, patch or both.",
     ),
 } as const;
 

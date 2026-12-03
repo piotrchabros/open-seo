@@ -132,6 +132,29 @@ export async function getFanOutStart(projectId: string) {
   return row?.start ?? null;
 }
 
+/** One answer's queries, in the engine's order. */
+export async function listAnswerFanOutQueries(
+  projectId: string,
+  observationId: string,
+) {
+  const rows = await db
+    .select({ query: aiFanOutQueries.query })
+    .from(aiFanOutQueries)
+    .innerJoin(
+      aiObservations,
+      eq(aiObservations.id, aiFanOutQueries.observationId),
+    )
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .where(
+      and(
+        eq(aiRuns.projectId, projectId),
+        eq(aiFanOutQueries.observationId, observationId),
+      ),
+    )
+    .orderBy(asc(aiFanOutQueries.position));
+  return rows.map((row) => row.query);
+}
+
 /** Whether the project has an answer that listed this normalized query. */
 export async function hasFanOutQuery(projectId: string, queryKey: string) {
   const [row] = await db

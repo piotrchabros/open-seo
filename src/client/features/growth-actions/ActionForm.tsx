@@ -103,6 +103,21 @@ function toDefaults(action: ActionDetail | undefined): FormValues {
   };
 }
 
+function toTargets(
+  value: FormValues,
+): NonNullable<GrowthActionCreate["targets"]> {
+  return [
+    ...(value.promptId === NONE
+      ? []
+      : [{ kind: "prompt" as const, promptId: value.promptId }]),
+    ...lines(value.pages).map((url) => ({ kind: "page" as const, url })),
+    ...lines(value.keywords).map((keyword) => ({
+      kind: "keyword" as const,
+      keyword,
+    })),
+  ];
+}
+
 function toCreate(value: FormValues): GrowthActionCreate {
   return {
     type: value.type,
@@ -115,16 +130,7 @@ function toCreate(value: FormValues): GrowthActionCreate {
     assigneeUserId:
       value.assigneeUserId === NONE ? undefined : value.assigneeUserId,
     dueDate: value.dueDate || undefined,
-    targets: [
-      ...(value.promptId === NONE
-        ? []
-        : [{ kind: "prompt" as const, promptId: value.promptId }]),
-      ...lines(value.pages).map((url) => ({ kind: "page" as const, url })),
-      ...lines(value.keywords).map((keyword) => ({
-        kind: "keyword" as const,
-        keyword,
-      })),
-    ],
+    targets: toTargets(value),
   };
 }
 
@@ -145,6 +151,8 @@ function toPatch(value: FormValues, initial: FormValues): GrowthActionPatch {
       value.assigneeUserId === NONE ? null : value.assigneeUserId;
   }
   if (value.dueDate !== initial.dueDate) patch.dueDate = value.dueDate || null;
+  const targets = toTargets(value);
+  if (targets.length > 0) patch.targets = targets;
   return patch;
 }
 
@@ -163,9 +171,11 @@ export function ActionForm({
   const create = useCreateAction(projectId);
   const update = useUpdateAction(projectId);
   const members = useQuery(assignableMembersQueryOptions(projectId));
+  // Targets can be added to an action that has none, never changed later.
+  const [canSetTargets] = useState(!action || action.targets.length === 0);
   const tracker = useQuery({
     ...aiTrackerQueryOptions(projectId),
-    enabled: !action,
+    enabled: canSetTargets,
   });
   // Frozen at mount: a refetch must not turn a colleague's change into ours.
   const [initial] = useState(() => toDefaults(action));
@@ -310,7 +320,7 @@ export function ActionForm({
               {(field) => <field.TextField label="Due date" type="date" />}
             </form.AppField>
           </div>
-          {isEdit ? null : (
+          {canSetTargets ? (
             <>
               <form.AppField name="promptId">
                 {(field) => (
@@ -342,7 +352,7 @@ export function ActionForm({
                 )}
               </form.AppField>
             </>
-          )}
+          ) : null}
         </form.Form>
       </form.AppForm>
     </FormDialog>

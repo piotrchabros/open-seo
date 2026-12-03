@@ -1,8 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { growthActionEvidence, growthActions, projects } from "@/db/schema";
+import {
+  growthActionEvidence,
+  growthActions,
+  projects,
+  schemaChecks,
+  schemaRecommendations,
+} from "@/db/schema";
+import type {
+  GrowthActionCreate,
+  GrowthActionPatch,
+} from "@/types/schemas/growthActions";
 import { GrowthActionService } from "./GrowthActionService";
 import {
   actionValues,
+  day,
   growthActionTestSupport,
 } from "./growthActionTestSupport";
 
@@ -22,7 +33,20 @@ vi.mock("@/db/runBatch", () => ({
   DB_BATCH_SIZE: 50,
 }));
 
-const { actions, seedPrompt, seedWrite } = growthActionTestSupport(testDb);
+const { actions, dump, seedPrompt, seedWrite, syncAt } =
+  growthActionTestSupport(testDb);
+
+const create = (targets?: GrowthActionCreate["targets"]) =>
+  GrowthActionService.createAction({
+    projectId: "project",
+    organizationId: "organization",
+    actor: { kind: "user", userId: "person", label: null },
+    type: "content",
+    title: "My article",
+    opportunity: "high",
+    effort: "small",
+    targets,
+  });
 
 beforeEach(async () => {
   await testDb.seedProject();
@@ -117,22 +141,10 @@ describe("getAction", () => {
 });
 
 describe("createAction", () => {
-  const create = (promptId: string) =>
-    GrowthActionService.createAction({
-      projectId: "project",
-      organizationId: "organization",
-      actor: { kind: "user", userId: "person", label: null },
-      type: "content",
-      title: "My article",
-      opportunity: "high",
-      effort: "small",
-      targets: [{ kind: "prompt", promptId }],
-    });
-
   it("returns the action that already covers the same problem", async () => {
     await seedWrite();
 
-    const created = await create("prompt");
+    const created = await create([{ kind: "prompt", promptId: "prompt" }]);
 
     const [imported, ...others] = await actions();
     expect(others).toEqual([]);
@@ -143,9 +155,132 @@ describe("createAction", () => {
   it("refuses a prompt of another project", async () => {
     await seedPrompt("other", "foreign");
 
-    await expect(create("foreign")).rejects.toMatchObject({
-      code: "NOT_FOUND",
-    });
+    await expect(
+      create([{ kind: "prompt", promptId: "foreign" }]),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
     expect(await actions()).toEqual([]);
+  });
+});
+
+const promptTarget = (promptId: string): GrowthActionPatch => ({
+  targets: [{ kind: "prompt", promptId }],
+});
+
+describe("updateAction with targets", () => {
+  const update = (actionId: string, patch: GrowthActionPatch) =>
+    GrowthActionService.updateAction({
+      projectId: "project",
+      organizationId: "organization",
+      actionIds: [actionId],
+      patch,
+    });
+  it("adds targets once and takes the key they give the action", async () => {
+    await seedPrompt();
+    const { actionId } = await create();
+
+    await update(actionId, promptTarget("prompt"));
+
+    expect(await dump()).toMatchObject({
+      actions: [{ id: actionId, dedupeKey: "content:prompt:prompt" }],
+      targets: [{ actionId, promptId: "prompt" }],
+    });
+    await expect(
+      update(actionId, promptTarget("prompt")),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This action already has targets.",
+    });
+  });
+
+  it("changes nothing when a prompt belongs to another project", async () => {
+    await seedPrompt("other", "foreign");
+    const { actionId } = await create();
+
+    await expect(
+      update(actionId, { title: "Edited", ...promptTarget("foreign") }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Prompt not found.",
+    });
+
+    expect(await dump()).toMatchObject({
+      actions: [{ title: "My article" }],
+      targets: [],
+    });
+  });
+
+  it("changes nothing when another action covers the target", async () => {
+    const { actionId } = await create();
+    await seedWrite();
+
+    await expect(
+      update(actionId, { title: "Edited", ...promptTarget("prompt") }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Another action already covers this target.",
+    });
+
+    const { actions: rows, targets } = await dump();
+    expect(rows.find((row) => row.id === actionId)?.title).toBe("My article");
+    expect(targets.filter((row) => row.actionId === actionId)).toEqual([]);
+  });
+
+  it("captures the baseline of an action that is already done", async () => {
+    const { actionId } = await create();
+    await GrowthActionService.changeStatus({
+      projectId: "project",
+      actionIds: [actionId],
+      to: "done",
+      actor: { kind: "user", userId: "person", label: null },
+    });
+
+    await update(actionId, {
+      targets: [{ kind: "keyword", keyword: "seo tools" }],
+    });
+
+    const { baseline } = await GrowthActionService.getAction({
+      projectId: "project",
+      actionId,
+    });
+    expect(baseline?.values[0]).toMatchObject({
+      targetLabel: "seo tools",
+      metric: "rank_position",
+    });
+  });
+
+  it("keeps the targets a person added to a finding without any", async () => {
+    await testDb.db.insert(schemaChecks).values({
+      id: "check",
+      projectId: "project",
+      mode: "site",
+      rootUrl: "https://openseo.so/",
+      domain: "openseo.so",
+      createdAt: day(1),
+    });
+    await testDb.db.insert(schemaRecommendations).values({
+      id: "organization",
+      projectId: "project",
+      domain: "openseo.so",
+      schemaType: "Organization",
+      scope: "site",
+      stage: "generate",
+      priority: 5,
+      reasonKey: "critical_issues",
+      sourceCheckId: "check",
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
+    await syncAt(2);
+    const [{ id, dedupeKey }] = await actions();
+    await update(id, {
+      targets: [{ kind: "page", url: "https://openseo.so/about" }],
+    });
+
+    await syncAt(3);
+
+    expect(await dump()).toMatchObject({
+      actions: [{ id, dedupeKey }],
+      targets: [{ actionId: id, url: "https://openseo.so/about" }],
+    });
   });
 });

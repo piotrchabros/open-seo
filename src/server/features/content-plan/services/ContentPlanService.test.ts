@@ -193,6 +193,24 @@ it("keeps the action across un-accept, so accepting again links the same one", a
   expect((await topicRow("a"))?.actionId).toBe(actionId);
 });
 
+it("links the one action of a topic merged into the accepted topic instead of making a second", async () => {
+  await topic("a");
+  await topic("b");
+  await accept("a");
+  const [{ id: actionId }] = await actions();
+  await ContentPlanService.unaccept({ projectId, ref: { topicId: "a" } });
+  await ContentTopicService.updateTopic({
+    projectId,
+    action: { type: "merge", topicId: "a", intoTopicId: "b" },
+  });
+
+  expect(await accept("b")).toEqual({ accepted: 1, linked: 1 });
+
+  expect(await actions()).toHaveLength(1);
+  expect((await topicRow("b"))?.actionId).toBe(actionId);
+  expect((await topicRow("a"))?.actionId).toBeNull();
+});
+
 it("shows a published article as published on the topic, plan item and action, and reopens when it goes back to draft", async () => {
   await topic("a");
   await accept("a");

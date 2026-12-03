@@ -39,7 +39,7 @@ The wizard has five steps. You can jump between them at any time, and every step
 
 On the Article step, select **Generate article** (or **Generate revision** for an optimize item). Writing can take a minute and runs in the background, so you can leave the page. On hosted OpenSEO a line under the button shows how many articles you have written this month and when the allowance resets, and the estimated credits for the article appear next to the button.
 
-OpenSEO writes from your brief, the selected documents, your project context and your company profile, in the language of your AI visibility tracker. It is told not to invent statistics, prices, customers or quotes.
+OpenSEO writes from your brief, the selected documents, your project context and your company profile, in the language of your AI visibility tracker, or of your project if you have no tracker. It is told not to invent statistics, prices, customers or quotes.
 
 Any paragraph that none of your selected documents backs is highlighted in the preview, and the header counts how many passages need a source. In the Markdown these passages are wrapped in `<mark data-unverified>` tags, which most CMSs show as a highlight. Add a source or rewrite each one, and resolve every highlighted passage before you publish.
 
@@ -111,7 +111,7 @@ Open a topic to read its brief and to change it. Later builds keep your decision
 
 ## Plan
 
-Accepting a topic puts it on the **Plan** tab and creates one [action](/docs/actions) for it, a Content action for a new page or an Optimize action for an existing one. If an action for the same work already exists, the topic links to it and the action keeps its status, except that a proposal becomes Open. If that page's action already belongs to another topic, the accept is refused. Merge the two topics instead.
+Accepting a topic puts it on the **Plan** tab and creates one [action](/docs/actions) for it, a Content action for a new page or an Optimize action for an existing one. If an action for the same work already exists, the topic links to it and the action keeps its status, except that a proposal becomes Open. If you merged another topic into this one and that topic has the only action, it is linked too. If that page's action already belongs to another topic, the accept is refused. Merge the two topics instead.
 
 The plan shows as a **Calendar** by month, with how many articles fit each month, or as a **List**. Set **Articles per month** from 1 to 60 (4 by default). OpenSEO schedules the highest-scoring topics first and spreads them evenly from today. It recalculates the dates when you accept, un-accept or merge a topic, change the capacity, build topics or refresh Search Console data. Dates you set yourself, and items already started, stay where they are.
 
@@ -125,7 +125,7 @@ Set an author and a due date in place, and search or filter the plan by status o
 | Published | The article is live, or the action is done      |
 | Dropped   | The action was dismissed. The date is freed up  |
 
-**Write** (on a topic or a plan row) creates the article and opens the wizard at the Brief step, already filled from the topic: its keywords, search intent, related prompts, question keywords and knowledge excerpts. Sections with nothing to show read "None found.". Creating the article uses no credits. Credits are used when you generate it. Once an article exists the button reads **Open article**.
+**Write** (on a topic or a plan row) creates the article and opens the wizard at the Brief step, already filled from the topic: its keywords, search intent, related prompts, question keywords and knowledge excerpts. Sections with nothing to show read "None found.". Creating the article uses no credits. Credits are used when you generate it. Without a model key on a self-hosted install, **Write** is unavailable and shows a link to the setup. Once an article exists the button reads **Open article**, which needs no key.
 
 Publishing an article completes its action, and taking it back to draft reopens it. **Remove** drops a topic's date and author but keeps its action and any article already started. Accepting the topic again links the same action.
 

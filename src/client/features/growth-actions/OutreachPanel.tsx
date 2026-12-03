@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import { CopyButton } from "@/client/components/CopyButton";
 import { SafeExternalLink } from "@/client/components/SafeExternalLink";
 import { Button } from "@/client/components/ui/button";
 import { Textarea } from "@/client/components/ui/textarea";
 import { aiMoney } from "@/client/features/ai-visibility/shared";
+import { useSamAccess } from "@/client/features/sam/useSamAccess";
 import { AI_ENGINE_LABELS } from "@/shared/ai-visibility";
 import { MAX_DRAFT_CHARS } from "@/types/schemas/growthActions";
 import { useGenerateOutreachDraft } from "./actionStepMutations";
@@ -74,6 +76,31 @@ function PageFacts({ details }: { details: Details }) {
   );
 }
 
+/** No estimate means no key, or a custom endpoint whose price cannot be capped. */
+function NoModelDraft({ projectId }: { projectId: string }) {
+  const access = useSamAccess(projectId);
+  const template = "The template above works without one.";
+  return (
+    <p className="text-xs text-muted-foreground">
+      {access.status === "setup" ? (
+        <>
+          A model key is needed for a written draft. {template}{" "}
+          <Link
+            to="/help/openrouter-api-key"
+            className="underline underline-offset-2 hover:text-foreground"
+          >
+            Set it up
+          </Link>
+        </>
+      ) : access.status === "ready" ? (
+        `A written draft is not available with a custom model endpoint (OPENROUTER_BASE_URL), because its price cannot be capped. ${template}`
+      ) : (
+        `A written draft is not available right now. ${template}`
+      )}
+    </p>
+  );
+}
+
 function ModelDraft({
   projectId,
   action,
@@ -88,14 +115,7 @@ function ModelDraft({
   const [asking, setAsking] = useState(false);
   const generate = useGenerateOutreachDraft(projectId);
   const estimate = action.outreachDraftEstimate;
-  if (!estimate) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        A model key is needed for a written draft. The template above works
-        without one.
-      </p>
-    );
-  }
+  if (!estimate) return <NoModelDraft projectId={projectId} />;
   const cost = `${aiMoney(estimate.costUsd)}${estimate.costCredits === null ? "" : ` (${estimate.costCredits.toLocaleString()} credits)`}`;
   return (
     <>

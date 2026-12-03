@@ -31,6 +31,8 @@ New findings arrive as proposals in **Review**, grouped by theme with the best o
 
 To go through many at once, search or filter the list, then use **Keep all** or **Dismiss all** at the top. They act on the filtered list only, and dismissing asks you to confirm first. Each theme has the same pair of buttons.
 
+The list starts in the recommended order. You can sort it by score, effort, detection date or title instead. The export menu saves every proposal that matches your filters as a CSV.
+
 Keeping an action moves it to your task list as Open. Dismissing it hides it. A dismissed action comes back to Review if the problem it described was solved and then returns, or if its opportunity rises a level. A dismissed action that only an analysis reported returns only when its opportunity rises a level.
 
 ## Tasks
@@ -45,7 +47,7 @@ An action moves through these statuses:
 
 Done, Measured and Dismissed actions can be reopened. The default list hides Dismissed actions, so pick that status to see them. The export menu saves every row that matches your filters as a CSV.
 
-Select **Create action** to add your own: a title, a type, and optionally a reason, steps, an assignee, a due date, and targets such as a tracked prompt, page URLs or keywords. If the same work already exists, OpenSEO opens it instead of making a copy. Text you edit on an action stays yours when the list refreshes. Only people in your organization can be assignees on hosted installs.
+Select **Create action** to add your own: a title, a type, and optionally a reason, steps, an assignee, a due date, and targets such as a tracked prompt, page URLs or keywords. If an action has no targets, you can add them later when you edit it, unless another action already covers the same work. If the same work already exists, OpenSEO opens it instead of making a copy. Text you edit on an action stays yours when the list refreshes. Only people in your organization can be assignees on hosted installs.
 
 ## Issues
 
@@ -138,7 +140,7 @@ An Outreach action appears when AI answers cite a listicle or directory page tha
 
 The message starts from a template, in Polish for Polish projects and English otherwise. Edit it, then **Save draft** or **Copy message**. OpenSEO never sends the message for you.
 
-**Write a draft with a model** is optional and costs credits. The confirmation shows the upper cost, a few cents or up to 80 credits on hosted, and says the new draft replaces the current one. You pay for what the call uses, even if the result is unusable, and it is not retried. The model sees your brand, the page's URL, title and domain, your competitors and your business overview. It does not see the page's text. Without model access you get "A model key is needed for a written draft. The template above works without one."
+**Write a draft with a model** is optional and costs credits. The confirmation shows the upper cost, a few cents or up to 80 credits on hosted, and says the new draft replaces the current one. You pay for what the call uses, even if the result is unusable, and it is not retried. The model sees your brand, the page's URL, title and domain, your competitors and your business overview. It does not see the page's text. Without a model key, the panel says so and links to the setup. With a custom `OPENROUTER_BASE_URL`, it says a written draft is not available. The template works either way.
 
 Which pages count as Outreach candidates comes from the brand check. It reads each cited page for your brand name and links. See [Brand check for cited pages](/docs/ai-visibility#brand-check-for-cited-pages).
 
@@ -183,7 +185,7 @@ Reading the numbers:
 
 The AI Agent is a chat inside OpenSEO that works on the current project. Open **AI Agent** in the sidebar, under Overview. It can read your data and actions, look up keywords, competitors and backlinks, read web pages, and add or change actions once you approve.
 
-To talk through an analysis, open a completed or partial one and select **Discuss in AI Agent**. A new chat opens with the summary, up to 20 ranked actions, and the data used and missing. Opening it costs nothing, and each click starts another chat.
+If an analysis finished after your last chat, the AI Agent offers to discuss it when you open it from the sidebar. Nothing is created until you choose. You can also open a completed or partial analysis and select **Discuss in AI Agent**. A new chat opens with the summary, up to 20 ranked actions, and the data used and missing. Opening it costs nothing, and each click starts another chat.
 
 ### Approve or decline
 

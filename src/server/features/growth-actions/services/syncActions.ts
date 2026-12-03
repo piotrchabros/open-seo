@@ -245,7 +245,10 @@ export async function upsertCandidates(
       action.id,
       targetsByAction[action.id] ?? [],
       candidate.targets,
-      opts.origin === "imported" && action.origin === "imported",
+      // A finding without targets leaves those a person added.
+      opts.origin === "imported" &&
+        action.origin === "imported" &&
+        candidate.targets.length > 0,
     );
     details.targets.push(...diff.targets);
     details.deleteTargetIds.push(...diff.deleteTargetIds);

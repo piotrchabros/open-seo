@@ -1,4 +1,5 @@
 import { uniqueBy } from "remeda";
+import { isUniqueViolation } from "@/db/isUniqueViolation";
 import { listPromptLabels } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
 import {
@@ -22,6 +23,7 @@ import type {
 } from "@/types/schemas/growthActions";
 import { diffTargets } from "./actionDetails";
 import { assertAssignable } from "./assignees";
+import { captureImpactQuietly } from "./impactCapture";
 import { syncActions } from "./syncActions";
 
 const DEFAULT_THEMES: Record<GrowthActionType, string> = {
@@ -178,9 +180,44 @@ export async function createAction(
   return { actionId: id, alreadyExists: false };
 }
 
+/** Checks targets for an action that has none, before anything is written. */
+async function planNewTargets(
+  projectId: string,
+  ids: string[],
+  inputs: NonNullable<GrowthActionPatch["targets"]>,
+) {
+  if (ids.length !== 1) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Targets can be added to one action at a time.",
+    );
+  }
+  const [id] = ids;
+  // Findings first, so an existing finding already owns its key.
+  await syncActions(projectId, SYSTEM_ACTOR);
+  const [[action], stored] = await Promise.all([
+    GrowthActionRepository.listActions(projectId, id),
+    GrowthActionRepository.listTargets(projectId, id),
+  ]);
+  if (!action) throw new AppError("NOT_FOUND", "Action not found.");
+  if (stored.length > 0) {
+    throw new AppError("CONFLICT", "This action already has targets.");
+  }
+  const { targets } = await buildTargets(projectId, inputs);
+  return {
+    action,
+    rows: diffTargets(id, [], targets, false).targets,
+    // Any other key belongs to a finding, a topic or an analysis.
+    dedupeKey: action.dedupeKey.startsWith(actionKeyUser(""))
+      ? chooseDedupeKey(action.type, targets)
+      : undefined,
+  };
+}
+
 /**
  * Last write wins; text and rating edits freeze those fields against import. A
- * patch with a draft applies to outreach actions only.
+ * patch with a draft applies to outreach actions only, and one with targets to
+ * a single action that has none.
  */
 export async function updateAction(input: {
   projectId: string;
@@ -191,11 +228,15 @@ export async function updateAction(input: {
   changed: number;
   skipped: { actionId: string; reason: string }[];
 }> {
-  const { projectId, patch } = input;
+  const { projectId } = input;
+  const { targets: targetInputs, ...patch } = input.patch;
   if (patch.assigneeUserId) {
     await assertAssignable(input.organizationId, patch.assigneeUserId);
   }
   const ids = [...new Set(input.actionIds)];
+  const added = targetInputs
+    ? await planNewTargets(projectId, ids, targetInputs)
+    : null;
   const now = new Date().toISOString();
   const textEdited = [patch.title, patch.theme, patch.reason, patch.steps].some(
     (value) => value !== undefined,
@@ -212,11 +253,27 @@ export async function updateAction(input: {
         ...(textEdited && { textEditedAt: now }),
         ...(ratingEdited && { ratingEditedAt: now }),
         ...(draftEdited && { draftUpdatedAt: now }),
+        ...(added?.dedupeKey && { dedupeKey: added.dedupeKey }),
         updatedAt: now,
       },
       draftEdited ? "outreach" : undefined,
-    ),
+    ).catch((error: unknown) => {
+      // The key is the only unique column an edit sets.
+      if (!isUniqueViolation(error)) throw error;
+      throw new AppError(
+        "CONFLICT",
+        "Another action already covers this target.",
+      );
+    }),
   );
+  if (added && updated.has(added.action.id)) {
+    await GrowthActionRepository.saveDetails({
+      targets: added.rows,
+      deleteTargetIds: [],
+      evidence: [],
+    });
+    if (added.action.status === "done") await captureImpactQuietly(projectId);
+  }
   const missed = ids.filter((id) => !updated.has(id));
   // Only a draft leaves out actions that exist.
   const existing = new Set(
