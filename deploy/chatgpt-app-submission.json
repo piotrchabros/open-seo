@@ -848,6 +848,18 @@
         "destructive_justification": "Only reads plan items."
       }
     },
+    "suggest_article_titles": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads a topic's keywords and returns title suggestions; changes nothing.",
+        "open_world_justification": "Operates only on private OpenSEO state and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads keywords and suggests titles."
+      }
+    },
     "get_fan_out_queries": {
       "annotations": {
         "readOnlyHint": true,

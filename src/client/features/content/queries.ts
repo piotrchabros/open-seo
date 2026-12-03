@@ -23,9 +23,11 @@ import {
   setContentRecommendationStatus,
 } from "@/serverFunctions/content";
 import {
+  createArticleFromTitle,
   estimateTopicBuild,
   getContentTopic,
   getContentTopics,
+  getTopicTitles,
   updateContentTopic,
 } from "@/serverFunctions/contentPlan";
 import type { ContentItemView } from "@/types/schemas/content";
@@ -249,6 +251,36 @@ export const contentTopicQueryOptions = (projectId: string, topicId: string) =>
     queryKey: [...contentQueryKey(projectId), "topic", topicId],
     queryFn: () => getContentTopic({ data: { projectId, topicId } }),
   });
+
+export const topicTitlesQueryOptions = (projectId: string, topicId: string) =>
+  queryOptions({
+    queryKey: [...contentQueryKey(projectId), "topic", topicId, "titles"],
+    queryFn: () => getTopicTitles({ data: { projectId, topicId } }),
+  });
+
+export function useCreateArticleFromTitle(projectId: string) {
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  return useMutation({
+    mutationFn: (input: { topicId: string; title: string; keyword: string }) =>
+      createArticleFromTitle({ data: { projectId, ...input } }),
+    onSuccess: ({ itemId }) => {
+      void queryClient.invalidateQueries({
+        queryKey: contentQueryKey(projectId),
+      });
+      void navigate({
+        to: "/p/$projectId/content/new",
+        params: { projectId },
+        search: { itemId, step: "brief" },
+      });
+    },
+    onError: (error) => {
+      toast.error(
+        getStandardErrorMessage(error, "Could not start the article."),
+      );
+    },
+  });
+}
 
 /** The price is checked again when the build starts, so never reuse one. */
 export const topicBuildEstimateQueryOptions = (projectId: string) =>

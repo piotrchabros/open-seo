@@ -12,7 +12,7 @@ const QUESTION_WORDS = new Set(
   quanto quem onde qual porque`.split(/\s+/),
 );
 
-function isQuestion(keyword: string): boolean {
+export function isQuestion(keyword: string): boolean {
   const first = keyword.split(/\s+/)[0]?.toLowerCase() ?? "";
   return keyword.endsWith("?") || QUESTION_WORDS.has(first);
 }
