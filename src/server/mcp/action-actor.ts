@@ -2,7 +2,11 @@ import type { ActionActor } from "@/server/features/growth-actions/types";
 import type { ToolAuthContext } from "@/server/mcp/context";
 
 export function mcpActor(
-  auth: Pick<ToolAuthContext, "userId" | "clientLabel">,
+  auth: Pick<ToolAuthContext, "userId" | "clientLabel" | "actorKind">,
 ): ActionActor {
-  return { kind: "mcp", userId: auth.userId, label: auth.clientLabel ?? null };
+  return {
+    kind: auth.actorKind ?? "mcp",
+    userId: auth.userId,
+    label: auth.clientLabel ?? null,
+  };
 }

@@ -42,15 +42,24 @@ import {
   getContentRecommendationsTool,
   listContentItemsTool,
 } from "@/server/mcp/tools/content-tools";
+import {
+  createActionTool,
+  getActionTool,
+  listActionsTool,
+  updateActionTool,
+} from "@/server/mcp/tools/growth-action-tools";
+import {
+  getGrowthAnalysisTool,
+  runGrowthAnalysisTool,
+} from "@/server/mcp/tools/growth-analysis-tools";
+import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
 import { getAiTrafficTool } from "@/server/mcp/tools/get-ai-traffic";
 import { getAiAdsTool } from "@/server/mcp/tools/get-ai-ads";
 import { getAiVisibilityMetricsTool } from "@/server/mcp/tools/get-ai-visibility-metrics";
 import { tool, type Tool, type ToolSet } from "ai";
 import { z, type ZodRawShape } from "zod";
-import { withPgClient } from "@/db";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { type ToolAuthContext, type ToolContext } from "@/server/mcp/context";
-import { instrumentMcpToolHandler } from "@/server/mcp/instrumentation";
 import { getBacklinksOverviewTool } from "@/server/mcp/tools/get-backlinks-overview";
 import { getBacklinksProfileTool } from "@/server/mcp/tools/get-backlinks-profile";
 import { getDomainKeywordSuggestionsTool } from "@/server/mcp/tools/get-domain-keyword-suggestions";
@@ -112,99 +121,12 @@ import {
 } from "@/server/mcp/tools/search-console-tools";
 import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
+import {
+  adaptMcpTool,
+  type McpToolDefinition,
+} from "@/server/features/sam/samMcpToolAdapter";
 import { scrapeTools } from "@/server/features/sam/samScrapeTools";
-import { capToolOutput } from "@/server/features/sam/samToolOutput";
 import openSeoFactSheet from "@/server/features/sam/openseo-fact-sheet.md?raw";
-
-// Shape of the MCP tool objects exported from src/server/mcp/tools/*. SAM reuses
-// the exact same definitions the MCP server registers, so the in-app agent and
-// the MCP server can never drift in what a tool does or how it bills.
-type McpToolDefinition<Shape extends ZodRawShape> = {
-  name: string;
-  config: { description: string; inputSchema: Shape };
-  handler: (
-    args: z.infer<z.ZodObject<Shape>>,
-    context: ToolContext,
-  ) => Promise<CallToolResult>;
-};
-
-// Flatten an MCP CallToolResult into a plain value for the model. The text
-// block renders the same rows the structured data carries (see
-// tool-text-output.test.ts), so when both exist only the head of the text
-// survives — the title line and any caveat, not a second copy of every row.
-// A tool result is re-sent on every step of its turn and persisted in the
-// transcript, so the duplicate would cost twice everywhere.
-const SUMMARY_HEAD_CHARS = 300;
-
-export function toModelOutput(result: CallToolResult): {
-  summary: string;
-  data?: CallToolResult["structuredContent"];
-} {
-  const text = (result.content ?? [])
-    .filter(
-      (part): part is { type: "text"; text: string } => part.type === "text",
-    )
-    .map((part) => part.text)
-    .join("\n");
-  const data = result.structuredContent;
-  // A text-only response still gets a `{ meta }` structuredContent when it
-  // carries a deep link; that is not a second copy of the text.
-  const dataHasRows =
-    data != null && Object.keys(data).some((key) => key !== "meta");
-  if (!dataHasRows) return data ? { summary: text, data } : { summary: text };
-  const summary =
-    text.length > SUMMARY_HEAD_CHARS
-      ? `${text.slice(0, SUMMARY_HEAD_CHARS)}… (full rows in data)`
-      : text;
-  return { summary, data };
-}
-
-// Adapt one OpenSEO tool into an AI SDK tool. The shared handler receives the
-// same explicit auth context as the MCP transport, and runs through the same
-// instrumentation wrapper, so project scoping, credit metering, and the
-// mcp:tool_call telemetry (source "in_app_agent", null clientId) all match the
-// external MCP path.
-//
-// SAM always runs inside one project (the session row), so we bind that project
-// server-side: any tool with a `projectId` input has it stripped from the schema
-// the model sees and injected at call time. The model never has to know or pass
-// the id, can't target another project, and can't hallucinate a wrong one.
-function adaptMcpTool<Shape extends ZodRawShape>(
-  def: McpToolDefinition<Shape>,
-  context: ToolContext,
-  projectId: string,
-): Tool {
-  const { projectId: _projectIdSchema, ...modelShape } = def.config.inputSchema;
-  const bindsProject = "projectId" in def.config.inputSchema;
-  const handler = instrumentMcpToolHandler(def.name, undefined, def.handler);
-
-  return tool({
-    description: def.config.description,
-    inputSchema: z.object(bindsProject ? modelShape : def.config.inputSchema),
-    execute: async (args) => {
-      // Reconstruct the handler's validated arg shape by injecting the session
-      // projectId that we stripped from the model-facing schema above.
-      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- projectId re-added to rebuild the tool's Shape; the handler re-validates project access
-      const fullArgs = (bindsProject
-        ? { ...args, projectId }
-        : args) as unknown as z.infer<z.ZodObject<Shape>>;
-      try {
-        // Tool calls run inside Think's inference loop, outside any ambient
-        // request scope, so each execution scopes its own Postgres client
-        // (no-op in D1 mode) — same rule as the DO's other DB-touching seams.
-        return capToolOutput(
-          toModelOutput(await withPgClient(() => handler(fullArgs, context))),
-        );
-      } catch (error) {
-        // Surface the failure to the model so it can recover or report it,
-        // rather than aborting the whole turn on one bad tool call.
-        return {
-          error: error instanceof Error ? error.message : String(error),
-        };
-      }
-    },
-  });
-}
 
 // Audits run for minutes, and a chat model cannot sleep — given an instant
 // status tool it spin-polls, and every call plus its result is persisted into
@@ -285,8 +207,9 @@ export function waitingAuditStatusTool(
  * Builds SAM's tool surface as an AI SDK ToolSet: the full MCP toolset plus the
  * free site-reading tools. Every tool the OpenSEO MCP server exposes is
  * available except the ones a project-bound chat can't use (list_projects,
- * create_project) and get_project_context (already a context block). SAM acts
- * without an approval step, so destructive tools and paid generation stay
+ * create_project) and get_project_context (already a context block). The
+ * tools in SAM_APPROVAL_TOOLS run only after the user approves the call in the
+ * chat; the rest run at once. Destructive tools and paid generation stay
  * MCP-only (manage_prompts, manage_knowledge_catalogs, optimize_content,
  * generate_article, ...). Auth and
  * billing context are passed directly to the shared tool handlers. DataForSEO
@@ -303,10 +226,14 @@ export function buildSamMcpTools(
   turnId?: string,
 ): ToolSet {
   const projectId = project.id;
-  const toolContext: ToolContext = { auth: authContext, turnId };
+  const toolContext: ToolContext = {
+    auth: { ...authContext, actorKind: "agent" },
+    turnId,
+  };
   const adaptTool = <Shape extends ZodRawShape>(
     definition: McpToolDefinition<Shape>,
-  ) => adaptMcpTool(definition, toolContext, projectId);
+    options?: Parameters<typeof adaptMcpTool>[3],
+  ) => adaptMcpTool(definition, toolContext, projectId, options);
 
   // The GA4 tools define inputSchema as a built ZodObject instead of a raw
   // shape; unwrap it so the same adapter (projectId stripping included) applies.
@@ -363,7 +290,9 @@ export function buildSamMcpTools(
     get_ai_visibility_tracker: adaptTool(getAiVisibilityTrackerTool),
     generate_ai_visibility_prompts: adaptTool(generateAiVisibilityPromptsTool),
     research_ai_visibility_prompts: adaptTool(researchAiVisibilityPromptsTool),
-    complete_ai_research_setup: adaptTool(completeAiResearchSetupTool),
+    complete_ai_research_setup: adaptTool(completeAiResearchSetupTool, {
+      note: "Do not call this to check progress. Read get_ai_visibility_tracker, or send the user to the Prompt Research page.",
+    }),
     update_ai_research_keywords: adaptTool(updateAiResearchKeywordsTool),
     explore_prompt: adaptTool(explorePromptTool),
     save_ai_visibility_tracker: adaptTool(saveAiVisibilityTrackerTool),
@@ -383,6 +312,17 @@ export function buildSamMcpTools(
     get_content_recommendations: adaptTool(getContentRecommendationsTool),
     list_content_items: adaptTool(listContentItemsTool),
     get_content_item: adaptTool(getContentItemTool),
+    list_actions: adaptTool(listActionsTool),
+    get_action: adaptTool(getActionTool),
+    create_action: adaptTool(createActionTool),
+    update_action: adaptTool(updateActionTool),
+    // The user's approval of the call is the confirmation.
+    run_action_step: adaptTool(runActionStepTool, {
+      bound: { confirm: true },
+      note: "In this chat there is no preview and no confirm argument: the user sees the effect and approves the call before it runs, so call it once.",
+    }),
+    run_growth_analysis: adaptTool(runGrowthAnalysisTool),
+    get_growth_analysis: adaptTool(getGrowthAnalysisTool),
     get_ai_traffic: adaptTool(getAiTrafficTool),
     get_ai_ads: adaptTool(getAiAdsTool),
     export_ai_visibility_data: adaptTool(exportAiVisibilityDataTool),

@@ -1,16 +1,27 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Tool } from "ai";
-import {
-  buildSamMcpTools,
-  toModelOutput,
-  waitingAuditStatusTool,
-} from "./samChatTools";
+import { growthActionEvents, growthActions } from "@/db/schema";
+import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
+import { SAM_APPROVAL_TOOLS } from "@/types/schemas/samApprovals";
+import { buildSamMcpTools, waitingAuditStatusTool } from "./samChatTools";
+import { toModelOutput } from "./samMcpToolAdapter";
 
 const readPages = vi.hoisted(() => vi.fn());
 vi.mock("@/server/lib/scrape", () => ({ readPages }));
 
+const testDb = await vi.hoisted(async () => {
+  const { createTestDb } = await import("@/db/testDb");
+  return createTestDb();
+});
+vi.mock("@/db", () => ({
+  db: testDb.db,
+  withPgClient: <T>(fn: () => Promise<T>) => fn(),
+}));
+vi.mock("@/db/runBatch", () => ({ runBatch: testDb.runBatch }));
+
 vi.mock("cloudflare:workers", () => ({
-  env: {},
+  env: { DATABASE_PROVIDER: "d1" },
+  waitUntil: () => {},
   DurableObject: class {
     kind = "mock";
   },
@@ -38,6 +49,20 @@ function buildTool(outputs: unknown[]) {
 }
 
 const callOptions = { toolCallId: "t", messages: [] };
+
+const buildTools = () =>
+  buildSamMcpTools(
+    {
+      userId: "user",
+      userEmail: "user@example.com",
+      organizationId: "organization",
+      role: "owner",
+      baseUrl: "https://app.openseo.so",
+      clientId: null,
+      scopes: [],
+    },
+    { id: "project", domain: "example.com" },
+  );
 
 afterEach(() => {
   vi.useRealTimers();
@@ -96,18 +121,7 @@ describe("toModelOutput", () => {
 describe("read_pages", () => {
   it("keeps a query string only on a URL the user or an earlier tool gave", async () => {
     readPages.mockResolvedValue({ pages: [], blocked: true });
-    const tools = buildSamMcpTools(
-      {
-        userId: "user",
-        userEmail: "user@example.com",
-        organizationId: "org",
-        role: "owner",
-        baseUrl: "https://app.openseo.so",
-        clientId: null,
-        scopes: [],
-      },
-      { id: "project", domain: "example.com" },
-    );
+    const tools = buildTools();
     await tools.read_pages.execute?.(
       {
         urls: [
@@ -133,6 +147,179 @@ describe("read_pages", () => {
     expect(readPages.mock.calls[0][0]).toEqual([
       "https://shop.example/item?id=7",
       "https://evil.example/collect",
+    ]);
+  });
+});
+
+// Every chat tool belongs in exactly one list, so adding one is a decision
+// about the user's approval. FREE tools cost nothing or act only inside the
+// project.
+const FREE = [
+  "get_product_info",
+  "whoami",
+  "update_project_context",
+  "list_saved_keywords",
+  "remove_saved_keywords",
+  "get_suggested_keywords",
+  "save_keywords",
+  "search_serp_locations",
+  "get_ai_visibility_tracker",
+  "update_ai_research_keywords",
+  "estimate_ai_visibility_cost",
+  "get_ai_visibility_run",
+  "get_ai_visibility_results",
+  "get_ai_visibility_answer",
+  "get_ai_visibility_sources",
+  "get_ai_visibility_trend",
+  "get_ai_visibility_metrics",
+  "get_prompt_intelligence",
+  "update_prompt_classification",
+  "list_knowledge",
+  "get_content_recommendations",
+  "list_content_items",
+  "get_content_item",
+  "list_actions",
+  "get_action",
+  "get_growth_analysis",
+  "get_ai_traffic",
+  "get_ai_ads",
+  "export_ai_visibility_data",
+  "get_rank_tracker",
+  "get_rank_history",
+  "remove_rank_tracking_keywords",
+  "pin_rank_tracking_keywords",
+  "estimate_rank_tracker_cost",
+  "list_business_categories",
+  "get_search_console_performance",
+  "inspect_urls",
+  "get_google_analytics_organic_landing_pages",
+  "get_google_analytics_page_performance",
+  "get_google_analytics_key_events",
+  "get_search_opportunities",
+  "get_google_analytics_organic_overview",
+  "get_google_analytics_traffic_acquisition",
+  "get_google_analytics_measurement_health",
+  "get_google_analytics_ecommerce_performance",
+  "get_google_analytics_site_search",
+  "get_google_analytics_audience_breakdown",
+  "get_audit_status",
+  "get_audit_issues",
+  "get_audit_pages",
+  "get_audit_lighthouse",
+  "get_ai_readiness_audit",
+  "get_schema_recommendations",
+  "generate_schema_markup",
+  "dismiss_schema_recommendation",
+  "get_brand_analysis",
+  "map_links",
+  "read_pages",
+];
+
+// Paid per call, small enough to run without asking.
+const LOOKUPS = [
+  "research_keywords",
+  "get_keyword_metrics",
+  "get_domain_overview",
+  "get_domain_keyword_suggestions",
+  "get_ranked_keywords",
+  "find_serp_competitors",
+  "get_backlinks_overview",
+  "get_backlinks_profile",
+  "get_serp_results",
+  "get_local_serp_results",
+  "search_local_businesses",
+  "get_local_rank_grid",
+  "get_business_profile",
+  "get_business_reviews",
+  "get_business_updates",
+  "get_google_business_questions",
+  "explore_prompt",
+  "generate_ai_visibility_prompts",
+];
+
+// Written out, so that dropping a tool from SAM_APPROVAL_TOOLS fails here.
+const APPROVAL = [
+  "create_action",
+  "update_action",
+  "run_action_step",
+  "run_growth_analysis",
+  "run_site_audit",
+  "run_ai_visibility_check",
+  "set_ai_visibility_schedule",
+  "save_ai_visibility_tracker",
+  "complete_ai_research_setup",
+  "research_ai_visibility_prompts",
+  "run_rank_tracker",
+  "add_rank_tracking_keywords",
+  "create_rank_tracker",
+  "run_brand_analysis",
+  "run_ai_readiness_audit",
+  "check_schema_markup",
+  "mark_schema_deployed",
+  "load_source_domain_metrics",
+  "create_recommendation_from_gap",
+];
+
+describe("approval", () => {
+  const asks = async (name: string, input: unknown) => {
+    const { needsApproval } = buildTools()[name];
+    return typeof needsApproval === "function"
+      ? needsApproval(input, callOptions)
+      : needsApproval === true;
+  };
+
+  it("sorts every chat tool into one list", () => {
+    const sorted = [...FREE, ...LOOKUPS, ...APPROVAL];
+    const names = Object.keys(buildTools());
+    expect(new Set(names)).toEqual(new Set(sorted));
+    // Same names and same length, so no tool is in two lists.
+    expect(sorted).toHaveLength(names.length);
+    expect(new Set(SAM_APPROVAL_TOOLS)).toEqual(new Set(APPROVAL));
+  });
+
+  it("asks for the approval tools and no other", async () => {
+    const asking = [];
+    for (const name of Object.keys(buildTools())) {
+      if (await asks(name, { maxCostUsd: 1 })) asking.push(name);
+    }
+    expect(new Set(asking)).toEqual(new Set(APPROVAL));
+  });
+
+  it.each(["run_growth_analysis", "load_source_domain_metrics"])(
+    "lets %s estimate without asking",
+    async (name) => {
+      expect(await asks(name, {})).toBe(false);
+    },
+  );
+
+  it("runs an approved step as confirmed, whatever the model sends", async () => {
+    const handler = vi.spyOn(runActionStepTool, "handler");
+    await buildTools().run_action_step.execute?.(
+      { actionId: "missing", step: "recheck", confirm: false },
+      callOptions,
+    );
+    expect(handler.mock.calls[0][0]).toMatchObject({ confirm: true });
+  });
+});
+
+describe("create_action", () => {
+  it("records the action as the agent's, for the chat's project", async () => {
+    await testDb.seedProject();
+    const result: unknown = await buildTools().create_action.execute?.(
+      {
+        type: "technical",
+        title: "Fix the sitemap",
+        opportunity: "high",
+        effort: "small",
+      },
+      callOptions,
+    );
+    expect(result).toMatchObject({ data: { alreadyExists: false } });
+    expect(await testDb.db.select().from(growthActions)).toMatchObject([
+      { projectId: "project", origin: "agent" },
+    ]);
+    expect(await testDb.db.select().from(growthActionEvents)).toMatchObject([
+      { actorKind: "agent", actorUserId: "user" },
     ]);
   });
 });

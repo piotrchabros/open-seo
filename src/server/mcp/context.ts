@@ -31,6 +31,8 @@ export type ToolAuthContext = {
   // (src/server/auth/guest-accounts.ts). Tools read it as "this is a guest";
   // the value is the claim cookie's secret and never goes in a response.
   guestClaimToken?: string;
+  // Set only by the in-app agent, so its action changes are not logged as "mcp".
+  actorKind?: "agent";
 };
 
 export type ToolContext = {

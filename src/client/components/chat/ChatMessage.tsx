@@ -1,11 +1,12 @@
 import { type UIMessage } from "ai";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Check,
   ChevronRight,
   Pencil,
   Undo2,
+  X,
 } from "lucide-react";
 import { CopyButton } from "@/client/components/CopyButton";
 import { Markdown } from "@/client/components/Markdown";
@@ -164,9 +165,22 @@ function ToolBadge({
   const doneText = skillName ? `Skill: ${skillName}` : label;
   const state = "state" in part ? part.state : undefined;
   const isDone = state === "output-available";
+  if (state === "output-denied") {
+    return (
+      <Badge variant="secondary" className="h-6 px-2.5 font-normal">
+        <X />
+        {label}: declined
+      </Badge>
+    );
+  }
   // A "running" part in a message that is no longer being generated never
   // finished — the turn was interrupted. Show it as failed, not spinning.
-  const isError = state === "output-error" || (!isDone && !live);
+  // An approved call (approval-responded) is always running: the stream can
+  // pause briefly after the click, and the server settles a cut-off one to
+  // output-error.
+  const isError =
+    state === "output-error" ||
+    (!isDone && !live && state !== "approval-responded");
   const isRunning = !isError && !isDone;
   return (
     <Badge
@@ -194,6 +208,7 @@ export function ChatMessage({
   streaming,
   onUndo,
   onEdit,
+  renderApproval,
 }: {
   message: UIMessage;
   /** True while this message is still being generated: reasoning spinners
@@ -201,6 +216,9 @@ export function ChatMessage({
   streaming?: boolean;
   onUndo?: () => void;
   onEdit?: (newText: string) => void;
+  /** Renders a tool call that waits for the user's approval. Without it such a
+   * call shows as an ordinary badge. */
+  renderApproval?: (part: UIMessage["parts"][number]) => ReactNode;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -288,6 +306,13 @@ export function ChatMessage({
             ) : null;
           }
           if (part.type.startsWith("tool-")) {
+            if (
+              renderApproval &&
+              "state" in part &&
+              part.state === "approval-requested"
+            ) {
+              return <div key={index}>{renderApproval(part)}</div>;
+            }
             return (
               <ToolBadge key={index} part={part} live={Boolean(streaming)} />
             );

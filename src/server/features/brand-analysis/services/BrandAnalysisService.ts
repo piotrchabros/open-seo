@@ -335,28 +335,41 @@ async function getEvidence(
   return BrandAnalysisRepository.getEvidence(projectId, topicId);
 }
 
+/** The prompt a gap's evidence answers most. */
+async function getGapPrompt(input: {
+  projectId: string;
+  topicId: string;
+}): Promise<{ promptId: string; prompt: string }> {
+  const evidence = await BrandAnalysisRepository.getEvidence(
+    input.projectId,
+    input.topicId,
+  );
+  // Evidence order decides a tie: the first prompt seen wins.
+  const counts = new Map<string, number>();
+  for (const row of evidence)
+    counts.set(row.promptId, (counts.get(row.promptId) ?? 0) + 1);
+  let top: (typeof evidence)[number] | null = null;
+  for (const row of evidence)
+    if (
+      !top ||
+      (counts.get(row.promptId) ?? 0) > (counts.get(top.promptId) ?? 0)
+    )
+      top = row;
+  if (!top)
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "This gap has no supporting answers to write for.",
+    );
+  return { promptId: top.promptId, prompt: top.prompt };
+}
+
 /** Turns a gap into a write recommendation for the prompt its evidence answers most. */
 async function createRecommendationFromGap(input: {
   projectId: string;
   topicId: string;
   gapPct: number;
 }): Promise<{ recommendationId: string }> {
-  const evidence = await BrandAnalysisRepository.getEvidence(
-    input.projectId,
-    input.topicId,
-  );
-  // Map keeps insertion order, so a tie goes to the first prompt seen.
-  const counts = new Map<string, number>();
-  for (const row of evidence)
-    counts.set(row.promptId, (counts.get(row.promptId) ?? 0) + 1);
-  let promptId: string | null = null;
-  for (const [id, count] of counts)
-    if (promptId === null || count > (counts.get(promptId) ?? 0)) promptId = id;
-  if (promptId === null)
-    throw new AppError(
-      "VALIDATION_ERROR",
-      "This gap has no supporting answers to write for.",
-    );
+  const { promptId } = await getGapPrompt(input);
   return addGapRecommendation(input.projectId, {
     promptId,
     gapPct: clamp(input.gapPct, { min: 0, max: 100 }),
@@ -368,5 +381,6 @@ export const BrandAnalysisService = {
   start,
   get,
   getEvidence,
+  getGapPrompt,
   createRecommendationFromGap,
 };

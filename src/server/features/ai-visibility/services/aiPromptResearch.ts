@@ -38,7 +38,7 @@ import { getTracker } from "./aiVisibilityState";
 
 /** The provider refreshes prompt data monthly; one paid call per day is enough. */
 const RESEARCH_TTL_SECONDS = 24 * 60 * 60;
-const RESEARCH_LIMIT = 100;
+export const RESEARCH_LIMIT = 100;
 // Enough of the answer to show which meaning of the keyword it is about.
 const RELEVANCE_ANSWER_CHARS = 300;
 

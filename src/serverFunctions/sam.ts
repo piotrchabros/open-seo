@@ -9,6 +9,7 @@ import { AppError } from "@/server/lib/errors";
 import { captureServerEvent } from "@/server/lib/posthog";
 import { SamSessionRepository } from "@/server/features/sam/SamSessionRepository";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
+import { samToolApprovalSchema } from "@/types/schemas/samApprovals";
 
 // The ensure-user middleware authorizes `projectId` against the caller's org
 // (ADR 0001); requireProjectContext exposes the verified project.
@@ -83,4 +84,23 @@ export const archiveSamSession = createServerFn({ method: "POST" })
       }),
     );
     return { ok: true };
+  });
+
+// What one tool call waiting for approval does and costs. POST because keyword
+// and prompt lists can exceed a URL; the tool schemas it needs are costly at
+// startup, hence the dynamic import.
+export const getSamToolApproval = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(samToolApprovalSchema)
+  .handler(async ({ data, context }) => {
+    const { describeToolApproval } =
+      await import("@/server/features/sam/samToolApprovals");
+    return describeToolApproval({
+      toolName: data.toolName,
+      input: data.input,
+      projectId: context.projectId,
+      organizationId: context.organizationId,
+      userId: context.userId,
+      userEmail: context.userEmail,
+    });
   });

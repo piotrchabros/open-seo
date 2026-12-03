@@ -14,7 +14,7 @@ import type {
 } from "@cloudflare/think";
 import { clearChatTerminal } from "agents/chat";
 import { createCompactFunction } from "agents/sessions";
-import { generateText, type UIMessage } from "ai";
+import { generateText, isToolUIPart, type UIMessage } from "ai";
 import { z } from "zod";
 import { eq } from "drizzle-orm";
 import { db, withPgClient } from "@/db";
@@ -91,6 +91,10 @@ const SAM_MAX_INPUT_TOKENS = 160_000;
 
 const INTERRUPTED_TURN_NOTICE =
   "That reply was cut off before it finished — the work got too big to complete in one go. Everything above is saved. Ask again for a narrower slice (fewer keywords, competitors, or pages), or tell me where to pick up.";
+
+const TOOL_NOT_RUN = "This did not run.";
+const TOOL_INTERRUPTED =
+  "This was interrupted. It may or may not have run. Check before trying again.";
 
 // Derive a short session title from the first user message.
 function deriveTitle(text: string): string {
@@ -298,7 +302,7 @@ export class SamChatAgent extends Think {
     return withPgClient(async () => {
       const ctx = await this.loadSamContext();
       if (!ctx) {
-        return "You are SAM, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
+        return "You are the AI Agent, the SEO agent inside OpenSEO. This chat session no longer exists; tell the user to start a new chat.";
       }
       const context = await ProjectContextService.getProjectContext(
         ctx.project.id,
@@ -340,7 +344,18 @@ export class SamChatAgent extends Think {
     return { model: staticAssistantModel(text) };
   }
 
+  // A turn that fails before it streams never reaches onChatResponse, so an
+  // approved call it was meant to run is settled here.
   async beforeTurn(turnCtx: TurnContext): Promise<TurnConfig> {
+    try {
+      return await this.prepareTurn(turnCtx);
+    } catch (error) {
+      await this.settleToolCalls("approval-responded", TOOL_NOT_RUN);
+      throw error;
+    }
+  }
+
+  private async prepareTurn(turnCtx: TurnContext): Promise<TurnConfig> {
     // turnUnbilledUsd deliberately carries over: a between-turn compaction
     // summary can land after the previous flush, and it is the same org's
     // spend either way.
@@ -377,7 +392,7 @@ export class SamChatAgent extends Think {
           turn.refusal = "credits";
           // A spent budget holds credits back; buying more would not help.
           return this.refusalTurn(
-            `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using SAM.`,
+            `${gate.budgetReached ? "You've hit your monthly auto-reload budget. Raise it" : "You're out of credits. Upgrade your plan or buy more credits"} on the Billing page to keep using the AI Agent.`,
           );
         }
         const hold = await holdTaskCredits(customer, gate);
@@ -496,7 +511,51 @@ export class SamChatAgent extends Think {
       this.turnMonthlyRemaining -= monthlyCredits;
   }
 
+  // End tool calls nothing will finish any more. Left without an output they
+  // are orphan calls, which providers reject on every later turn. `approval`
+  // is dropped so the model sees a plain failed call. Best-effort: a failure
+  // here must not hide the turn's own error or skip its billing.
+  private async settleToolCalls(
+    state: "approval-responded" | "approval-requested",
+    errorText: string,
+  ): Promise<void> {
+    const changed = this.messages
+      .filter((message) =>
+        message.parts.some(
+          (part) => isToolUIPart(part) && part.state === state,
+        ),
+      )
+      .map((message) => ({
+        ...message,
+        parts: message.parts.map((part) =>
+          isToolUIPart(part) && part.state === state
+            ? {
+                ...part,
+                state: "output-error" as const,
+                errorText,
+                approval: undefined,
+              }
+            : part,
+        ),
+      }));
+    try {
+      await this.addMessages(changed, { mode: "upsert" });
+    } catch (error) {
+      console.error("[sam] settling tool calls failed", error);
+    }
+  }
+
   async onChatResponse(result: ChatResponseResult): Promise<void> {
+    // Never after a normal completed turn: the user can approve a card while
+    // the turn that asked is still closing its stream, and that call is about
+    // to run in the continuation.
+    const refused = Boolean(this.telemetry.turn?.refusal);
+    if (refused || result.status !== "completed") {
+      await this.settleToolCalls(
+        "approval-responded",
+        refused ? TOOL_NOT_RUN : TOOL_INTERRUPTED,
+      );
+    }
     this.flushSpend();
     this.ctx.waitUntil(
       this.telemetry.report(
@@ -626,6 +685,7 @@ export class SamChatAgent extends Think {
   }
 
   async notifyInterruptedTurn(): Promise<void> {
+    await this.settleToolCalls("approval-responded", TOOL_INTERRUPTED);
     await this.deliverNotice(INTERRUPTED_TURN_NOTICE);
   }
 
@@ -669,6 +729,9 @@ export class SamChatAgent extends Think {
       // running loop keeps streaming chunks and persists a fresh assistant
       // message right after the delete — an orphaned reply to nothing.
       this.cancelAllChats();
+      // An unanswered approval counts as pending and would use up the whole
+      // wait. It sits in the last message, which is deleted below anyway.
+      await this.settleToolCalls("approval-requested", TOOL_NOT_RUN);
       await this.waitUntilStable({ timeout: 5000 });
       const index = this.messages.findIndex(
         (message) => message.id === messageId,
