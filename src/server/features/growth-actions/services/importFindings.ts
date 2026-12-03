@@ -342,7 +342,7 @@ function promptVisibility(tallies: Tally[]): PromptVisibility {
 }
 
 /** One candidate per key, in an order that depends only on the data. */
-function mergeByKey(candidates: ActionCandidate[]): ActionCandidate[] {
+export function mergeByKey(candidates: ActionCandidate[]): ActionCandidate[] {
   const groups = Object.values(groupBy(candidates, (row) => row.dedupeKey));
   return sortBy(groups, ([first]) => first.dedupeKey).map((group) => {
     const ranked = sortBy(

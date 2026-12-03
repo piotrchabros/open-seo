@@ -7,6 +7,7 @@ import { runReadinessAuditJob } from "@/server/features/readiness/services/readi
 import { runArticleGenerationJob } from "@/server/features/content/services/articleGenerationJob";
 import { runBrandAnalysisJob } from "@/server/features/brand-analysis/services/brandAnalysisJob";
 import { runTopicBuildJob } from "@/server/features/content-plan/services/topicBuildJob";
+import { runGrowthAnalysisJob } from "@/server/features/growth-analysis/services/growthAnalysisJob";
 import { runCitedPageCheckJob } from "@/server/features/growth-actions/services/citedPageCheckJob";
 import { runActionRecheckJob } from "@/server/features/growth-actions/services/actionRecheckJob";
 import { runImpactCaptureJob } from "@/server/features/growth-actions/services/impactCaptureJob";
@@ -19,7 +20,8 @@ import { runPromptClassification } from "@/server/features/prompt-intelligence/s
 import { runSitemapSyncJob } from "@/server/features/traffic/services/sitemapSyncJob";
 
 // One binding multiplexes the growth suite's jobs (readiness, schema, prompt
-// classification, brand analysis, articles, knowledge ingest, topic builds).
+// classification, brand analysis, articles, knowledge ingest, topic builds,
+// growth analyses).
 // Each story replaces its case with a handler that takes yieldingStep(engineStep)
 // and runs every step through pgStep; paid steps use retries.limit 0 (see SINGLE_ATTEMPT
 // in stepConfigs.ts), free steps may retry.
@@ -64,6 +66,8 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
         return runPromptClassification(yieldingStep(engineStep), payload);
       case "topicBuild":
         return runTopicBuildJob(payload, yieldingStep(engineStep));
+      case "growthAnalysis":
+        return runGrowthAnalysisJob(payload, yieldingStep(engineStep));
       case "sitemapSync":
         return runSitemapSyncJob(payload, yieldingStep(engineStep));
       case "impactCapture":

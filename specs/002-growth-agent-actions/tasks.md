@@ -593,7 +593,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 **Independent Test**: Run a manual analysis on a project with tracked prompts and Search Console. Confirm that it returns a summary, up to three top steps and ranked, evidenced proposals, and that running it again does not duplicate them (quickstart.md, US4).
 
-- [ ] T068 [US4] (B1) Create three tables in `src/db/growth-analysis.schema.ts` and `src/db/pg/growth-analysis.schema.ts`, add `brand_statement_id` to `growth_action_sources` in `src/db/growth-actions.schema.ts` and its pg mirror, register everything, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-102, FR-103, FR-105, FR-114 and R8. Depends on T067.
+- [x] T068 [US4] (B1) Create three tables in `src/db/growth-analysis.schema.ts` and `src/db/pg/growth-analysis.schema.ts`, add `brand_statement_id` to `growth_action_sources` in `src/db/growth-actions.schema.ts` and its pg mirror, register everything, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-102, FR-103, FR-105, FR-114 and R8. Depends on T067.
   - **`growth_analyses`**: one row per analysis run, including skipped scheduled runs.
     - `id`: text PK
     - `project_id`: text FK c
@@ -637,8 +637,8 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
     - `brand_statement_id`: text null, FK n to brand_analysis_statements. B1
     - with its own index.
   - Add `growth_analyses.created_by_user_id` → `DELETED_USER_ID` to `src/server/account-deletion/AccountDeletionRepository.ts` and its test.
-- [ ] T069 [P] [US4] (B1) Create the enums, input schemas and result types in `src/types/schemas/growthAnalysis.ts`, and the credit feature `growth_analysis` with its label in `src/shared/billing-credit-features.ts`. Implements FR-114. Depends on nothing.
-- [ ] T070 [US4] (B1) Implement `src/server/features/growth-analysis/repositories/GrowthAnalysisRepository.ts`: create run, claim, add cost, save inputs, save ranked links, save text, finish, list, get. Implements FR-103 and FR-114. Depends on T068, T069.
+- [x] T069 [P] [US4] (B1) Create the enums, input schemas and result types in `src/types/schemas/growthAnalysis.ts`, and the credit feature `growth_analysis` with its label in `src/shared/billing-credit-features.ts`. Implements FR-114. Depends on nothing.
+- [x] T070 [US4] (B1) Implement `src/server/features/growth-analysis/repositories/GrowthAnalysisRepository.ts`: create run, claim, add cost, save inputs, save ranked links, save text, finish, list, get. Implements FR-103 and FR-114. Depends on T068, T069.
   - Map a violation of the partial unique index to `CONFLICT` with the id of the running analysis. Never count first and insert later.
 - [ ] T071 [US4] (B1) Implement `src/server/features/growth-analysis/services/analysisCandidates.ts`: one failure-tolerant reader per source that returns `ActionCandidate[]` and its input row. Implements FR-006, FR-007, FR-104, FR-105, FR-110, FR-112 and R1, R6, R8. Depends on T009, T003, T061, T068.
   - The 12 sources are `ai_visibility`, `search_console`, `analytics`, `rank_tracking`, `audit`, `readiness`, `schema`, `indexing`, `cited_pages`, `brand_analysis`, `bot_traffic`, `content_topics`. Windows: AI visibility, brand analysis and bot traffic 28 days; Search Console 28 days ending 3 days ago against the previous 28; GA4 the same; newest completed audit, readiness audit and schema check; rank snapshots, latest against at least 7 days earlier.
@@ -653,7 +653,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 - [ ] T074 [US4] (B1) Implement `src/server/features/growth-analysis/services/GrowthAnalysisService.ts`: `estimate`, `start`, `resume`, `list`, `get` and the stale takeover on read. Implements FR-003, FR-101, FR-102, FR-103, FR-105, FR-114 and R8. Depends on T070, T073, T071.
   - Estimate: 0 without a key or while `ANALYSIS_CALL_MAX_USD` is null, otherwise `(ceil(10 / 5) + 1) × ANALYSIS_CALL_MAX_USD`, raw. `modelAvailable` is false in both zero cases. Manual cap: the server's current estimate, or `min(estimate, DEFAULT_ANALYSIS_CAP_USD)` once a default exists.
   - Resume only from `interrupted`, else `CONFLICT`. `cap_usd` becomes `actual_cost_usd` plus the newly confirmed estimate, limited by the default cap once one exists. It creates a new workflow instance for the same row. `growthJobStopped(env, instance_id, started)` sets a dead run to `interrupted` with the error code.
-- [ ] T075 [US4] (B1) Add job kind `growthAnalysis` (field `analysisId`, with customer) in `src/server/workflows/growthJobs.ts` and `src/server/workflows/GrowthJobWorkflow.ts`, with the handler in `src/server/features/growth-analysis/services/growthAnalysisJob.ts`. Implements FR-102, FR-103, FR-104, FR-106, FR-107, FR-111, FR-113, FR-114, SC-011 and R8, R9. Depends on T074.
+- [x] T075 [US4] (B1) Add job kind `growthAnalysis` (field `analysisId`, with customer) in `src/server/workflows/growthJobs.ts` and `src/server/workflows/GrowthJobWorkflow.ts`, with the handler in `src/server/features/growth-analysis/services/growthAnalysisJob.ts`. Implements FR-102, FR-103, FR-104, FR-106, FR-107, FR-111, FR-113, FR-114, SC-011 and R8, R9. Depends on T074.
   - **Parameters**: `analysisId`, the row in `growth_analyses`.
   - **Steps**, in order:
     1. `start` (free). Checks credits here, because the cron must not call Autumn on Every App.
@@ -915,7 +915,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
   - Estimated volume and Search Console values are visibly different. "no data" sorts as missing, not as 0. Without Search Console the page says that the project's own data is missing.
 - [x] T111 [P] [US6] (C2) Build `src/client/features/content/plan/TopicSheet.tsx`: all keywords with sources and dates, competing own pages, competitor positions, related prompts, score factors, the brief, and pin, reject, rename, merge, split and move. Implements FR-304, FR-306, FR-312, FR-313 and FR-315. Depends on T107.
 - [x] T112 [US6] (C2) Add the Topics tab and rename the existing list to Library in `src/client/features/content/ContentPage.tsx`, extend the `tab` enum of `contentSearchSchema` in `src/types/schemas/content.ts`, keep old `?tab=` links working, and add the query options to `src/client/features/content/queries.ts`. Implements FR-315. Depends on T110, T111.
-- [ ] T113 [US6] (B1 or C2, the later one) Read content topics as the `content_topics` source in `src/server/features/growth-analysis/services/analysisCandidates.ts`. Implements FR-110 and R8. Depends on T106, T071.
+- [x] T113 [US6] (B1 or C2, the later one) Read content topics as the `content_topics` source in `src/server/features/growth-analysis/services/analysisCandidates.ts`. Implements FR-110 and R8. Depends on T106, T071.
   - Ships with the later of B1 and C2, and that PR includes it. If C2 is first, leave this task open and merge C2 without it. A topic with an action uses that action's key; `skip`, `rejected` and `merged` topics give no candidate.
 - [x] T114 [US6] (C2) Run the US6 section of `specs/002-growth-agent-actions/quickstart.md` with seeded `keyword_metrics` and `content_keyword_fetches`, and `verify-local-mcp` for the three topic tools. Real builds are [PAID: keyword data] and are left to the user. Covers SC-005, SC-009 and SC-010. Depends on T112, T103, T109.
   - A build of 2,000 seeded keywords finishes in under 10 minutes.
