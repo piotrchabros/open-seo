@@ -28,6 +28,7 @@ import { changeStatus } from "./changeStatus";
 import { createAction, updateAction } from "./editActions";
 import { getIssuePages, getIssues } from "./growthIssues";
 import { nextStepFor } from "./nextStep";
+import { generateOutreachDraft, outreachDraftEstimate } from "./outreachDraft";
 import { syncActions } from "./syncActions";
 
 const REVIEW_STATUSES: GrowthActionStatus[] = ["proposed"];
@@ -212,6 +213,10 @@ async function readAction(input: { projectId: string; actionId: string }) {
       startedAt: action.recheckStartedAt,
       checkedAt: action.recheckedAt,
     },
+    draftMarkdown: action.draftMarkdown,
+    draftUpdatedAt: action.draftUpdatedAt,
+    outreachDraftEstimate:
+      action.type === "outreach" ? await outreachDraftEstimate() : null,
     nextStep: await nextStepFor({ projectId, action, sources, targets }),
   };
 }
@@ -234,6 +239,7 @@ export const GrowthActionService = {
   startActionContent,
   submitActionIndexing,
   recheckAction,
+  generateOutreachDraft,
   listAssignableMembers,
   getIssues,
   getIssuePages,

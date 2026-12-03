@@ -10,6 +10,7 @@ import {
   useStartActionContent,
   useSubmitActionIndexing,
 } from "./actionStepMutations";
+import { OutreachPanel } from "./OutreachPanel";
 import { FactsFindings, TechnicalFindings } from "./NextStepDetails";
 import { ACTION_LABELS } from "@/types/schemas/growthActions";
 import type { ActionDetail } from "./queries";
@@ -276,6 +277,15 @@ function StepBody({
       );
     case "facts":
       return <FactsFindings details={details} />;
+    case "outreach":
+      return (
+        <OutreachPanel
+          key={action.id}
+          projectId={projectId}
+          action={action}
+          details={details}
+        />
+      );
     default:
       return <p data-ph-mask>{nextStep.effect}</p>;
   }

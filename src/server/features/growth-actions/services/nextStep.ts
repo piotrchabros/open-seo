@@ -15,6 +15,7 @@ import type {
   SchemaGeneratableType,
   SchemaRecommendationStage,
 } from "@/types/schemas/schemaMarkup";
+import { readOutreachDetails, type OutreachDetails } from "./outreachStep";
 import { readRecheckScope } from "./recheckPages";
 import { readSchemaTarget } from "./schemaRecheck";
 
@@ -56,7 +57,8 @@ type NextStepDetails =
       } | null;
       sources: { url: string; domain: string; title: string | null }[];
       note: string;
-    };
+    }
+  | OutreachDetails;
 
 type ActionNextStep = {
   kind: GrowthActionType;
@@ -123,6 +125,10 @@ export async function nextStepFor(
       return indexingStep(input, step);
     case "facts":
       return factsStep(input, step);
+    case "outreach":
+      return step("Send the message yourself, then mark the action done.", {
+        details: await readOutreachDetails(input),
+      });
     default:
       return step("Follow the steps, then mark the action done.");
   }

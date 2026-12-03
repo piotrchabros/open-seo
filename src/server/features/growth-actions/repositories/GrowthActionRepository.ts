@@ -8,6 +8,7 @@ import {
   growthActionSources,
 } from "@/db/schema";
 import type { ActionPlan } from "@/server/features/growth-actions/types";
+import type { GrowthActionType } from "@/types/schemas/growthActions";
 import {
   IDS_PER_STATEMENT,
   saveDetails,
@@ -178,20 +179,27 @@ async function applyPlans(
 
 /**
  * Sets the same fields, `updatedAt` included, on each of the project's actions
- * and returns the ids it found. The last write wins. Status changes go through
- * `applyPlans`.
+ * and returns the ids it found, only those of `type` when it is set. The last
+ * write wins. Status changes go through `applyPlans`.
  */
 async function updateFields(
   projectId: string,
   ids: string[],
   set: ActionPlan["patch"],
+  type?: GrowthActionType,
 ): Promise<string[]> {
   const updated: string[] = [];
   for (const part of chunk(ids, IDS_PER_UPDATE)) {
     const rows = await db
       .update(growthActions)
       .set(set)
-      .where(and(inProject(projectId), inArray(growthActions.id, part)))
+      .where(
+        and(
+          inProject(projectId),
+          inArray(growthActions.id, part),
+          type ? eq(growthActions.type, type) : undefined,
+        ),
+      )
       .returning({ id: growthActions.id });
     updated.push(...rows.map((row) => row.id));
   }

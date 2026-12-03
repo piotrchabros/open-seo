@@ -311,7 +311,7 @@ const updateInputSchema = {
   patch: growthActionPatchSchema
     .optional()
     .describe(
-      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate or assigneeUserId. Pass status, patch or both.",
+      "Fields to change, at least one. dueDate is YYYY-MM-DD; null clears dueDate, assigneeUserId or draftMarkdown. draftMarkdown is the message of an outreach action (nothing is sent); with it, the whole patch skips actions of other types. Pass status, patch or both.",
     ),
 } as const;
 
