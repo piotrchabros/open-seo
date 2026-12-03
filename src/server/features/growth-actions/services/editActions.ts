@@ -134,34 +134,35 @@ export async function createAction(
 
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
-  await GrowthActionRepository.insertActions([
-    {
-      action: {
-        id,
-        projectId,
-        dedupeKey,
-        type: input.type,
-        origin: actor.kind === "user" ? "user" : "agent",
-        status: "open",
-        title: input.title,
-        theme: input.theme ?? topic ?? DEFAULT_THEMES[input.type],
-        reason: input.reason ?? "",
-        steps: input.steps ?? "",
-        opportunity: input.opportunity,
-        effort: input.effort,
-        assigneeUserId: input.assigneeUserId ?? null,
-        createdByUserId: actor.userId,
-        dueDate: input.dueDate ?? null,
-        statusChangedAt: now,
-        lastEventId: crypto.randomUUID(),
-        createdAt: now,
-        updatedAt: now,
+  await GrowthActionRepository.insertActions(
+    [
+      {
+        action: {
+          id,
+          projectId,
+          dedupeKey,
+          type: input.type,
+          origin: actor.kind === "user" ? "user" : "agent",
+          status: "open",
+          title: input.title,
+          theme: input.theme ?? topic ?? DEFAULT_THEMES[input.type],
+          reason: input.reason ?? "",
+          steps: input.steps ?? "",
+          opportunity: input.opportunity,
+          effort: input.effort,
+          assigneeUserId: input.assigneeUserId ?? null,
+          createdByUserId: actor.userId,
+          dueDate: input.dueDate ?? null,
+          statusChangedAt: now,
+          lastEventId: crypto.randomUUID(),
+          createdAt: now,
+          updatedAt: now,
+        },
+        sources: [],
       },
-      sources: [],
-      actor,
-      reason: "created",
-    },
-  ]);
+    ],
+    { actor, reason: "created" },
+  );
 
   const stored = (await GrowthActionRepository.listActions(projectId)).find(
     (action) => action.dedupeKey === dedupeKey,
