@@ -8,25 +8,10 @@ import type { CrawlThrottle } from "@/server/lib/audit/crawl-throttle";
 import { publicFetch } from "@/server/lib/public-fetch";
 import { crawlerHeadersFor, type CrawlerAccess } from "@/shared/crawler-access";
 import { auditRequestHeaders } from "@/server/lib/audit/web-bot-auth";
-import { buildCrawledPage } from "@/server/lib/audit/crawled-page";
-
-/** Parse `Link: <url>; rel="canonical"` response headers. */
-function parseLinkHeaderCanonical(
-  linkHeader: string | null,
-  pageUrl: string,
-): string | null {
-  if (!linkHeader) return null;
-  for (const part of linkHeader.split(",")) {
-    const match = part.match(/<([^>]+)>\s*;([^]*)/);
-    if (!match) continue;
-    if (/rel\s*=\s*"?canonical"?/i.test(match[2])) {
-      return normalizeUrl(match[1].trim(), pageUrl, {
-        keepTrackingParams: true,
-      });
-    }
-  }
-  return null;
-}
+import {
+  buildCrawledPage,
+  parseLinkHeaderCanonical,
+} from "@/server/lib/audit/crawled-page";
 
 /**
  * One warning per 429 so production shows what the edge answers: the

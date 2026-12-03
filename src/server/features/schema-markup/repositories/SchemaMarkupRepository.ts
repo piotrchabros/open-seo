@@ -11,6 +11,7 @@ import {
   schemaRecommendations,
 } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
+import { getCheck } from "./schemaCheckReads";
 import type {
   SchemaCheckStatus,
   SchemaCheckView,
@@ -74,14 +75,7 @@ async function completeCheck(
 }
 
 async function assertOwned(projectId: string, checkId: string) {
-  const [owned] = await db
-    .select({ id: schemaChecks.id })
-    .from(schemaChecks)
-    .where(
-      and(eq(schemaChecks.id, checkId), eq(schemaChecks.projectId, projectId)),
-    )
-    .limit(1);
-  if (!owned)
+  if (!(await getCheck(projectId, checkId)))
     throw new AppError("NOT_FOUND", "Schema check not found in this project.");
 }
 
@@ -436,6 +430,7 @@ export const SchemaMarkupRepository = {
   listActiveChecks,
   listRecommendations,
   listUnresolved,
+  getCheck,
   getRecommendation,
   insertRecommendations,
   transitionRecommendation,
