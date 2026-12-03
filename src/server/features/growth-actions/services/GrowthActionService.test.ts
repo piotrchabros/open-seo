@@ -45,6 +45,8 @@ describe("listActions", () => {
         opportunity: "medium",
         score: 99,
       }),
+    ]);
+    await testDb.db.insert(growthActions).values([
       actionValues("e-null", {
         theme: "a",
         opportunity: "high",
