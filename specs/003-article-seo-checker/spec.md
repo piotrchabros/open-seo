@@ -92,7 +92,7 @@ When OpenSEO writes an article, it checks the draft against the rules and gives 
 
 1. **Given** a generation request, **When** the estimate is shown, **Then** it includes the cost of one revision round.
 2. **Given** a first draft with red rules, **When** the revision round runs, **Then** the model receives only the red rules and their hints, and the result is saved only if it has no more red rules than the first draft; otherwise the first draft is kept.
-3. **Given** the cost cap would be passed by the revision round, **When** generation runs, **Then** the revision round is skipped and the article says so.
+3. **Given** the remaining credits or usage allowance do not cover the revision round, **When** generation runs, **Then** the revision round is skipped and the article says so.
 
 ---
 
@@ -141,7 +141,7 @@ A user working with an external agent (for example Claude or ChatGPT) asks it to
   - Keyphrase in SEO title, preferably near the start.
   - Keyphrase in the introduction (first paragraph).
   - Keyphrase in subheadings: in 30–75% of second- and third-level subheadings when there are at least 2.
-  - Keyphrase density over the whole text: 0.5–3% green, below or above it orange, far above (more than 4%) red.
+  - Keyphrase density over the whole text: 0.5–3% green; above 0 but below 0.5%, or 3–4%, orange; no match at all, or above 4%, red.
   - Keyphrase density per paragraph: no paragraph of at least 50 words above 4%; a paragraph above it is red and named.
   - Keyphrase in the slug, when the article has a slug.
   - Keyphrase in the meta description, and meta description length 120–156 characters.
@@ -188,7 +188,7 @@ A user working with an external agent (for example Claude or ChatGPT) asks it to
 
 - **FR-050**: After a model writes an article, the system MUST check the draft and, when it has red rules, give the model one revision round with only the red rules and their hints.
 - **FR-051**: The revised text MUST be kept only if it has no more red rules than the first draft and keeps every fact and number of the first draft; otherwise the first draft is kept and the article says the revision was not used.
-- **FR-052**: The generation estimate shown before confirmation MUST include the revision round, and the revision round MUST be skipped when it would pass the confirmed cap.
+- **FR-052**: The generation estimate shown before confirmation MUST include the revision round, and the revision round MUST be skipped when the remaining credits or usage allowance do not cover it.
 - **FR-053**: Both versions MUST be kept in the article's version history.
 
 #### MCP
@@ -222,7 +222,7 @@ A user working with an external agent (for example Claude or ChatGPT) asks it to
 - "Internal" means the project's own domain, including subdomains; the project's domain is already stored.
 - Word form matching for Polish uses rules OpenSEO writes (for example shared word stems); full dictionary lemmatization is out of scope.
 - The content plan's keyword volumes and Search Console data are already stored by the existing topic build; this feature buys no new data.
-- The SEO title defaults to the article title, and the slug defaults to one derived from the title.
+- The SEO title defaults to the article title. Without a slug the slug rule does not apply; the slug field suggests one derived from the title.
 - Polish and English are the launch languages for word lists; other languages get every rule except passive voice and transition words.
 
 ## Out of Scope
