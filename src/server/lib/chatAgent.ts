@@ -80,15 +80,22 @@ export function openRouterCostUsd(providerMetadata: unknown): number {
 /**
  * The cost hosted billing settles, so hosted fails closed when it is missing.
  * Off hosted nothing is billed, and a self-host's own OPENROUTER_BASE_URL
- * provider may report no cost at all.
+ * provider may report no cost at all. The AI SDK swallows what onStepFinish
+ * throws, so a throw there neither stops nor bills; a caller that knows its
+ * call's upper bound passes it and is billed that instead.
  */
 export async function requireOpenRouterCostUsd(
   providerMetadata: unknown,
+  maxCostUsd?: number | null,
 ): Promise<number> {
   const parsed = openRouterUsageSchema.safeParse(providerMetadata);
   if (parsed.success) return parsed.data.openrouter.usage.cost;
-  if (await isHostedServerAuthMode()) throw parsed.error;
-  return 0;
+  if (!(await isHostedServerAuthMode())) return 0;
+  if (maxCostUsd == null) throw parsed.error;
+  console.error("OpenRouter reported no cost; using the call's upper bound", {
+    maxCostUsd,
+  });
+  return maxCostUsd;
 }
 
 // The provider package re-exports only LanguageModelV3 itself, so the stream

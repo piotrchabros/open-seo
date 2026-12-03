@@ -1,8 +1,10 @@
 import { generateText, Output } from "ai";
 import { sortBy } from "remeda";
 import { z } from "zod";
-import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
-import { withResearchAdmission } from "@/server/billing/researchSpend";
+import {
+  billResearchSpend,
+  withResearchAdmission,
+} from "@/server/billing/researchSpend";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { AppError, asAppError } from "@/server/lib/errors";
@@ -11,7 +13,10 @@ import {
   getOpenRouterAccess,
   requireOpenRouterAccess,
 } from "@/server/lib/openrouter";
-import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import {
+  getOptionalEnvValue,
+  isHostedServerAuthMode,
+} from "@/server/lib/runtime-env";
 import type { ErrorCode } from "@/shared/error-codes";
 import { ANALYSIS_CALL_MAX_USD } from "@/shared/growth-analysis-cost";
 import type { AnalysisInput } from "@/types/schemas/growthAnalysis";
@@ -138,11 +143,6 @@ async function callModel<T>(
   const { operation } = call;
   let costUsd = 0;
   let costSaved = false;
-  const bill = billOpenRouterStep(
-    { ...customer, projectId },
-    "growth_analysis",
-    operation,
-  );
   try {
     const project = await ProjectRepository.getProjectById(projectId);
     if (!project) throw new AppError("NOT_FOUND", "Project not found.");
@@ -171,20 +171,31 @@ async function callModel<T>(
           // checked after the call.
           onStepFinish: async (step) => {
             const parsed = stepCostSchema.safeParse(step.providerMetadata);
-            const cost = parsed.data?.openrouter.usage.cost ?? null;
+            const reported = parsed.data?.openrouter.usage.cost ?? null;
             // T170 reads the cost of each call from this line.
             console.info("growth_analysis:model_call", {
               projectId,
               operation,
-              costUsd: cost,
+              costUsd: reported,
             });
+            // Hosted bills the call's bound when no cost is reported.
+            const cost =
+              reported ??
+              ((await isHostedServerAuthMode()) ? ANALYSIS_CALL_MAX_USD : null);
             if (cost === null) return;
             costUsd = cost;
             try {
               await onCost(cost);
               costSaved = true;
             } finally {
-              await bill(step);
+              await billResearchSpend({ ...customer, projectId }, [
+                {
+                  provider: "openrouter",
+                  creditFeature: "growth_analysis",
+                  operation,
+                  costUsd: cost,
+                },
+              ]);
             }
           },
         });
