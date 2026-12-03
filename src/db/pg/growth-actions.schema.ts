@@ -36,6 +36,7 @@ import {
 import { aiObservations, aiPrompts } from "./ai-visibility.schema";
 import { projects } from "./app.schema";
 import { audits } from "./audit.schema";
+import { citedPages } from "./cited-pages.schema";
 import { contentItems, contentRecommendations } from "./content.schema";
 import { schemaRecommendations } from "./schema-markup.schema";
 
@@ -116,6 +117,9 @@ export const growthActions = pgTable(
     recheckOutcome: text("recheck_outcome", { enum: RECHECK_OUTCOMES }),
     recheckMessage: text("recheck_message"),
     recheckedAt: text("rechecked_at"),
+    // Outreach draft; never sent. At most 10,000 characters, checked on write.
+    draftMarkdown: text("draft_markdown"),
+    draftUpdatedAt: text("draft_updated_at"),
     // Guard for atomic status changes. No FK: one to growth_action_events would form a cycle.
     lastEventId: text("last_event_id").notNull(),
     createdAt: text("created_at").notNull(),
@@ -213,6 +217,9 @@ export const growthActionSources = pgTable(
       onDelete: "set null",
     }),
     issueType: text("issue_type"),
+    citedPageId: text("cited_page_id").references(() => citedPages.id, {
+      onDelete: "set null",
+    }),
     // For an audit source: completed_at of the newest audit evaluated for it.
     lastSeenAt: text("last_seen_at").notNull(),
     // Set for a topic source (`topic:<id>`).
@@ -231,6 +238,7 @@ export const growthActionSources = pgTable(
     ),
     index("growth_action_sources_schema_rec_idx").on(t.schemaRecommendationId),
     index("growth_action_sources_audit_idx").on(t.auditId),
+    index("growth_action_sources_cited_page_idx").on(t.citedPageId),
     index("growth_action_sources_topic_idx").on(t.topicId),
   ],
 );

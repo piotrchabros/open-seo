@@ -28,6 +28,7 @@ import {
   planMentionAssessment,
 } from "@/server/features/ai-visibility/services/aiMentionAssessment";
 import { refreshRecommendationsAfterAiRun } from "@/server/features/content/services/contentRecommendations";
+import { CitedPageService } from "@/server/features/growth-actions/services/CitedPageService";
 import { runAiResearchSetup } from "@/server/features/ai-visibility/services/aiResearchKeywords";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo";
@@ -306,5 +307,15 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     }
     await settle();
     if (pending.length < lateStart) await assess("late-");
+    // Last, so nothing after it can be lost to it; it never fails the run.
+    try {
+      await pgStep(step, "cited-pages", FREE_STEP, () =>
+        CitedPageService.refreshCitedPagesAfterAiRun(runId),
+      );
+    } catch (error) {
+      console.warn(
+        `[ai-visibility] ${runId} cited-pages: ${describeError(error)}`,
+      );
+    }
   }
 }

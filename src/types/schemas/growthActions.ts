@@ -123,6 +123,21 @@ export const RECHECK_OUTCOMES = [
   "failed",
 ] as const;
 
+export const CITED_PAGE_CLASSES = [
+  "listicle",
+  "directory",
+  "other",
+  "unknown",
+] as const;
+
+export const CITED_PAGE_CLASS_SOURCES = ["rule", "user"] as const;
+
+export const CITED_PAGE_CHECK_STATUSES = [
+  "unchecked",
+  "checked",
+  "unreadable",
+] as const;
+
 /** The short labels an action row can carry, shared by the app and MCP. */
 export const ACTION_LABELS = {
   stillDetected: "Still detected",
@@ -137,6 +152,8 @@ export type GrowthActionStatus = (typeof GROWTH_ACTION_STATUSES)[number];
 export type GrowthActionOrigin = (typeof GROWTH_ACTION_ORIGINS)[number];
 export type OpportunityLevel = (typeof OPPORTUNITY_LEVELS)[number];
 export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+export type CitedPageClass = (typeof CITED_PAGE_CLASSES)[number];
+export type CitedPageCheckStatus = (typeof CITED_PAGE_CHECK_STATUSES)[number];
 export type ActionSourceKind = (typeof ACTION_SOURCE_KINDS)[number];
 export type ActionSourceState = (typeof ACTION_SOURCE_STATES)[number];
 export type ActionTargetKind = (typeof ACTION_TARGET_KINDS)[number];

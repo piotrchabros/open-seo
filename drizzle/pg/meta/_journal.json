@@ -554,6 +554,20 @@
       "when": 1796280745443,
       "tag": "0078_luxuriant_puck",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1796284710053,
+      "tag": "0079_funny_karnak",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1796286659731,
+      "tag": "0080_charming_cannonball",
+      "breakpoints": true
     }
   ]
 }

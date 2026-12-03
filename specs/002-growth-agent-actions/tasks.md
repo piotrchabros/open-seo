@@ -515,7 +515,7 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
 
 **Independent Test**: Use a project with one cited listicle that names a competitor and not the brand. Confirm that exactly one Outreach action appears with steps, and that nothing is sent (quickstart.md, US3).
 
-- [ ] T055 [US3] (A5) Create two tables in `src/db/cited-pages.schema.ts` and `src/db/pg/cited-pages.schema.ts`, add the A5 columns to `src/db/growth-actions.schema.ts` and `src/db/pg/growth-actions.schema.ts`, register everything, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-217, FR-218, FR-219 and R12. Depends on T054.
+- [x] T055 [US3] (A5) Create two tables in `src/db/cited-pages.schema.ts` and `src/db/pg/cited-pages.schema.ts`, add the A5 columns to `src/db/growth-actions.schema.ts` and `src/db/pg/growth-actions.schema.ts`, register everything, extend `src/db/schema-parity.test.ts` and generate the migration pair. Implements FR-217, FR-218, FR-219 and R12. Depends on T054.
   - **`cited_pages`**. Citation counts are not stored: they are read live from `ai_sources`.
     - `id`: text PK
     - `project_id`: text FK c
@@ -543,13 +543,13 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
   - **`growth_actions`** gains
     - `draft_markdown`: text null. A5. At most 10,000 characters. Outreach draft
     - `draft_updated_at`: text null. A5
-- [ ] T056 [P] [US3] (A5) Create `src/shared/directory-hosts.ts` with about 40 directory hosts, including Polish ones. Implements FR-217 and R12. Depends on nothing.
-- [ ] T057 [US3] (A5) Implement the pure function `classifyCitedPage` in `src/server/features/growth-actions/services/citedPageClassification.ts`, with a table test in `src/server/features/growth-actions/services/citedPageClassification.test.ts`. Implements FR-217 and R12. Depends on T056.
+- [x] T056 [P] [US3] (A5) Create `src/shared/directory-hosts.ts` with about 40 directory hosts, including Polish ones. Implements FR-217 and R12. Depends on nothing.
+- [x] T057 [US3] (A5) Implement the pure function `classifyCitedPage` in `src/server/features/growth-actions/services/citedPageClassification.ts`, with a table test in `src/server/features/growth-actions/services/citedPageClassification.test.ts`. Implements FR-217 and R12. Depends on T056.
   - First match wins: (1) own or competitor domain, or a known social, video, encyclopedia or forum host → `other`; (2) host in `directory-hosts.ts` → `directory`; (3) title matches a "top N / best / ranking" pattern in en, pl, de, es, fr or it → `listicle`; (4) only the URL path matches, or it looks like `/directory/`, `/category/`, `/companies/` → `unknown` until the page check confirms at least 5 repeated item headings or 5 distinct external link domains; (5) otherwise `unknown`.
   - Return the class and the `rule_key`. No model is used.
-- [ ] T058 [US3] (A5) Implement `src/server/features/growth-actions/repositories/CitedPageRepository.ts` and `src/server/features/growth-actions/services/CitedPageService.ts` (`listCitedPages`, `setClass`, `classifyProject`, `startCheck`). Implements FR-006, FR-217 and R12. Depends on T055, T057, T011.
+- [x] T058 [US3] (A5) Implement `src/server/features/growth-actions/repositories/CitedPageRepository.ts` and `src/server/features/growth-actions/services/CitedPageService.ts` (`listCitedPages`, `setClass`, `classifyProject`, `startCheck`). Implements FR-006, FR-217 and R12. Depends on T055, T057, T011.
   - Scope: URLs cited in at least 2 answers in the last 90 days, top 200, keyed by `actionUrlKey`. `setClass` writes `class_source` `user`, and no rule ever overwrites it. `startCheck` uses `findLiveRecentGrowthJob(env, projectId, "citedPageCheck")`, so two jobs never run in parallel.
-- [ ] T059 [US3] (A5) Add job kind `citedPageCheck` in `src/server/workflows/growthJobs.ts` and `src/server/workflows/GrowthJobWorkflow.ts`, with the handler in `src/server/features/growth-actions/services/citedPageCheckJob.ts`. Implements FR-218, FR-504 and R12. Depends on T058.
+- [x] T059 [US3] (A5) Add job kind `citedPageCheck` in `src/server/workflows/growthJobs.ts` and `src/server/workflows/GrowthJobWorkflow.ts`, with the handler in `src/server/features/growth-actions/services/citedPageCheckJob.ts`. Implements FR-218, FR-504 and R12. Depends on T058.
   - **Parameters**: none. The pages are chosen from stored data: URLs cited in at least 2 answers in the last 90 days, top 200.
   - **Steps**: pick at most 25 pages per run, unchecked first, then those older than 30 days. For each, `fetchReadinessPage`, then `htmlToMarkdown`, `markdownToText` and `matchAiBrand` for the own brand and each competitor. A link to the brand's domain also counts as naming it. Replace the page's competitor list and write the check result.
   - **Outcome per page**: `checked` with `brand_present` true or false. A failed fetch, a JavaScript shell, or a body that reached `MAX_HTML_BYTES` without the brand is `unreadable`, never "missing". Unreadable pages never produce a proposal.
@@ -557,11 +557,11 @@ T024 (account deletion for the new user-id columns) is part of this PR. Its line
   - **Admission and billing**: free, no customer. The page fetch is a plain fetch with no rendering.
   - **Idempotency**: `findLiveRecentGrowthJob` prevents parallel jobs for a project. A user's class is never overwritten.
   - **Stale takeover**: not needed. The job moves no status row through queued or running. A dead instance leaves its pages due (`cited_pages.check_status = unchecked`, or older than 30 days), and the next start picks them up. `findLiveRecentGrowthJob` clears the dead registry row. A2 widens its `kind` parameter from `GrowthJobParams["kind"]` to `GrowthJobPayload["kind"]`, because these kinds carry no customer.
-- [ ] T060 [US3] (A5) Add a quiet step to `src/server/workflows/AiVisibilityWorkflow.ts`, as the very last step, after the late reads, `settle` and the late assessment, that calls `classifyProject` and starts the check if pages are due. A failure never fails the run. Implements FR-218 and R12. Depends on T059. Extend `src/server/workflows/AiVisibilityWorkflow.test.ts` only if its existing step assertions need the new step.
-- [ ] T061 [US3] (A5) Add Outreach candidates to `src/server/features/growth-actions/services/importFindings.ts` and the read to `growthActionImportRepository.ts`. Implements FR-104, FR-204, FR-218 and R12. Depends on T058.
+- [x] T060 [US3] (A5) Add a quiet step to `src/server/workflows/AiVisibilityWorkflow.ts`, as the very last step, after the late reads, `settle` and the late assessment, that calls `classifyProject` and starts the check if pages are due. A failure never fails the run. Implements FR-218 and R12. Depends on T059. Extend `src/server/workflows/AiVisibilityWorkflow.test.ts` only if its existing step assertions need the new step.
+- [x] T061 [US3] (A5) Add Outreach candidates to `src/server/features/growth-actions/services/importFindings.ts` and the read to `growthActionImportRepository.ts`. Implements FR-104, FR-204, FR-218 and R12. Depends on T058.
   - Proposed only when the class is `listicle` or `directory`, the page is `checked`, at least one competitor is named and `brand_present` is false. Key `outreach:<urlKey>`, source `cited:<urlKey>`, demand `clamp(citing answers/20)`, gap 1, effort medium. Evidence: the page with its check date and the citing answers. Steps say which page to approach and why.
   - A later check that finds the brand sets the source to `resolved`, so the proposal leaves Review.
-- [ ] T062 [US3] (A5) Add tests in `src/server/features/growth-actions/services/citedPageCheckJob.test.ts`, mocking only the fetch boundary. Covers FR-217, FR-218, SC-003 and SC-010. Depends on T059, T061.
+- [x] T062 [US3] (A5) Add tests in `src/server/features/growth-actions/services/citedPageCheckJob.test.ts`, mocking only the fetch boundary. Covers FR-217, FR-218, SC-003 and SC-010. Depends on T059, T061.
   - A listicle that names a competitor and not the brand gives exactly one Outreach action after sync. A page that names the brand gives none.
   - A failed fetch, a JavaScript shell and a truncated body without the brand are all `unreadable` with `brand_present` null and give no action.
   - A user's class survives a new classification and check.

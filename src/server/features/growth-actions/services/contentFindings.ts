@@ -370,6 +370,7 @@ function candidateOf(
         schemaRecommendationId: null,
         auditId: null,
         issueType: null,
+        citedPageId: null,
       },
     ],
     targets: targetsOf(row, url),

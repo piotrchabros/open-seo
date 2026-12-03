@@ -135,6 +135,7 @@ export function topicCandidate(input: {
         schemaRecommendationId: null,
         auditId: null,
         issueType: null,
+        citedPageId: null,
         topicId: topic.id,
       },
     ],
