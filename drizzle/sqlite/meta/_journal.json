@@ -708,13 +708,6 @@
       "when": 1796280742916,
       "tag": "0100_majestic_wallflower",
       "breakpoints": true
-    },
-    {
-      "idx": 101,
-      "version": "6",
-      "when": 1796285236294,
-      "tag": "0101_military_big_bertha",
-      "breakpoints": true
     }
   ]
 }
