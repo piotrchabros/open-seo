@@ -223,6 +223,7 @@ function sourceChanges(
       issueType: verdict.issueType,
       citedPageId: verdict.citedPageId,
       topicId: verdict.topicId ?? null,
+      brandStatementId: verdict.brandStatementId ?? null,
       lastSeenAt:
         verdict.seenAt > source.lastSeenAt ? verdict.seenAt : source.lastSeenAt,
     });

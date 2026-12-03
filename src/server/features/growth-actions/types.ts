@@ -43,6 +43,8 @@ export type CandidateSource = {
   citedPageId: string | null;
   /** Only a topic source has one. */
   topicId?: string;
+  /** Only a brand statement source has one. */
+  brandStatementId?: string | null;
 };
 
 export type CandidateTarget = {
@@ -148,6 +150,8 @@ export function isSourceRemoved(source: StoredSource): boolean {
       return source.citedPageId === null;
     case "topic":
       return source.topicId === null;
+    case "brand_statement":
+      return source.brandStatementId === null;
     default:
       return false;
   }
