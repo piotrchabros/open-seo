@@ -163,6 +163,20 @@ export async function getPromptBrandTallies(input: MetricWindow) {
     .groupBy(aiObservations.promptId, aiMatches.domain, aiMatches.own);
 }
 
+/** The engines of the answers getPromptBrandTallies counts for the own brand. */
+export async function listPromptAnswerEngines(input: MetricWindow) {
+  return db
+    .selectDistinct({
+      promptId: aiObservations.promptId,
+      engine: aiObservations.engine,
+    })
+    .from(aiObservations)
+    .innerJoin(aiRuns, eq(aiRuns.id, aiObservations.runId))
+    .innerJoin(aiPrompts, eq(aiPrompts.id, aiObservations.promptId))
+    .innerJoin(aiMatches, eq(aiMatches.observationId, aiObservations.id))
+    .where(and(...windowFilters(input), eq(aiMatches.own, true), answered));
+}
+
 /** Finished runs started in the window, for the "N runs" caption. */
 export async function countWindowRuns(input: MetricWindow) {
   const [row] = await db

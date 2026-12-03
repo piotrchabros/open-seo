@@ -1,6 +1,7 @@
 // Pure: what one sync changes on one stored action.
 import { opportunityRose, scoreAction } from "@/shared/growth-scoring";
 import {
+  isReported,
   isSourceRemoved,
   recommendationIds,
   SYSTEM_ACTOR,
@@ -42,8 +43,9 @@ export function planAction(
   ctx: PlanContext,
 ): ActionPlan | null {
   const merged = mergeSources(action, sources, candidate?.sources ?? []);
+  // Only a candidate that reports the problem knows its rating and text.
   const refreshed =
-    candidate && (merged.hasOpen || merged.hasClosed)
+    candidate && isReported(candidate) && (merged.hasOpen || merged.hasClosed)
       ? refreshFields(action, candidate, ctx.origin)
       : {};
   const { move, patch: decided } = decide(
@@ -193,9 +195,11 @@ function mergeSources(
     else if (next.state !== "resolved") removedUnresolved = true;
   }
 
-  // The import outranks an analysis signal, which lags weeks behind a fix.
+  // The import outranks an analysis signal, which lags weeks behind a fix. Not
+  // for Optimize: its key collects different problems of one page.
   const unresolved = live.filter((s) => s.state !== "resolved");
   const importDecides =
+    action.type !== "optimize" &&
     resolvedKinds.some((kind) => kind !== "analysis_signal") &&
     !removedUnresolved &&
     unresolved.every((s) => s.kind === "analysis_signal");
@@ -299,9 +303,9 @@ function decide(
   const { now } = ctx;
   const { hasOpen, hasClosed, allResolved } = merged;
   if (isPublishedSince(action, ctx.publishedAt)) {
-    // A signal that still reports the problem must not reopen the action.
-    const solved = merged.total === 0 || allResolved;
-    return completeAutomatically(now, solved ? now : null);
+    // A signal that still reports the problem must not reopen the action, and
+    // without a source a first signal is not a return.
+    return completeAutomatically(now, allResolved ? now : null);
   }
   if (merged.total === 0) return {};
   const claim: Patch =

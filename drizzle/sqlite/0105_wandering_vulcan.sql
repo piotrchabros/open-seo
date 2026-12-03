@@ -1,0 +1,1 @@
+ALTER TABLE `growth_action_targets` ADD `added_by_user` integer DEFAULT false NOT NULL;

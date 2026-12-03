@@ -25,6 +25,7 @@ import {
 import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import type { GrowthJobParams } from "@/server/workflows/growthJobs";
+import { actionUrlKey } from "@/shared/action-keys";
 import { AuditStatus } from "@/shared/audit-status";
 import {
   SCHEMA_OPEN_STAGES,
@@ -137,12 +138,14 @@ export async function runSchemaCheckJob(
           ? "has_issues"
           : "ok";
     // The page keeps the URL it was asked for, so a re-check of the same
-    // URL finds it even after redirects.
+    // URL finds it even after redirects. Markup read on another page says
+    // nothing about this one, so the error marks it.
+    const moved = actionUrlKey(fetched.finalUrl) !== actionUrlKey(page.url);
     await SchemaMarkupRepository.savePage(projectId, checkId, {
       id: page.id,
       url: page.url,
       status,
-      error: null,
+      error: moved ? `The page redirects to ${fetched.finalUrl}.` : null,
       types,
       issues,
     });
@@ -261,17 +264,19 @@ export async function runSchemaCheckJob(
       const checked = pages.filter(
         (p) => p.status !== "unreachable" && p.status !== "pending",
       );
+      const unmoved = checked.filter((p) => p.error === null);
       const now = new Date().toISOString();
 
       // A page recommendation is judged on its own page, a site one on every
       // checked page (page mode includes the home page); a recommendation
-      // whose page was not checked stays as is. A dismissed one whose markup
-      // now passes is resolved too, so a later failure raises a new row.
+      // whose page was not checked or redirects to another stays as is. A
+      // dismissed one whose markup now passes is resolved too, so a later
+      // failure raises a new row.
       const blocked = new Set<string>();
       for (const rec of existing) {
         const key = keyOf(rec.schemaType, rec.pageUrl);
         const targets = rec.pageUrl
-          ? checked.filter((p) => p.url === rec.pageUrl)
+          ? unmoved.filter((p) => p.url === rec.pageUrl)
           : checked;
         if (targets.some((p) => pagePassesType(p, rec.schemaType))) {
           await SchemaMarkupRepository.transitionRecommendation(
@@ -315,7 +320,7 @@ export async function runSchemaCheckJob(
             reasonKey: "missing_website",
           });
       }
-      for (const page of checked) {
+      for (const page of unmoved) {
         if (
           !isHome(new URL(page.url)) &&
           !pagePassesType(page, "BreadcrumbList")

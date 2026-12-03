@@ -1,0 +1,1 @@
+ALTER TABLE "growth_action_targets" ADD COLUMN "added_by_user" boolean DEFAULT false NOT NULL;

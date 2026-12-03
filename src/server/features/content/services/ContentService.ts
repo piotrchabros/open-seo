@@ -774,6 +774,11 @@ async function updateStatus(
   }
   // Promotes the item to tracked once its URL is cited.
   await refreshRecommendations(projectId);
+  // `publishedAt` keeps the first publication, so this one is passed along.
+  const wasLive = item.status === "published" || item.status === "tracked";
+  if (status === "published" && !wasLive) {
+    await syncActionsQuietly(projectId, SYSTEM_ACTOR, { itemId, at: now });
+  }
   return loadItem(scopeOf(customer), itemId);
 }
 

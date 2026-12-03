@@ -66,7 +66,9 @@ const isOwnSource = (action: StoredAction, source: StoredSource) =>
  * The import decides about this action. Two judges would make its factors flip
  * between sync and analysis, and so return a dismissed action on unchanged
  * data. A finished or dismissed action stays the import's also after its
- * finding is gone: a signal lags weeks behind the fix.
+ * finding is gone: a signal lags weeks behind the fix. An Optimize action
+ * collects different problems of one page, so there the analysis still attaches
+ * its signal and evidence, and the import keeps rating, text and targets.
  */
 const isCovered = (action: StoredAction, sources: StoredSource[]) =>
   sources.some(
@@ -102,12 +104,8 @@ function outcomeOf(
   return returned && isSignalled(action, sources) ? "returned" : "existing";
 }
 
-/** The stored action as a candidate that changes nothing but this source. */
-function sourceVerdict(
-  action: StoredAction,
-  source: StoredSource,
-  state: "resolved" | "withdrawn",
-): ActionCandidate {
+/** The stored action as a candidate that changes none of its fields. */
+function unchanged(action: StoredAction) {
   const { factorDemand: demand, factorGap: gap, smallSample } = action;
   const factors = { demand, gap, business: action.factorBusiness };
   // The stored score may come from another effort than the one a user sees.
@@ -121,6 +119,19 @@ function sourceVerdict(
     contentItemId: undefined,
     effort: effort ?? action.effort,
     factors,
+    targets: [],
+    evidence: [],
+  };
+}
+
+/** The stored action as a candidate that changes nothing but this source. */
+function sourceVerdict(
+  action: StoredAction,
+  source: StoredSource,
+  state: "resolved" | "withdrawn",
+): ActionCandidate {
+  return {
+    ...unchanged(action),
     sources: [
       {
         ...source,
@@ -130,8 +141,6 @@ function sourceVerdict(
         seenAt: source.lastSeenAt,
       },
     ],
-    targets: [],
-    evidence: [],
   };
 }
 
@@ -232,7 +241,18 @@ async function selectCandidates(
     );
     if (isElsewhere || candidate.evidence.length === 0) return [];
     if (!stored) return candidate;
-    if (isCovered(stored, sourcesOf(stored))) return [];
+    if (isCovered(stored, sourcesOf(stored))) {
+      const attaches =
+        stored.type === "optimize" &&
+        candidate.sources.every(
+          (source) =>
+            source.kind === "analysis_signal" &&
+            (isActive(stored) || ownerOf.has(source.sourceKey)),
+        );
+      if (!attaches) return [];
+      const { sources: signals, evidence } = candidate;
+      return { ...unchanged(stored), sources: signals, evidence };
+    }
     return hasModelText.has(stored.id)
       ? { ...candidate, title: stored.title, reason: stored.reason }
       : candidate;

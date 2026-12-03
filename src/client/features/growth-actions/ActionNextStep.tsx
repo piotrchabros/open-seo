@@ -229,7 +229,6 @@ function StepBody({
               confirm={false}
             />
           ) : null}
-          <RecheckStatus action={action} />
         </>
       );
     case "schema":
@@ -264,7 +263,6 @@ function StepBody({
               <RecheckButton projectId={projectId} action={action} confirm />
             ) : null}
           </div>
-          <RecheckStatus action={action} />
         </>
       );
     case "indexing":
@@ -299,8 +297,17 @@ export function ActionNextStep({
   projectId: string;
   action: ActionDetail;
 }) {
-  const { nextStep } = action;
-  if (!nextStep) return null;
+  const { nextStep, recheck } = action;
+  if (!nextStep) {
+    // A failed re-check stays visible when no new one is offered.
+    if (!recheck.status && !recheck.outcome) return null;
+    return (
+      <section className="space-y-2">
+        <h3 className="text-sm font-medium">Re-check</h3>
+        <RecheckStatus action={action} />
+      </section>
+    );
+  }
   const active = action.status === "open" || action.status === "in_progress";
   const isContent = action.type === "content" || action.type === "optimize";
   return (
@@ -311,6 +318,7 @@ export function ActionNextStep({
       ) : (
         <StepBody projectId={projectId} action={action} nextStep={nextStep} />
       )}
+      <RecheckStatus action={action} />
     </section>
   );
 }

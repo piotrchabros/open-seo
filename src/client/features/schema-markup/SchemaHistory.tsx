@@ -205,8 +205,8 @@ export function SchemaHistory({
     columnHelper.accessor("status", {
       header: ({ column }) => <SortableHeader column={column} label="Result" />,
       cell: ({ row }) =>
-        row.original.status === "unreachable" && row.original.error
-          ? `Unreachable: ${row.original.error}`
+        row.original.error
+          ? `${STATUS_LABELS[row.original.status]}: ${row.original.error}`
           : STATUS_LABELS[row.original.status],
     }),
     columnHelper.accessor((row) => row.types.join(", "), {

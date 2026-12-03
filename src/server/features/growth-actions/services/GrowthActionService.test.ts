@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  contentItems,
+  contentRecommendations,
   growthActionEvidence,
   growthActions,
   projects,
@@ -305,5 +307,43 @@ describe("updateAction with targets", () => {
       actions: [{ id, dedupeKey }],
       targets: [{ actionId: id, url: "https://openseo.so/about" }],
     });
+  });
+
+  it("keeps the targets a person added when the finding later brings its own", async () => {
+    await testDb.db.insert(contentItems).values({
+      id: "article",
+      projectId: "project",
+      origin: "title",
+      title: "Article",
+      status: "ready",
+      authorId: "person",
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
+    await testDb.db.insert(contentRecommendations).values({
+      id: "publish",
+      projectId: "project",
+      type: "publish",
+      contentItemId: "article",
+      reasonKey: "ready",
+      priority: 100,
+      source: "visibility",
+      dedupeKey: "publish:article",
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
+    await syncAt(2);
+    const [{ id }] = await actions();
+    await update(id, { targets: [{ kind: "keyword", keyword: "seo tools" }] });
+
+    await seedPrompt();
+    await testDb.db.update(contentItems).set({ promptId: "prompt" });
+    await testDb.db.update(contentRecommendations).set({ promptId: "prompt" });
+    await syncAt(3);
+
+    const { targets } = await dump();
+    expect(new Set(targets.map((row) => row.targetKey))).toEqual(
+      new Set(["keyword:seo tools", "prompt:prompt"]),
+    );
   });
 });

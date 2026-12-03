@@ -66,6 +66,10 @@ const isRead = (page: SchemaHistoryPage | undefined) =>
   page.status !== "unreachable" &&
   page.status !== "pending";
 
+/** Read at its own URL: a page that redirects to another one has an error. */
+const isReadInPlace = (page: SchemaHistoryPage | undefined) =>
+  isRead(page) && page?.error === null;
+
 const unreadResult = (
   url: string,
   page: SchemaHistoryPage | undefined,
@@ -107,7 +111,8 @@ export async function readSchemaOutcome(
   const url = pageUrl ?? check.rootUrl;
   const pages = await SchemaMarkupRepository.listPages(projectId, checkId);
   const page = pages.find((row) => row.url === url);
-  if (!isRead(page)) return unreadResult(url, page);
+  const canJudge = pageUrl ? isReadInPlace(page) : isRead(page);
+  if (!canJudge) return unreadResult(url, page);
   return isResolved
     ? { outcome: "resolved", message: null }
     : stillDetected(schemaType);
@@ -156,7 +161,7 @@ async function readSignalOutcome(
     url,
     page: pages.find((row) => actionUrlKey(row.url) === actionUrlKey(url)),
   }));
-  const unread = checked.find(({ page }) => !isRead(page));
+  const unread = checked.find(({ page }) => !isReadInPlace(page));
   if (unread) return unreadResult(unread.url, unread.page);
   return checked.every(({ page }) => page && pagePassesType(page, schemaType))
     ? { outcome: "resolved", message: null }

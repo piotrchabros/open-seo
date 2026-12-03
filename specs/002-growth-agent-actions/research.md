@@ -130,7 +130,7 @@ Schema: `generate`/`deploy` = open; `recheck` = closed; `resolved` = resolved; `
 
 Effect on the action:
 
-- **All sources resolved**: kept → `done` with `resolved_automatically`. Proposed → `no_longer_applies`. A removed source that was never resolved blocks this. An analysis signal is `resolved` only when a full read measured its target as healthy (striking distance, AI gap, readiness except crawl, readiness schema), in every status. For a kept Content action (`open`, `in_progress`) it is only `withdrawn`, because for content solved means published (FR-212). Drops and bot errors are only `withdrawn`, since a missing drop may have slid out of its window. A failed, skipped or cut-off read resolves nothing. The import decides over a signal, for a solved finding and for a person's closure at the source.
+- **All sources resolved**: kept → `done` with `resolved_automatically`. Proposed → `no_longer_applies`. A removed source that was never resolved blocks this. An analysis signal is `resolved` only when a full read measured its target as healthy (striking distance, AI gap, readiness except crawl, readiness schema), in every status. For a kept Content action (`open`, `in_progress`) it is only `withdrawn`, because for content solved means published (FR-212). Drops and bot errors are only `withdrawn`, since a missing drop may have slid out of its window. A failed, skipped or cut-off read resolves nothing. A solved import finding decides over a signal of the same problem, which means on every type but `optimize`; a person's closure at the source decides over any signal.
 - **All withdrawn or removed**: proposed → `no_longer_applies`. Kept stays, labelled "No longer reported" or "Removed".
 - **A person closed it at the source**: the action follows, attributed to that person.
 - **Still detected** is derived: status is done or measured, a source is open, `detected_at > done_at`, and `problem_resolved_at` is null. The status does not change.
@@ -203,7 +203,7 @@ The reason is stored and shown. The rule sits on the action, so it covers every 
 
 **Theme**: the prompt's topic for prompt-linked actions, else a fixed label ("Technical health", "Structured data", "Indexing", "Page improvements", "Outreach", "Brand facts", "Other"). Users can edit it.
 
-**User edits**: `text_edited_at` freezes title, theme, reason and steps against import. `rating_edited_at` freezes opportunity and effort. System score, factors, evidence and targets keep refreshing.
+**User edits**: `text_edited_at` freezes title, theme, reason and steps against import. `rating_edited_at` freezes opportunity and effort. System score, factors, evidence and targets keep refreshing, but a refresh never removes a target with `added_by_user`.
 
 - **Rationale**: rules make the ranking repeatable and explainable, and absolute thresholds keep a level stable when unrelated rows change.
 - **Alternatives**: percentile scoring as in SearchOpportunityService (levels move with unrelated rows); model ranking (forbidden).
@@ -227,7 +227,7 @@ The reason is stored and shown. The rule sits on the action, so it covers every 
   - Any page unreadable → unchanged, the reason is shown.
 - **Readiness signals**: an action with only `signal:readiness:<check>:<host>` sources is re-checked free over the failing pages of the latest readiness results, plus action pages the last check could not judge. 1 to 50 pages, no rendering, with `checkReadinessHtml`. A shell page, a redirect, a page that does not apply any more or a page cut off at the size limit is unreadable and fails the re-check with the reason. The cut-off rule also covers site-audit re-checks, except `broken-page` and server errors.
 - No re-check: `crawl`, bot errors, more than 50 pages, a cut-off readiness list, several schema pages. Other issue types, or more than 50 pages: the step offers a new site audit, whose completion sync decides.
-- **Schema re-check**: confirm first, because a JavaScript page may use rendering credits on hosted, then `SchemaMarkupService.startCheck(page)`. `resolved` completes the action. Without a recommendation, a signal-only action uses the page and schema type of its target and the same page check. A failed check leaves the action as it was.
+- **Schema re-check**: confirm first, because a JavaScript page may use rendering credits on hosted, then `SchemaMarkupService.startCheck(page)`. `resolved` completes the action. Without a recommendation, a signal-only action uses the page and schema type of its target and the same page check. A failed check leaves the action as it was. A page that redirects to another page (`actionUrlKey` differs) counts as not read.
 - **Takeover**: on read, `growthJobStopped(env, recheck_id, recheck_started_at)` clears a dead re-check with outcome `failed`.
 - **Rationale**: re-checking with the same page reporters the audit uses gives the same answer as an audit, without a full crawl. The schema re-check can cost rendering credits, which is why it asks first.
 - **Alternatives**: a full audit per re-check (slow); trusting the user (FR-216).

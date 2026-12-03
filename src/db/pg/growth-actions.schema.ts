@@ -267,6 +267,8 @@ export const growthActionTargets = pgTable(
     }),
     url: text("url"),
     keyword: text("keyword"),
+    // A person added it, so a finding's own targets do not replace it.
+    addedByUser: boolean("added_by_user").notNull().default(false),
   },
   (t) => [
     uniqueIndex("growth_action_targets_action_key_idx").on(

@@ -9,7 +9,7 @@ import type {
   StoredSource,
 } from "@/server/features/growth-actions/types";
 import { actionKeyFacts } from "@/shared/action-keys";
-import { AI_ENGINE_LABELS } from "@/shared/ai-visibility";
+import { AI_ENGINE_LABELS, aiEngineList } from "@/shared/ai-visibility";
 import {
   PROJECT_CONTEXT_SECTION_KEYS,
   PROJECT_CONTEXT_SECTION_LABELS,
@@ -29,6 +29,8 @@ type BrandStatementInput = {
   projectId: string;
   /** When the newest run that audited statements completed; null without one. */
   auditedAt: string | null;
+  /** The first and last UTC day of the answers that run read. */
+  window: { from: string; to: string } | null;
   /** That run's statements, in any order. */
   statements: Statement[];
   actions: StoredAction[];
@@ -72,6 +74,7 @@ function openCandidate(
   group: [Statement, ...Statement[]],
   dedupeKey: string | undefined,
   auditedAt: string,
+  window: { from: string; to: string },
   input: BrandStatementInput,
 ): ActionCandidate {
   const [first] = group;
@@ -128,10 +131,10 @@ function openCandidate(
             .join("; ") + (more > 0 ? ` and ${more} more` : ""),
         // A model judged the contradiction.
         provenance: "estimated",
-        fromDate: null,
-        observedAt: auditedAt,
-        sampleSize: null,
-        engines: null,
+        fromDate: window.from,
+        observedAt: `${window.to}T00:00:00.000Z`,
+        sampleSize: new Set(group.map((row) => row.observationId)).size,
+        engines: aiEngineList(group.map((row) => row.engine)),
         href: `/p/${input.projectId}/brand-analysis`,
       },
     ],
@@ -182,8 +185,8 @@ function withdrawnCandidate(
 export function brandStatementCandidates(
   input: BrandStatementInput,
 ): ActionCandidate[] {
-  const { auditedAt, archivedPromptIds } = input;
-  if (!auditedAt) return [];
+  const { auditedAt, window, archivedPromptIds } = input;
+  if (!auditedAt || !window) return [];
   const storedByKey = new Map(input.stored.map((s) => [s.sourceKey, s]));
   const actionById = new Map(input.actions.map((a) => [a.id, a]));
   const groups = groupBy(
@@ -198,7 +201,7 @@ export function brandStatementCandidates(
       // The run that spoke last was deleted; an older one revives nothing.
       if (stored && auditedAt < stored.lastSeenAt) return [];
       const owner = actionById.get(stored?.actionId ?? "");
-      return openCandidate(group, owner?.dedupeKey, auditedAt, input);
+      return openCandidate(group, owner?.dedupeKey, auditedAt, window, input);
     },
   );
   const withdrawn = sortBy(input.stored, (s) => s.sourceKey).flatMap(

@@ -156,6 +156,7 @@ The things an action is about. At most 25 per action.
 | prompt_id | text null, FK n to ai_prompts | A prompt target with a null `prompt_id` is "removed" |
 | url | text null | |
 | keyword | text null | |
+| added_by_user | boolean, default false | A person added it, so a finding's own targets do not replace it |
 
 Unique index on `(action_id, target_key)`.
 
@@ -582,7 +583,7 @@ Rules:
 
 ### Source state (`growth_action_sources.state`)
 
-`open`: still reported. `closed`: a person closed it. `resolved`: the problem is gone. `withdrawn`: no longer reported but not solved. "Removed" is derived from a null foreign key. An analysis signal is `resolved` only after a full read measured its target as healthy, except for a kept Content action, where it is only `withdrawn` (solved means published). Drops and bot errors are only `withdrawn`. A failed, skipped or cut-off read resolves nothing, and the import decides over a signal.
+`open`: still reported. `closed`: a person closed it. `resolved`: the problem is gone. `withdrawn`: no longer reported but not solved. "Removed" is derived from a null foreign key. An analysis signal is `resolved` only after a full read measured its target as healthy, except for a kept Content action, where it is only `withdrawn` (solved means published). Drops and bot errors are only `withdrawn`. A failed, skipped or cut-off read resolves nothing, and a solved import finding decides over a signal of the same problem (every type but `optimize`).
 
 Content recommendations map as follows:
 

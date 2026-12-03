@@ -125,6 +125,13 @@ async function chooseDedupeKey(
   return actionKeyUser(crypto.randomUUID());
 }
 
+/** The rows of targets a person or an agent chose; a later finding keeps them. */
+const chosenRows = (actionId: string, targets: CandidateTarget[]) =>
+  diffTargets(actionId, [], targets, false).targets.map((row) => ({
+    ...row,
+    addedByUser: true,
+  }));
+
 export async function createAction(
   input: {
     projectId: string;
@@ -178,9 +185,8 @@ export async function createAction(
   );
   if (!stored) throw new AppError("INTERNAL_ERROR", "Action not saved.");
   if (stored.id !== id) return { actionId: stored.id, alreadyExists: true };
-  const rows = diffTargets(id, [], targets, false).targets;
   await GrowthActionRepository.saveDetails({
-    targets: rows,
+    targets: chosenRows(id, targets),
     deleteTargetIds: [],
     evidence: [],
   });
@@ -213,7 +219,7 @@ async function planNewTargets(
   const { targets } = await buildTargets(projectId, inputs);
   return {
     action,
-    rows: diffTargets(id, [], targets, false).targets,
+    rows: chosenRows(id, targets),
     // Any other key belongs to a finding, a topic or an analysis.
     dedupeKey: action.dedupeKey.startsWith(actionKeyUser(""))
       ? await chooseDedupeKey(projectId, action.type, targets)

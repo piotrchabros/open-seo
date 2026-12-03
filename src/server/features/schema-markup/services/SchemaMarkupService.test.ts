@@ -84,6 +84,9 @@ const page = (head: string) => `<html lang="en"><head><title>Home</title>${head}
 <a href="https://a.example.org/x">A</a></body></html>`;
 const ORGANIZATION = `<script type="application/ld+json">
 {"@context":"https://schema.org","@type":"Organization","name":"Bikes"}</script>`;
+const BREADCRUMB = `<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[
+{"@type":"ListItem","position":1,"name":"Home","item":"https://openseo.so/"}]}</script>`;
 
 const SHELL = `<html><body><div id="root"></div><script src="/a.js"></script></body></html>`;
 
@@ -233,6 +236,28 @@ it("a page re-check of a deep page resolves site-wide markup found on the home p
   });
   await runLatestCheck();
   expect((await stages()).Organization).toBe("resolved");
+});
+
+it("keeps a page recommendation whose URL now redirects to another page with the markup", async () => {
+  const check = async () => {
+    await SchemaMarkupService.startCheck({
+      customer,
+      mode: "page",
+      url: "https://openseo.so/old",
+    });
+    await runLatestCheck();
+  };
+  await check();
+
+  const fetchPage = fetch;
+  vi.stubGlobal("fetch", async (input: string) =>
+    input === "https://openseo.so/old"
+      ? Response.redirect("https://openseo.so/new", 301)
+      : fetchPage(input),
+  );
+  html = page(BREADCRUMB);
+  await check();
+  expect((await stages()).BreadcrumbList).toBe("generate");
 });
 
 it.each([

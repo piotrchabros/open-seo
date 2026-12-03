@@ -120,7 +120,7 @@ A re-check can confirm missing or badly sized titles and meta descriptions, H1 a
 
 ### Schema
 
-Marking a Schema action done means the markup is deployed and waiting for a check, and it starts no check. That differs from **Mark deployed** on the Schema page, which re-checks the page at once. To confirm a Schema action, use its **Re-check**, which asks "Re-check this page?" first.
+Marking a Schema action done means the markup is deployed and waiting for a check, and it starts no check. That differs from **Mark deployed** on the Schema page, which re-checks the page at once. To confirm a Schema action, use its **Re-check**, which asks "Re-check this page?" first. A page that redirects to another page can't be checked, so the action stays as it was.
 
 ### Indexing
 
@@ -149,7 +149,7 @@ Which pages count as Outreach candidates comes from the brand check. It reads ea
 OpenSEO closes actions that solve themselves, but only when the data shows the problem is gone.
 
 - A proposal whose problem is gone becomes **No longer applies**.
-- An action you kept becomes Done, labelled "Resolved automatically", when the work shows up: a linked article was published, the URL was submitted or indexed, the revision was published, a later check finds your brand on the cited page, or a later analysis measured the target as healthy.
+- An action you kept becomes Done, labelled "Resolved automatically", when the work shows up: a linked article was published, the URL was submitted or indexed, the revision was published, a later check finds your brand on the cited page, or a later analysis measured the target as healthy. An Optimize action stays open while an analysis still reports another problem of the page, such as a drop in clicks.
 - A kept action is not completed just because a source stopped reporting it. It shows "No longer reported" and waits for you. An audit only counts as proof when it read the whole site, so an audit that stopped early or hit blocked or failing pages proves nothing.
 - A Done or Measured action returns to Open if its problem was truly solved and then found again. This also holds for what an analysis reported, once a later analysis measured the target as healthy and then finds the problem again. Drops in positions, clicks, visibility or citations, and bot errors, are never counted as solved, so those actions stay done.
 - If a later analysis read the source in full and no longer finds a drop or bot errors, the proposal becomes **No longer applies** and a kept action shows "No longer reported". A missing drop may only have left the comparison window, so it proves nothing. The same holds for a kept Content action, which completes when its article is published.

@@ -20,8 +20,8 @@ it("keeps one action per contradicted section and withdraws it once a newer audi
   const analysis = async (n: number, audited: 0 | 1, statements: string[]) => {
     await exec(`INSERT INTO brand_analysis_runs (id, project_id, status, window_start,
         window_end, created_by, created_at, completed_at, consistency_audited)
-      VALUES ('brand-${n}', 'project', 'completed', 'x', 'x', 'user', '${day(n)}',
-        '${day(n)}', ${audited})`);
+      VALUES ('brand-${n}', 'project', 'completed', '${day(0)}', '${day(n + 1)}',
+        'user', '${day(n)}', '${day(n + 1)}', ${audited})`);
     for (const [i, statement] of statements.entries()) {
       await exec(`INSERT INTO brand_analysis_statements
         (id, run_id, observation_id, statement, conflicts_with, explanation)
@@ -43,6 +43,15 @@ it("keeps one action per contradicted section and withdraws it once a newer audi
     [[FACTS, "facts", "proposed"]],
     [["open", "statement-1-0"]],
   ]);
+  // Two statements of one answer; the window's end is exclusive.
+  expect((await dump()).evidence).toMatchObject([
+    {
+      sampleSize: 1,
+      engines: "ChatGPT",
+      fromDate: day(0).slice(0, 10),
+      observedAt: day(1),
+    },
+  ]);
 
   await analysis(3, 1, ["OpenSEO is proprietary."]);
   // Says nothing about the statements.
@@ -60,4 +69,19 @@ it("keeps one action per contradicted section and withdraws it once a newer audi
   await syncAt(8);
   expect(await moves(FACTS)).toEqual(["no_longer_applies:no_longer_applies"]);
   expect(await action(FACTS)).toMatchObject({ reason });
+});
+
+it("names the engines of the answers behind a content action's visibility", async () => {
+  await testDb.seedProject();
+  await support.seedWrite();
+  await support.seedAnswers(1, [
+    { mentioned: true, cited: false },
+    { mentioned: false, cited: false },
+  ]);
+  await syncAt(2);
+
+  const { evidence } = await dump();
+  expect(
+    evidence.find((row) => row.evidenceKey === "visibility:prompt"),
+  ).toMatchObject({ sampleSize: 2, engines: "ChatGPT, Gemini" });
 });
