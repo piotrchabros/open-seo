@@ -1,5 +1,6 @@
 import { groupBy, mapToObj, sortBy } from "remeda";
 import { GrowthActionRepository } from "@/server/features/growth-actions/repositories/GrowthActionRepository";
+import { ImpactRepository } from "@/server/features/growth-actions/repositories/ImpactRepository";
 import { GrowthSettingsRepository } from "@/server/features/growth-actions/repositories/GrowthSettingsRepository";
 import {
   isSourceRemoved,
@@ -185,6 +186,10 @@ async function getAction(input: { projectId: string; actionId: string }) {
   if (!detail) throw new AppError("NOT_FOUND", "Action not found.");
   const { action, sources, targets, evidence, events } = detail;
 
+  const baseline =
+    action.status === "done" || action.status === "measured"
+      ? await ImpactRepository.getBaseline(projectId, actionId)
+      : null;
   const removedSources = new Set(
     sources.filter(isSourceRemoved).map((source) => source.id),
   );
@@ -241,6 +246,7 @@ async function getAction(input: { projectId: string; actionId: string }) {
       note: event.note,
       createdAt: event.createdAt,
     })),
+    baseline,
     nextStep: nextStepFor(action),
   };
 }

@@ -91,6 +91,30 @@ export const ACTION_RETURN_REASONS = [
   "reappeared",
 ] as const;
 
+export const IMPACT_METRICS = [
+  "ai_visibility",
+  "ai_citation_rate",
+  "gsc_clicks",
+  "gsc_impressions",
+  "gsc_position",
+  "rank_position",
+] as const;
+
+export const MEASUREMENT_STATUSES = [
+  "pending",
+  "compared",
+  "not_enough_data",
+] as const;
+
+export const MEASUREMENT_REASONS = [
+  "too_few_answers",
+  "no_impressions",
+  "no_rank_data",
+  "not_connected",
+  "target_removed",
+  "reopened",
+] as const;
+
 export type GrowthActionType = (typeof GROWTH_ACTION_TYPES)[number];
 export type GrowthActionStatus = (typeof GROWTH_ACTION_STATUSES)[number];
 export type GrowthActionOrigin = (typeof GROWTH_ACTION_ORIGINS)[number];

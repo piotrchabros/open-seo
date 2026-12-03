@@ -16,6 +16,7 @@ import {
   type GrowthActionOrigin,
 } from "@/types/schemas/growthActions";
 import { diffEvidence, diffTargets } from "./actionDetails";
+import { captureImpactQuietly } from "./impactCapture";
 import { importFindings } from "./importFindings";
 import { planAction } from "./planAction";
 
@@ -247,6 +248,14 @@ async function upsertCandidates(
     details.deleteTargetIds.push(...diff.deleteTargetIds);
   }
   await GrowthActionRepository.saveDetails(details);
+
+  const written = [
+    ...plans.filter((plan) => !lostIds.includes(plan.action.id)),
+    ...retries.filter((plan) => !lostAgain.includes(plan.action.id)),
+  ];
+  if (written.some((plan) => plan.status?.to === "done")) {
+    await captureImpactQuietly(projectId);
+  }
   return results;
 }
 

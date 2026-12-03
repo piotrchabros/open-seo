@@ -313,7 +313,7 @@ The Search Console lag handling (provisional values for 3 days, then final) foll
 |---|---|---|---|
 | prompt | visibility %, citation rate % | stored answers, only engines present on both sides | 3 answers |
 | page | clicks, impressions, average position | Search Console (free) | 50 impressions on at least one side; position needs impressions on both |
-| keyword | average best position | rank snapshots | 1 check on each side |
+| keyword | average best position | rank snapshots of the project's own domain | 1 check on each side |
 
 - **Capture**: prompt and keyword before-values are written with the completion, right after the batch. The job `impactCapture` (free, no customer; its after-values, `measured` and the checkpoint steps arrive in D1) fetches Search Console values at once as provisional, and the daily tick repeats it once the completion day is at least 3 days old (`search_finalized_at`). The daily tick also starts it for due checkpoints. Capture errors never block completion. Baselines without rows are repaired by the next tick.
 - **Start and takeover**: the `subjectId` is always a fresh UUID, for both starts (completion and daily tick), because workflow instance ids must be unique. Before either start, `findLiveRecentGrowthJob(env, projectId, 'impactCapture', 10 * 60_000)` must return null; otherwise the start is skipped and the next daily run captures what is missing. The job is free and idempotent: it upserts on `(baseline_id, weeks, metric, target_key)`. No stale takeover is needed: `growth_action_measurements.status = pending` means "work is due" and blocks nothing, so a dead instance leaves its measurements due.

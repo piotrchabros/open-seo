@@ -32,6 +32,7 @@ import {
   sourceWriteStatements,
   type Tx,
 } from "./growthActionSourceWrites";
+import { baselineStatements } from "./ImpactRepository";
 
 export type NewAction = {
   /** `lastEventId` is the id its creation event gets. */
@@ -301,6 +302,13 @@ function planStatements(
           now,
         })
       : []),
+    ...(status?.to === "done"
+      ? baselineStatements(tx, {
+          actionId: action.id,
+          eventId: status.eventId,
+          now,
+        })
+      : []),
   ];
 }
 
@@ -309,11 +317,11 @@ function batchPlans(plans: ActionPlan[]): ActionPlan[][] {
   const batches: ActionPlan[][] = [];
   let size = Infinity;
   for (const plan of sortBy(plans, (row) => row.action.id)) {
-    const { sourceUpdates, newSources, sourceWrite } = plan;
-    // The action update and its event, one statement per source, and two per
-    // recommendation written back.
+    const { status, sourceUpdates, newSources, sourceWrite } = plan;
+    // The action update and its event, plus three for a completion's baseline;
+    // one statement per source, and two per recommendation written back.
     const statements =
-      2 +
+      (status?.to === "done" ? 5 : 2) +
       sourceUpdates.length +
       newSources.length +
       2 * (sourceWrite?.contentIds.length ?? 0) +

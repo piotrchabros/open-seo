@@ -8,7 +8,7 @@ import {
   SYSTEM_ACTOR,
   type ActionActor,
 } from "@/server/features/growth-actions/types";
-import type { GrowthJobParams } from "@/server/workflows/growthJobs";
+import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
 import { SchemaMarkupService } from "./SchemaMarkupService";
 import { runSchemaCheckJob } from "./schemaCheckJob";
 import type { finalizeHold, holdCredits } from "@/server/billing/subscription";
@@ -31,7 +31,7 @@ const { testDb, createWorkflow, mocks } = await vi.hoisted(async () => {
     },
     createWorkflow:
       vi.fn<
-        (options: { id: string; params: GrowthJobParams }) => Promise<void>
+        (options: { id: string; params: GrowthJobPayload }) => Promise<void>
       >(),
   };
 });
@@ -103,8 +103,12 @@ const step = {
 } as unknown as WorkflowStep;
 
 async function runLatestCheck() {
-  const params = createWorkflow.mock.lastCall?.[0].params;
-  if (params?.kind !== "schemaCheck") throw new Error("no schema check queued");
+  // A completed action queues its impact capture after the check.
+  const params = createWorkflow.mock.calls
+    .map(([options]) => options.params)
+    .filter((job) => job.kind === "schemaCheck")
+    .at(-1);
+  if (!params) throw new Error("no schema check queued");
   await runSchemaCheckJob(params, step);
 }
 

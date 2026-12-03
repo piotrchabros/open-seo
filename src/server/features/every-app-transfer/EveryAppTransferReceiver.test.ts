@@ -156,6 +156,90 @@ it("gives moved work to the member with the same email, else to the code's maker
   ]);
 });
 
+it("remaps the people on a moved growth action and its event", async () => {
+  const send = await startMove();
+  await send({
+    command: "rows",
+    table: "projects",
+    columns: ["id", "organization_id", "name"],
+    rows: [["acme", "delegated-old-admin", "Acme"]],
+  });
+  await send({
+    command: "rows",
+    table: "growth_actions",
+    columns: [
+      "id",
+      "project_id",
+      "dedupe_key",
+      "type",
+      "origin",
+      "status",
+      "title",
+      "theme",
+      "reason",
+      "steps",
+      "opportunity",
+      "effort",
+      "assignee_user_id",
+      "last_event_id",
+      "created_at",
+      "updated_at",
+    ],
+    rows: [
+      [
+        "act-1",
+        "acme",
+        "k",
+        "content",
+        "system",
+        "open",
+        "Title",
+        "content",
+        "Reason",
+        "[]",
+        "high",
+        "low",
+        "old-ann",
+        "evt-1",
+        "2026-01-01",
+        "2026-01-01",
+      ],
+    ],
+  });
+  await send({
+    command: "rows",
+    table: "growth_action_events",
+    columns: [
+      "id",
+      "action_id",
+      "to_status",
+      "actor_kind",
+      "actor_user_id",
+      "reason",
+      "created_at",
+    ],
+    rows: [
+      ["evt-1", "act-1", "open", "user", "old-bob", "created", "2026-01-01"],
+    ],
+  });
+  await send({
+    command: "rows",
+    table: "growth_action_baselines",
+    columns: ["id", "action_id", "done_at"],
+    rows: [["base-1", "act-1", "2026-01-02"]],
+  });
+
+  expect(await rows("SELECT assignee_user_id FROM growth_actions")).toEqual([
+    { assignee_user_id: "gw-ann" },
+  ]);
+  expect(await rows("SELECT actor_user_id FROM growth_action_events")).toEqual([
+    { actor_user_id: "maker" },
+  ]);
+  expect(await rows("SELECT id FROM growth_action_baselines")).toEqual([
+    { id: "base-1" },
+  ]);
+});
+
 it("renames a moved Default project beside this workspace's own", async () => {
   const send = await startMove();
   const response = await send({

@@ -6,6 +6,7 @@ import {
 import { runReadinessAuditJob } from "@/server/features/readiness/services/readinessAuditJob";
 import { runArticleGenerationJob } from "@/server/features/content/services/articleGenerationJob";
 import { runBrandAnalysisJob } from "@/server/features/brand-analysis/services/brandAnalysisJob";
+import { runImpactCaptureJob } from "@/server/features/growth-actions/services/impactCaptureJob";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
 import { finishGrowthJob, type GrowthJobPayload } from "./growthJobs";
 import { pgStep } from "./pgStep";
@@ -19,7 +20,8 @@ import { runSitemapSyncJob } from "@/server/features/traffic/services/sitemapSyn
 // replaces its case with a handler that takes yieldingStep(engineStep) and runs
 // every step through pgStep; paid steps use retries.limit 0 (see SINGLE_ATTEMPT
 // in stepConfigs.ts), free steps may retry.
-// The daily sitemap sync (traffic) also runs here, without a billing customer.
+// The daily sitemap sync (traffic) and the impact capture (growth actions) also
+// run here, without a billing customer.
 export class GrowthJobWorkflow extends WorkflowEntrypoint<
   Env,
   GrowthJobPayload
@@ -58,6 +60,8 @@ export class GrowthJobWorkflow extends WorkflowEntrypoint<
         return runPromptClassification(yieldingStep(engineStep), payload);
       case "sitemapSync":
         return runSitemapSyncJob(payload, yieldingStep(engineStep));
+      case "impactCapture":
+        return runImpactCaptureJob(payload, yieldingStep(engineStep));
     }
   }
 }

@@ -19,7 +19,12 @@ const { testDb, race, modelLoaded } = await vi.hoisted(async () => {
     },
   };
 });
-vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
+vi.mock("cloudflare:workers", () => ({
+  env: {
+    DATABASE_PROVIDER: "d1",
+    GROWTH_JOB_WORKFLOW: { create: async () => {} },
+  },
+}));
 vi.mock("@/db", () => ({ db: testDb.db }));
 vi.mock("@/db/runBatch", () => ({
   runBatch: async (build: Parameters<typeof testDb.runBatch>[0]) => {
