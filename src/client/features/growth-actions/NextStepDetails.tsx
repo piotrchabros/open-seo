@@ -74,7 +74,7 @@ export function TechnicalFindings({
 }
 
 export function FactsFindings({ details }: { details: FactsDetails }) {
-  const { statement, answer, sources, note } = details;
+  const { statement, answer, sources, conflictsWith, note } = details;
   return (
     <div className="space-y-3">
       <div data-ph-mask>
@@ -98,6 +98,18 @@ export function FactsFindings({ details }: { details: FactsDetails }) {
           >
             <Markdown>{answer.markdown}</Markdown>
           </div>
+        </div>
+      ) : null}
+      {conflictsWith ? (
+        <div className="space-y-1" data-ph-mask>
+          <p className="text-xs text-muted-foreground">
+            Conflicts with: {conflictsWith.label}
+          </p>
+          {conflictsWith.content ? (
+            <div className="max-h-48 overflow-y-auto rounded-md border p-3">
+              <Markdown>{conflictsWith.content}</Markdown>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {sources.length > 0 ? (

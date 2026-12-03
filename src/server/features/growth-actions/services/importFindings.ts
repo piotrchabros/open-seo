@@ -4,6 +4,7 @@ import {
   listWindowSourcePrompts,
 } from "@/server/features/ai-visibility/repositories/aiResultsWindowRepository";
 import { getPromptBrandTallies } from "@/server/features/ai-visibility/repositories/aiVisibilityMetricsRepository";
+import { BrandAnalysisRepository } from "@/server/features/brand-analysis/repositories/BrandAnalysisRepository";
 import { ContentRepository } from "@/server/features/content/repositories/ContentRepository";
 import { ContentPlanRepository } from "@/server/features/content-plan/repositories/ContentPlanRepository";
 import { GrowthActionImportRepository } from "@/server/features/growth-actions/repositories/growthActionImportRepository";
@@ -18,6 +19,7 @@ import { normalizeUrl } from "@/server/lib/audit/url-utils";
 import { actionUrlKey } from "@/shared/action-keys";
 import { aiDayWindow } from "@/shared/ai-visibility-metrics";
 import { auditCandidates, auditHost, MAX_TARGETS } from "./auditFindings";
+import { brandStatementCandidates } from "./brandStatementFindings";
 import {
   citationsByUrlKey,
   citedPageCandidates,
@@ -51,9 +53,10 @@ type UrlMove = Awaited<
 type Tally = Awaited<ReturnType<typeof getPromptBrandTallies>>[number];
 
 /**
- * The state of every content, schema, audit, cited page and topic finding the
- * project can judge, as action candidates. A finding that is not returned has
- * no verdict; it was not withdrawn. Rules only: no model and no provider call.
+ * The state of every content, schema, audit, cited page, topic and brand
+ * statement finding the project can judge, as action candidates. A finding
+ * that is not returned has no verdict; it was not withdrawn. Rules only: no
+ * model and no provider call.
  */
 export async function importFindings(
   projectId: string,
@@ -69,6 +72,7 @@ export async function importFindings(
     prompts,
     keyPages,
     topics,
+    brandRuns,
   ] = await Promise.all([
     GrowthActionRepository.listActions(projectId),
     GrowthActionRepository.listSources(projectId),
@@ -80,6 +84,7 @@ export async function importFindings(
     PromptClassificationRepository.listForProject(projectId),
     ProjectContextRepository.listKeyPages(projectId),
     ContentPlanRepository.listActionTopics(projectId),
+    BrandAnalysisRepository.listRuns(projectId),
   ]);
 
   const actions = sortBy(storedActions, (action) => action.dedupeKey);
@@ -106,7 +111,11 @@ export async function importFindings(
         !known.has(schemaSourceKey(row)),
     );
   const window = visibilityWindow(WINDOW_DAYS);
-  const [counts, pages, reads, moves, tallies, citations, cited] =
+  // Newest first. Older runs did not record whether they audited statements.
+  const brandRun = brandRuns.find(
+    (run) => run.status === "completed" && run.consistencyAudited !== false,
+  );
+  const [counts, pages, reads, moves, tallies, citations, cited, statements] =
     await Promise.all([
       GrowthActionImportRepository.getIssueCounts(projectId, auditIds),
       GrowthActionImportRepository.listIssuePages(projectId, auditIds),
@@ -125,6 +134,9 @@ export async function importFindings(
         optimizeUrlsToCheck(contentRows, { items, storedSource }),
       ),
       loadPageCitations(projectId, outreachUrlKeys(citedRows)),
+      brandRun
+        ? BrandAnalysisRepository.listStatements(projectId, brandRun.id)
+        : [],
     ]);
 
   const keyPageKeys = new Set(
@@ -180,6 +192,17 @@ export async function importFindings(
       knownSources: sources.filter((source) => source.kind === "audit_issue"),
     }),
     ...topicCandidates({ projectId, topics, actions, items, storedSource }),
+    ...brandStatementCandidates({
+      projectId,
+      auditedAt: brandRun?.completedAt ?? null,
+      statements,
+      actions,
+      stored: sources.filter((source) => source.kind === "brand_statement"),
+      archivedPromptIds: new Set(
+        prompts.flatMap((prompt) => (prompt.archived ? [prompt.id] : [])),
+      ),
+      priorityOf: (promptId) => priorities.get(promptId) ?? null,
+    }),
   ];
 
   // A finding nobody imported yet counts only while it is reported, or when a

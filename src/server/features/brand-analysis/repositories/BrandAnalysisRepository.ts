@@ -353,6 +353,32 @@ async function listStatements(projectId: string, runId: string) {
     );
 }
 
+/** One statement of this project's runs, as stored; null when it is not this project's. */
+async function getStatement(projectId: string, id: string) {
+  const [row] = await db
+    .select({
+      id: brandAnalysisStatements.id,
+      observationId: brandAnalysisStatements.observationId,
+      promptId: aiObservations.promptId,
+      statement: brandAnalysisStatements.statement,
+      conflictsWith: brandAnalysisStatements.conflictsWith,
+      explanation: brandAnalysisStatements.explanation,
+    })
+    .from(brandAnalysisStatements)
+    .innerJoin(
+      aiObservations,
+      eq(aiObservations.id, brandAnalysisStatements.observationId),
+    )
+    .where(
+      and(
+        eq(brandAnalysisStatements.id, id),
+        inArray(brandAnalysisStatements.runId, runIdsOfProject(projectId)),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
 /** The answers a topic was built from; empty when it is not this project's. */
 async function getEvidence(
   projectId: string,
@@ -441,6 +467,7 @@ export const BrandAnalysisRepository = {
   getRun,
   listTopics,
   listStatements,
+  getStatement,
   getEvidence,
   getSentimentTrend,
   hasOwnMention,

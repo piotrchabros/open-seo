@@ -2,9 +2,13 @@ import type { WorkflowStep } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   aiSources,
+  brandAnalysisRuns,
+  brandAnalysisStatements,
   contentItems,
+  growthActionSources,
   growthActions,
   growthActionTargets,
+  projectContextSections,
 } from "@/db/schema";
 import { runSchemaCheckJob } from "@/server/features/schema-markup/services/schemaCheckJob";
 import type { GrowthJobPayload } from "@/server/workflows/growthJobs";
@@ -290,5 +294,65 @@ it("shows a facts action the newest answer that names the brand, with its source
     kind: "facts",
     answer: { observationId: "answer-2-0" },
     sources: [{ url: "https://a.example/answer-2-0" }],
+  });
+});
+
+it("shows a brand statement action its exact statement, its own answer, its sources and the conflicting section", async () => {
+  await support.seedPrompt();
+  await support.seedAnswers(1, [{ mentioned: true, cited: false }]);
+  await support.seedAnswers(2, [{ mentioned: true, cited: false }]);
+  await testDb.db.insert(aiSources).values({
+    id: "source",
+    observationId: "answer-1-0",
+    url: "https://a.example/old",
+    domain: "a.example",
+    position: 1,
+  });
+  await testDb.db.insert(brandAnalysisRuns).values({
+    id: "analysis",
+    projectId: "project",
+    status: "completed",
+    windowStart: day(0),
+    windowEnd: day(3),
+    createdBy: "user",
+    createdAt: day(3),
+  });
+  await testDb.db.insert(brandAnalysisStatements).values({
+    id: "statement",
+    runId: "analysis",
+    observationId: "answer-1-0",
+    statement: "OpenSEO costs $99 a month.",
+    conflictsWith: "positioning",
+    explanation: "OpenSEO is free to self-host.",
+  });
+  await testDb.db.insert(projectContextSections).values({
+    projectId: "project",
+    key: "positioning",
+    content: "Free and open source.",
+    updatedBy: "user",
+  });
+  await openAction("facts");
+  await testDb.db.insert(growthActionSources).values({
+    id: "statement-source",
+    projectId: "project",
+    actionId: "own",
+    kind: "brand_statement",
+    state: "open",
+    sourceKey: "statement:prompt:positioning",
+    label: "Positioning",
+    lastSeenAt: day(3),
+    brandStatementId: "statement",
+  });
+
+  const { nextStep } = await getAction("own");
+  expect(nextStep?.details).toMatchObject({
+    kind: "facts",
+    statement: { title: "OpenSEO costs $99 a month." },
+    answer: { observationId: "answer-1-0" },
+    sources: [{ url: "https://a.example/old" }],
+    conflictsWith: {
+      label: "Positioning",
+      content: "Free and open source.",
+    },
   });
 });
