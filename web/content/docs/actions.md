@@ -1,0 +1,140 @@
+---
+title: "Actions"
+description: "Keep, assign and finish the work your checks found, then see what changed in your AI visibility, search clicks and rankings after each action was done."
+---
+
+Actions collect what your checks found into one list of work: site audit issues, schema and content recommendations, and cited pages that name your competitors but not you. You keep the ones worth doing, assign them, do the work, and later compare the numbers from before and after.
+
+Open **Actions** in the sidebar, under Overview. The page has four tabs: **Review**, **Tasks**, **Issues** and **Impact**.
+
+## Before you start
+
+Run at least one check, or the list stays empty. The empty page offers **Run a site audit**, **Check schema markup** and **Track prompts**.
+
+Reading and organizing actions needs no API key and spends no credits. A few steps do cost something, and each one says so below. Writing an article or a message draft with a model needs an OpenRouter key on self-hosted installs.
+
+Actions come from several places, for example:
+
+- Content recommendations become Content, Optimize or Indexing actions.
+- Schema recommendations become Schema actions.
+- The newest completed site audit gives one Technical action per issue type and host, with up to 25 affected pages saved on it.
+- Topics you accept in the [content studio](/docs/content-studio#plan) get a Content or Optimize action.
+- Pages that AI answers cite, found to name a competitor but not you, become Outreach actions.
+
+You can also create actions yourself. The same problem on the same target is always one action, even when several sources report it. The list refreshes when you open it and once a day, and refreshing never spends credits.
+
+## Review
+
+New findings arrive as proposals in **Review**, grouped by theme with the best opportunity first. Each one has **Keep** and **Dismiss**. **Show evidence** explains why it ranks where it does: demand, gap, business value and confidence, plus the supporting rows. A factor with no data reads "neutral value used". The ranking follows fixed rules, not a model.
+
+To go through many at once, search or filter the list, then use **Keep all** or **Dismiss all** at the top. They act on the filtered list only, and dismissing asks you to confirm first. Each theme has the same pair of buttons.
+
+Keeping an action moves it to your task list as Open. Dismissing it hides it. A dismissed action comes back to Review if the problem it described was solved and then returns, or if its opportunity rises a level.
+
+## Tasks
+
+**Tasks** lists the work you kept. Change the status, assignee and due date right in the row, or open an action for its reason, steps, targets, history and evidence.
+
+An action moves through these statuses:
+
+- **Open**, then **In progress**, then **Done**.
+- **Measured** once its first impact comparison has results. See [Impact](#impact).
+- **Dismissed** and **No longer applies**. The second means the problem is gone and nobody dismissed it.
+
+Done, Measured and Dismissed actions can be reopened. The default list hides Dismissed actions, so pick that status to see them. The export menu saves every row that matches your filters as a CSV.
+
+Select **Create action** to add your own: a title, a type, and optionally a reason, steps, an assignee, a due date, and targets such as a tracked prompt, page URLs or keywords. If the same work already exists, OpenSEO opens it instead of making a copy. Text you edit on an action stays yours when the list refreshes. Only people in your organization can be assignees on hosted installs.
+
+## Issues
+
+**Issues** shows what your newest completed audit found for each host: the issue, its severity, how many pages it affects and which action covers it. Expand a row to see the first 100 affected pages, or open the full audit.
+
+## Next steps
+
+Open an action and its **Next step** panel offers the one thing to do next. Proposals have none until you keep them, and Other actions have none at all. What the step does depends on the type.
+
+| Type      | Next step                                                                         | Cost                                                                                         |
+| --------- | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Content   | **Start article** opens the writing wizard from the linked prompt, topic or title | Starting is free. Writing an article uses credits and one of your monthly articles on hosted |
+| Optimize  | **Optimize page** rewrites a page you target                                      | Same as Content                                                                              |
+| Technical | Lists the affected pages and **Re-check**                                         | Free                                                                                         |
+| Schema    | **Open in Schema** or **Generate markup**, then **Re-check**                      | Free. Hosted may use credits when a page needs JavaScript rendering                          |
+| Indexing  | **Submit for indexing**                                                           | Free                                                                                         |
+| Facts     | Shows your statement next to the closest stored answer that names your brand      | Free                                                                                         |
+| Outreach  | A message you copy and send                                                       | Template is free, a model draft is paid                                                      |
+
+Starting a Content, Optimize or Indexing step moves an Open action to In progress. Without a model key the article buttons are disabled, with a link to set one up.
+
+### Technical re-check
+
+**Re-check** fetches the affected pages again, up to 50, in the background. If every page passes, the action becomes Done. If some still fail you see "Still detected on N pages" and the status stays as it was. It also stays when a page can't be read, and the panel says why. A page that now redirects or needs JavaScript counts as unreadable, except that for a broken or error page a redirect to a working page counts as fixed.
+
+A re-check can confirm missing or badly sized titles and meta descriptions, H1 and heading problems, thin content, images without alt text, noindex and canonical problems, and broken or error pages. It cannot confirm other issue types, actions with more than 50 pages, or an audit that had to render JavaScript. For those you see "A single page check can't confirm this one. Fix it, then run a new site audit."
+
+### Schema
+
+Marking a Schema action done means the markup is deployed and waiting for a check, and it starts no check. That differs from **Mark deployed** on the Schema page, which re-checks the page at once. To confirm a Schema action, use its **Re-check**, which asks "Re-check this page?" first.
+
+### Indexing
+
+**Submit for indexing** lists every URL before sending, up to 25 at a time. It uses IndexNow, which Bing and others read and Google does not, and inspects published articles in Search Console. See [Content Studio](/docs/content-studio#publish-and-index).
+
+### Outreach
+
+An Outreach action appears when AI answers cite a listicle or directory page that names one of your tracked competitors and leaves you out. The panel shows the page, the competitors, the answers that cite it and a message to send to the page's owner.
+
+The message starts from a template, in Polish for Polish projects and English otherwise. Edit it, then **Save draft** or **Copy message**. OpenSEO never sends the message for you.
+
+**Write a draft with a model** is optional and costs credits. The confirmation shows the upper cost, a few cents or up to 80 credits on hosted, and says the new draft replaces the current one. You pay for what the call uses, even if the result is unusable, and it is not retried. The model sees your brand, the page's URL, title and domain, your competitors and your business overview. It does not see the page's text. Without model access you get "A model key is needed for a written draft. The template above works without one."
+
+Which pages count as Outreach candidates comes from the brand check. It reads each cited page for your brand name and links. See [Brand check for cited pages](/docs/ai-visibility#brand-check-for-cited-pages).
+
+## What happens automatically
+
+OpenSEO closes actions that solve themselves, but only when the data shows the problem is gone.
+
+- A proposal whose problem is gone becomes **No longer applies**.
+- An action you kept becomes Done, labelled "Resolved automatically", when the work shows up: the article was published, the URL was submitted or indexed, the revision was published, or a later check finds your brand on the cited page.
+- A kept action is not completed just because a source stopped reporting it. It shows "No longer reported" and waits for you. An audit only counts as proof when it read the whole site, so an audit that stopped early or hit blocked or failing pages proves nothing.
+- A Done or Measured action returns to Open if its problem was truly solved and then found again.
+- Dismissing or finishing a content or schema action here updates the matching recommendation, and the other way round.
+- If no answer cites an Outreach page for 90 days, an unkept proposal is withdrawn. A kept one stays.
+
+## Impact
+
+When an action becomes Done, OpenSEO records where its target stood that day, so you can compare later. The target is a tracked prompt, a page or a keyword, and an action without one has nothing to measure.
+
+**Impact** compares equal periods before and after the completion day, at checkpoints of 2, 4 and 8 weeks. Take a page you fixed on 3 March. The 4-week checkpoint compares the 28 days ending 3 March with the 28 days after it. OpenSEO fills it in one day after the window closes for prompts and keywords, and four days after for pages, because Search Console data arrives late. The checks run daily, spend no credits and start no paid collection.
+
+What gets compared depends on the target:
+
+| Target  | Compared                                        | Needs                                                                                   |
+| ------- | ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Prompt  | AI citation rate and AI visibility              | At least 3 answers on each side, only from AI engines that answered in both periods     |
+| Page    | Search clicks, impressions and average position | Search Console connected, and at least 50 impressions on one side                       |
+| Keyword | Tracked rank                                    | At least one rank check on each side, in the rank tracker for your project's own domain |
+
+Each checkpoint is Pending until its due date, then Compared or Not enough data. A Not enough data row says why, for example "Too few search impressions" or "Search Console not connected or not reachable". The first Compared checkpoint moves an action from Done to Measured. If you reopen and finish an action again, new starting values are recorded and the old ones show as "Earlier completion".
+
+Reading the numbers:
+
+- Missing values read "no data", "not found" or "no impressions", never 0. A Compared row can still lack a change figure.
+- Lower is better for position and rank.
+- "provisional" marks Search Console starting values from a completion day under 3 days old.
+- A page checkpoint due while Search Console is not connected closes for good, and connecting later does not reopen it. Other Search Console failures retry daily for a week.
+- The change shown is the change after the action, over equal periods. Other changes, such as seasonality, a core update or another page edit, can move the same numbers, so the figure doesn't prove that the action caused the change.
+
+## Use it from an AI assistant
+
+Your assistant can list and read actions, create and update them, run a next step and read Impact. See [MCP tools](/docs/mcp-tools). It can save an Outreach draft you wrote together, but it cannot run the paid model draft or the brand check.
+
+## Self-hosting
+
+The page itself works without keys. Writing articles and model drafts need `OPENROUTER_API_KEY` and are billed to your own provider account. Model drafts are unavailable with a custom `OPENROUTER_BASE_URL`, because OpenSEO can't cap the price there. On Every App, the gateway's model access replaces the key. The checks that feed the list, such as prompt tracking and rank tracking, need their own keys. Impact for pages needs Search Console.
+
+## Related pages
+
+- [Content Studio](/docs/content-studio)
+- [AI visibility](/docs/ai-visibility)
+- [Schema markup](/docs/schema-markup)
+- [Site audits](/docs/site-audits)

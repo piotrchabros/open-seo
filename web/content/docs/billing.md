@@ -40,6 +40,8 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - Tagging of documents in the [knowledge base](/docs/knowledge-base), billed as used
 - Writing and optimizing articles in the [content studio](/docs/content-studio), billed as used
 - Rendering JavaScript-only pages in [AI readiness](/docs/ai-readiness) audits, billed as used
+- Building [content topics](/docs/content-studio#topics), billed as used
+- Outreach drafts written by a model in [Actions](/docs/actions#outreach), billed as used
 
 **Uses no credits:**
 
@@ -51,6 +53,7 @@ Credits pay for new data you look up. Each lookup costs what the data costs Open
 - [AI traffic](/docs/ai-traffic) and [AI ads](/docs/ai-ads)
 - [AI readiness](/docs/ai-readiness) audits, apart from rendering JavaScript-only pages
 - Reading saved metrics in [AI visibility](/docs/ai-visibility)
+- Reading [actions](/docs/actions), their impact and the content plan
 
 Running the same lookup again soon after is free, because the result is reused within the same project. Keyword research and Prompt Research results are reused for 24 hours, SERPs and domain data for 12 hours, backlinks for 6 hours, and Prompt Explorer answers for 7 days.
 

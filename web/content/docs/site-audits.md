@@ -56,7 +56,7 @@ The results page lists the paths an audit skipped.
 
 Use **Export** to send results to Google Sheets, download a CSV, or download JSON.
 
-Past audits are listed under **Previous Audits**. Click **View** to open one. To check your fixes, start a new audit; there's no re-run button.
+Past audits are listed under **Previous Audits**. Click **View** to open one. To check your fixes, start a new audit; there's no re-run button. Some page issues can also be re-checked from [Actions](/docs/actions#next-steps) without a new audit.
 
 ## When an audit looks wrong
 
