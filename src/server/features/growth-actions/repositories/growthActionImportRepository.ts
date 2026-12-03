@@ -1,22 +1,51 @@
 import {
   and,
+  asc,
   countDistinct,
   desc,
   eq,
+  getTableColumns,
   inArray,
   isNotNull,
   lte,
+  ne,
+  or,
   sql,
 } from "drizzle-orm";
 import { chunk } from "remeda";
 import { db } from "@/db";
-import { auditIssues, auditPages, audits } from "@/db/schema";
+import {
+  aiPrompts,
+  auditIssues,
+  auditPages,
+  audits,
+  contentItems,
+  contentRecommendations,
+  growthActionSources,
+  schemaRecommendations,
+} from "@/db/schema";
 import { AuditStatus } from "@/shared/audit-status";
 
 // D1 caps bound parameters at ~100 per statement, so audit id lists are split.
 const IDS_PER_STATEMENT = 90;
 // Pages kept per (audit, issue type) as the action's targets.
 const PAGES_PER_ISSUE = 25;
+
+// Sources the importer already knows. A subquery, so the list never travels as
+// bound parameters.
+function knownSourceIds(
+  projectId: string,
+  column:
+    | typeof growthActionSources.contentRecommendationId
+    | typeof growthActionSources.schemaRecommendationId,
+) {
+  return db
+    .select({ id: column })
+    .from(growthActionSources)
+    .where(
+      and(eq(growthActionSources.projectId, projectId), isNotNull(column)),
+    );
+}
 
 // Completed audits of the project, narrowed to the requested ids and
 // project-scoped, so an id from another project matches nothing.
@@ -26,6 +55,69 @@ function inProjectAudits(projectId: string, auditIds: string[]) {
 
 /** Reads the growth-action importer needs, each scoped to one project. */
 export const GrowthActionImportRepository = {
+  /** Open or user-closed recommendations, plus any already stored as a source. */
+  listContentFindings(projectId: string) {
+    return db
+      .select({
+        ...getTableColumns(contentRecommendations),
+        promptText: aiPrompts.text,
+        promptTopic: aiPrompts.topic,
+        itemStatus: contentItems.status,
+        itemIndexState: contentItems.indexState,
+        itemTitle: contentItems.title,
+        itemPublicationUrl: contentItems.publicationUrl,
+      })
+      .from(contentRecommendations)
+      .leftJoin(aiPrompts, eq(aiPrompts.id, contentRecommendations.promptId))
+      .leftJoin(
+        contentItems,
+        eq(contentItems.id, contentRecommendations.contentItemId),
+      )
+      .where(
+        and(
+          eq(contentRecommendations.projectId, projectId),
+          or(
+            ne(contentRecommendations.status, "done"),
+            eq(contentRecommendations.closedByUser, true),
+            inArray(
+              contentRecommendations.id,
+              knownSourceIds(
+                projectId,
+                growthActionSources.contentRecommendationId,
+              ),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(contentRecommendations.id));
+  },
+
+  /** Unresolved recommendations, plus any already stored as a source. */
+  listSchemaFindings(projectId: string) {
+    const { generatedMarkup: _generatedMarkup, ...columns } = getTableColumns(
+      schemaRecommendations,
+    );
+    return db
+      .select(columns)
+      .from(schemaRecommendations)
+      .where(
+        and(
+          eq(schemaRecommendations.projectId, projectId),
+          or(
+            ne(schemaRecommendations.stage, "resolved"),
+            inArray(
+              schemaRecommendations.id,
+              knownSourceIds(
+                projectId,
+                growthActionSources.schemaRecommendationId,
+              ),
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(schemaRecommendations.id));
+  },
+
   listCompletedAudits(projectId: string) {
     return db
       .select({
@@ -121,6 +213,35 @@ export const GrowthActionImportRepository = {
             auditPages.auditId,
             auditPages.fetchClass,
             auditPages.statusCode,
+          ),
+      ),
+    );
+    return rows.flat();
+  },
+
+  /** Only crawled pages that redirect or point their canonical elsewhere. */
+  async listUrlMoves(projectId: string, auditIds: string[]) {
+    const rows = await Promise.all(
+      chunk(auditIds, IDS_PER_STATEMENT).map((part) =>
+        db
+          .select({
+            url: auditPages.url,
+            redirectUrl: auditPages.redirectUrl,
+            canonicalUrl: auditPages.canonicalUrl,
+          })
+          .from(auditPages)
+          .innerJoin(audits, eq(audits.id, auditPages.auditId))
+          .where(
+            and(
+              inProjectAudits(projectId, part),
+              or(
+                isNotNull(auditPages.redirectUrl),
+                and(
+                  isNotNull(auditPages.canonicalUrl),
+                  ne(auditPages.canonicalUrl, auditPages.url),
+                ),
+              ),
+            ),
           ),
       ),
     );

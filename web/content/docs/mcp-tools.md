@@ -42,6 +42,7 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Run a [brand analysis](/docs/brand-analysis) (uses credits and counts against your monthly allowance) and read a saved one (free, no credits).
 - List [knowledge base](/docs/knowledge-base) documents and add text or URL documents. Listing is free; automatic tagging of added documents uses credits.
 - Create, rename, move (between the shared and project base), trash and restore knowledge catalogs. File upload stays in the app.
+- List the growth actions OpenSEO suggests for a project, filtered by type, status or theme, and read one in full with its reason, steps and history (free, no credits).
 - List [content studio](/docs/content-studio) recommendations and articles, and read an article's status, citation count and latest Markdown (free, no credits).
 - Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
 - Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).

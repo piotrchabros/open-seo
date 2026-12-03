@@ -47,6 +47,10 @@ import {
   runAiReadinessAuditTool,
 } from "@/server/mcp/tools/ai-readiness-tools";
 import {
+  getActionTool,
+  listActionsTool,
+} from "@/server/mcp/tools/growth-action-tools";
+import {
   generateArticleTool,
   getContentItemTool,
   getContentRecommendationsTool,
@@ -417,6 +421,8 @@ export function registerOpenSeoTools(
   register(manageKnowledgeCatalogsTool);
   register(loadSourceDomainMetricsTool);
   register(listContentItemsTool);
+  register(listActionsTool);
+  register(getActionTool);
 }
 
 export function createOpenSeoMcpServer(

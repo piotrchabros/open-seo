@@ -109,9 +109,9 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
   - Value `V = 0.40·D + 0.30·G + 0.30·B`. Opportunity value `O = V × (0.6 + 0.4·C)`. High ≥ 0.60, Medium ≥ 0.35, Low below. Score `= round(100 × O × E)` with E: small 1.00, medium 0.85, large 0.70.
   - Order is score descending, O descending, effort ascending, `dedupe_key` ascending. Values are absolute, never percentiles. No clock and no random value inside the module.
   - Tests: the same input gives the same order twice; a missing factor does not give score 0 and lowers confidence; each of demand, gap, business and confidence raises the score, and a larger effort lowers it; `opportunityRose` needs at least one full level.
-- [ ] T003 [P] (A1) Create `actionUrlKey(url): string | null` and one `actionKey…` function per row below in `src/shared/action-keys.ts`, with tests in `src/shared/action-keys.test.ts`. These are the only places that build `dedupe_key`. Implements FR-204, FR-213, SC-007 and R1. Depends on nothing.
+- [x] T003 [P] (A1) Create `actionUrlKey(url): string | null` and one `actionKey…` function per row below in `src/shared/action-keys.ts`, with tests in `src/shared/action-keys.test.ts`. These are the only places that build `dedupe_key`. Implements FR-204, FR-213, SC-007 and R1. Depends on nothing.
   - content rec `write`; AI gap; visibility drop without an own page: type Content, key `content:prompt:<promptId>`
-  - content rec `publish`: type Content, key the action whose `content_item_id` is the item; else `content:prompt:<promptId>`; else `content:item:<itemId>`
+  - content rec `publish`: type Content, key the action whose `content_item_id` is the item; else `content:prompt:<promptId>`; else `content:item:<itemId>`. A revision, or a second article when the prompt's action is already linked to another item, uses `content:item:<itemId>` in place of the prompt key, so it never reopens a finished article's action
   - new-page topic: type Content, key `content:topic:<topicId>`
   - content rec `optimize`; positions 4–20; click, position or visibility drop on a page; optimize topic: type Optimize, key `optimize:page:<urlKey>`; without a URL, `optimize:item:<itemId>`
   - content rec `index`: type Indexing, key `indexing:page:<urlKey>`; without a URL, `indexing:item:<itemId>`
@@ -243,7 +243,7 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
   - Test: a row a person closed stays closed over a refresh, and it reopens after the problem vanished in one refresh and returned in the next.
 - [x] T006 [P] (A1) In the "recommend" step of `src/server/features/schema-markup/services/schemaCheckJob.ts`, move a dismissed recommendation whose targets now pass to `resolved`, so a later failure creates a new row with the same action key. Add one test in `src/server/features/schema-markup/services/SchemaMarkupService.test.ts`. Implements FR-107, FR-210 and R4. Depends on nothing.
   - A dismissed recommendation that still fails stays in `blocked`. One whose page was not checked stays as it is.
-- [ ] T007 (A1) Implement `importFindings(projectId): Promise<ActionCandidate[]>` in `src/server/features/growth-actions/services/importFindings.ts` with its reads in `src/server/features/growth-actions/repositories/growthActionImportRepository.ts`. Implements FR-104, FR-204, FR-207, FR-212, FR-213, FR-214, SC-003 and R1, R4, R5, R6. Depends on T004, T002, T003.
+- [x] T007 (A1) Implement `importFindings(projectId): Promise<ActionCandidate[]>` in `src/server/features/growth-actions/services/importFindings.ts` with its reads in `src/server/features/growth-actions/repositories/growthActionImportRepository.ts`. Implements FR-104, FR-204, FR-207, FR-212, FR-213, FR-214, SC-003 and R1, R4, R5, R6. Depends on T004, T002, T003.
   - `type ActionCandidate = { dedupeKey; type; theme; title; reason; steps; effort; factors; smallSample; contentItemId?; sources: CandidateSource[]; targets: CandidateTarget[]; evidence: CandidateEvidence[] }`. Every candidate has at least one evidence row.
   - **Type mapping**: write and publish → `content`; optimize → `optimize`; index → `indexing`; schema → `schema`; audit issue → `technical`; sponsor → `other` with no purchase step.
   - **Source state** per row: `open` still reported; `closed` closed by a person; `resolved` the problem is gone; `withdrawn` no longer reported but not solved. "Removed" is derived from a null foreign key.
@@ -283,7 +283,7 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
   - **Still detected** is derived, never a status: status is `done` or `measured`, a source is `open`, `detected_at` is later than `done_at`, and `problem_resolved_at` is null.
   - `text_edited_at` freezes title, theme, reason and steps. `rating_edited_at` freezes opportunity and effort. System level, score, factors, evidence and targets keep refreshing.
   - Performance target: an actions list including this sync answers in under 2 s for 1,000 actions and an audit with 10,000 issue rows.
-- [ ] T010 (A1) Add the state-table tests in `src/server/features/growth-actions/services/syncActions.test.ts` on `createTestDb`, through `syncActions`. Covers FR-107, FR-204, FR-211, FR-212, SC-007 and SC-008. Depends on T009.
+- [x] T010 (A1) Add the state-table tests in `src/server/features/growth-actions/services/syncActions.test.ts` on `createTestDb`, through `syncActions`. Covers FR-107, FR-204, FR-211, FR-212, SC-007 and SC-008. Depends on T009.
   - One table-driven test over source state × action status that checks the resulting status and event.
   - The same finding from two sources is one action with two sources, and a second sync adds nothing.
   - 200 pages with one issue give one action with a count of 200 and 25 targets.
@@ -312,19 +312,19 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
 
 T024 (account deletion for the new user-id columns) is part of this PR. Its line stays under PR A2 only to keep the ids in order. Do it after T004 and before A1 is opened.
 
-- [ ] T013 [US1] (A1) Implement the read-only next-step builder in `src/server/features/growth-actions/services/actionSteps.ts`. It returns `{ kind, tool, effect, requiresConfirmation }` per action type. Implements FR-215 and R7. Depends on T009.
+- [x] T013 [US1] (A1) Implement the read-only next-step builder in `src/server/features/growth-actions/services/actionSteps.ts`. It returns `{ kind, tool, effect, requiresConfirmation }` per action type. Implements FR-215 and R7. Depends on T009.
   - Content names `generate_article` and Optimize names `optimize_content` when the action is ready to start content. Other has no step. `tool` may only name a tool that is registered, so Technical, Schema and Indexing return `tool: null` until T048.
-- [ ] T014 [US1] (A1) Implement the reads `listActions`, `getAction` and `getIssues` in `src/server/features/growth-actions/services/GrowthActionService.ts`. Each calls `syncActions` first. Implements FR-004, FR-007, FR-112, FR-207, FR-221 and R2, R10. Depends on T013, T008.
+- [x] T014 [US1] (A1) Implement the reads `listActions`, `getAction` and `getIssues` in `src/server/features/growth-actions/services/GrowthActionService.ts`. Each calls `syncActions` first. Implements FR-004, FR-007, FR-112, FR-207, FR-221 and R2, R10. Depends on T013, T008.
   - Review: themes ordered by their best action, then theme name. Within a theme: opportunity (High first), score descending, effort ascending, `dedupe_key`. Tasks: score descending, opportunity, effort ascending, `dedupe_key`. A null score sorts last.
   - The detail has sources with their state, evidence with date or period and provenance, targets, events, factors and the derived "removed" and "still detected" flags. Evidence is "removed" when `kind = 'answer'` with a null `observation_id`, or `kind = 'finding'` whose source row lost its reference.
   - `getIssues` ships only with a consumer. If `list_actions` does not use it, add it in T032.
-- [ ] T015 [US1] (A1) Add `list_actions` and `get_action` in `src/server/mcp/tools/growth-action-tools.ts` and register them in `src/server/mcp/server.ts`. Implements FR-206, SC-012 and R21. Depends on T014.
+- [x] T015 [US1] (A1) Add `list_actions` and `get_action` in `src/server/mcp/tools/growth-action-tools.ts` and register them in `src/server/mcp/server.ts`. Implements FR-206, SC-012 and R21. Depends on T014.
   - **`list_actions`**. Inputs beyond `projectId`: `view?, type?, status?, theme?, q?, limit?, cursor?`. Output: rows and counts. Annotations: readOnly. Billing: free. Confirmation: none.
   - **`get_action`**. Inputs beyond `projectId`: `actionId`. Output: full action, with `nextStep {kind, tool, effect, requiresConfirmation}` and `baseline` (see notes). Annotations: readOnly. Billing: free. Confirmation: none.
     - `nextStep` names the tool to use next. For an action that is ready to start content, it names `generate_article` or `optimize_content`. `nextStep.tool` names only a registered tool. Technical, Schema and Indexing return null until `run_action_step` ships in A4. `baseline` is added in A2 and is `{ doneAt, searchFinalizedAt, values[{ targetLabel, metric, weeks, beforeValue, beforeSample }] } | null`. It is null until the action is done and its baseline is captured. After-values, `measured` and impact come in D1; A2 ships no checkpoint code. The same shape is returned by `getGrowthAction` in A3.
 - [x] T016 [US1] (A1) Add `syncDueActions` to `src/server/features/growth-actions/services/syncActions.ts` and append it to `JOBS` in `src/server/maintenance/dailyMaintenance.ts`. Implements FR-107, FR-212 and R2. Depends on T009.
   - It covers projects with at least one action whose status is not `proposed` or `no_longer_applies`, oldest `actions_synced_at` first, within a 60 s budget, with actor `system`. One failing project does not stop the rest. It calls no provider. Add one test: a project with only proposals is not visited, and the oldest project goes first.
-- [ ] T017 [US1] (A1) Bump the patch version once in `plugins/openseo/.claude-plugin/plugin.json`, `plugins/openseo/.codex-plugin/plugin.json` and `plugins/openseo/.cursor-plugin/plugin.json` for `list_actions` and `get_action` (R22). Depends on T015.
+- [x] T017 [US1] (A1) Bump the patch version once in `plugins/openseo/.claude-plugin/plugin.json`, `plugins/openseo/.codex-plugin/plugin.json` and `plugins/openseo/.cursor-plugin/plugin.json` for `list_actions` and `get_action` (R22). Depends on T015.
 
 ### PR A2: status, edits, write-through and the US9 base
 

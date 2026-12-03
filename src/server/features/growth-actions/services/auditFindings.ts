@@ -20,7 +20,7 @@ import type {
 import type { EffortLevel } from "@/types/schemas/growthActions";
 
 export const MAX_TARGETS = 25;
-const KEY_PAGE_BUSINESS = 0.8;
+export const KEY_PAGE_BUSINESS = 0.8;
 const SEVERITY_GAP: Record<IssueSeverity, number> = {
   critical: 1,
   warning: 0.6,
@@ -93,7 +93,7 @@ export function auditHost(startUrl: string): string | null {
   }
 }
 
-const clamp = (n: number) => Math.min(1, Math.max(0, n));
+export const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 function isSeverity(value: string): value is IssueSeverity {
   return value in ISSUE_SEVERITY_ORDER;

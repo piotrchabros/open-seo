@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export const GROWTH_ACTION_TYPES = [
   "content",
   "optimize",
@@ -99,3 +101,12 @@ export type ActionSourceState = (typeof ACTION_SOURCE_STATES)[number];
 export type ActionTargetKind = (typeof ACTION_TARGET_KINDS)[number];
 export type ActionActorKind = (typeof ACTION_ACTOR_KINDS)[number];
 export type ActionEventReason = (typeof ACTION_EVENT_REASONS)[number];
+
+export const growthActionListSchema = z.object({
+  projectId: z.string().min(1),
+  view: z.enum(["review", "tasks"]).optional(),
+  type: z.enum(GROWTH_ACTION_TYPES).optional(),
+  status: z.enum(GROWTH_ACTION_STATUSES).optional(),
+  theme: z.string().min(1).optional(),
+  q: z.string().min(1).optional(),
+});

@@ -35,7 +35,7 @@ All of these were read in the repository.
 | Finding | Type | Key |
 |---|---|---|
 | content rec `write`; AI gap; visibility drop without an own page | Content | `content:prompt:<promptId>` |
-| content rec `publish` | Content | the action whose `content_item_id` is the item; else `content:prompt:<promptId>`; else `content:item:<itemId>` |
+| content rec `publish` | Content | the action whose `content_item_id` is the item; else `content:prompt:<promptId>`; else `content:item:<itemId>`. A revision, or a second article when the prompt's action is already linked to another item, uses `content:item:<itemId>` in place of the prompt key, so it never reopens a finished article's action. |
 | new-page topic | Content | `content:topic:<topicId>` |
 | content rec `optimize`; positions 4–20; click, position or visibility drop on a page; optimize topic | Optimize | `optimize:page:<urlKey>`; without a URL, `optimize:item:<itemId>` |
 | content rec `index` | Indexing | `indexing:page:<urlKey>`; without a URL, `indexing:item:<itemId>` |
@@ -123,7 +123,7 @@ Content rules:
 |---|---|---|
 | write, publish | the linked item is `published` or `tracked` | any other closure. If an item exists and is unpublished, a kept action moves to `in_progress` with `content_item_id` set. |
 | index | item is `submitted` or `indexed` | otherwise |
-| optimize | a published revision exists, or the page is cited | otherwise |
+| optimize | a published revision exists, or the page is cited | otherwise. An unpublished revision is claimed the same way. |
 | sponsor | never | candidate gone |
 
 Schema: `generate`/`deploy` = open; `recheck` = closed; `resolved` = resolved; `dismissed` = closed.
