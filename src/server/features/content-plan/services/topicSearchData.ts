@@ -11,10 +11,21 @@ import {
 import { normalizeKeyword } from "@/server/features/keywords/services/research/helpers";
 import { actionUrlKey } from "@/shared/action-keys";
 
+// Search Console reports a day about three days late.
+const SEARCH_LAG_DAYS = 3;
 const QUERY_ROWS = 1000;
 const PAGE_ROWS = 25_000;
+const DAY_MS = 86_400_000;
 
-type Window = { from: string; to: string };
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/** The `days` UTC days that end `SEARCH_LAG_DAYS` before `now`. */
+export function searchWindow(days: number, now = new Date()) {
+  const to = Date.parse(day(now.getTime())) - SEARCH_LAG_DAYS * DAY_MS;
+  return { from: day(to - (days - 1) * DAY_MS), to: day(to) };
+}
+
+type Window = ReturnType<typeof searchWindow>;
 type Totals = { clicks: number; impressions: number; positions: number };
 
 function sumRows(rows: Totals[]): Totals {

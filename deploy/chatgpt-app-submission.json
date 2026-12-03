@@ -812,6 +812,30 @@
         "destructive_justification": "Only reads actions; refreshing derived action state never deletes or overwrites user-authored data."
       }
     },
+    "build_content_topics": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Stores a content topic build for the project and starts a background job that spends credits only after the caller passes the confirmed maxCostUsd.",
+        "open_world_justification": "Operates only on private OpenSEO state and private provider data and cannot change publicly visible internet state.",
+        "destructive_justification": "Adds topics and keyword data and never deletes or overwrites user-authored data."
+      }
+    },
+    "get_content_topics": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Reads content topics to the caller and changes nothing.",
+        "open_world_justification": "Operates only on private OpenSEO state and private provider data and cannot change publicly visible internet state.",
+        "destructive_justification": "Only reads topics."
+      }
+    },
     "get_action": {
       "annotations": {
         "readOnlyHint": true,

@@ -122,6 +122,9 @@ async function openAiBlockedHere(): Promise<boolean> {
   return OPENAI_BLOCKED_COUNTRIES.includes(egressCountry);
 }
 
+/** USD per 1M tokens; OpenRouter refuses providers priced above it. */
+type MaxPrice = { prompt: number; completion: number };
+
 /**
  * Returns the AI SDK LanguageModel for the chat agent. `usage: { include: true }`
  * turns on OpenRouter usage accounting so each response carries its real USD
@@ -141,6 +144,7 @@ export function buildChatAgentModel(
   access: OpenRouterAccess,
   modelId?: string,
   reasoningEffort: "max" | "low" = "max",
+  maxPrice?: MaxPrice,
 ): LanguageModelV3 {
   const model = modelId ?? DEFAULT_CHAT_AGENT_MODEL;
   const openrouter =
@@ -151,14 +155,19 @@ export function buildChatAgentModel(
           baseURL: GATEWAY_BASE_URL,
           fetch: access.gatewayFetch,
         });
-  const primary = openRouterModel(openrouter, model, reasoningEffort);
+  const primary = openRouterModel(openrouter, model, reasoningEffort, maxPrice);
   // The MiniMax fallback is an OpenRouter slug; another provider may not have it.
   if (!model.startsWith("openai/") || ("apiKey" in access && access.baseURL)) {
     return primary;
   }
   // Where OpenRouter would reject OpenAI, pick MiniMax M3 before the request.
   // The country lookup is async and getModel() is sync, so it runs per call.
-  const fallback = openRouterModel(openrouter, MINIMAX_M3, reasoningEffort);
+  const fallback = openRouterModel(
+    openrouter,
+    MINIMAX_M3,
+    reasoningEffort,
+    maxPrice,
+  );
   const pick = async () => ((await openAiBlockedHere()) ? fallback : primary);
   return wrapLanguageModel({
     model: primary,
@@ -174,6 +183,7 @@ function openRouterModel(
   openrouter: OpenRouterProvider,
   model: string,
   reasoningEffort: "max" | "low",
+  maxPrice?: MaxPrice,
 ): LanguageModelV3 {
   // MiniMax M3 (env override or OpenAI fallback): `provider.order` prefers
   // Together, then Atlas Cloud (fp8); `zdr: true` restricts routing to Zero-Data-
@@ -191,6 +201,7 @@ function openRouterModel(
         order: ["together", "atlas-cloud/fp8"],
         zdr: true,
         allow_fallbacks: true,
+        max_price: maxPrice,
       },
     });
   }
@@ -198,5 +209,7 @@ function openRouterModel(
   return openrouter(model, {
     usage: { include: true },
     extraBody: { reasoning: { effort: reasoningEffort } },
+    // A hard ceiling: OpenRouter routes only to providers at or under it.
+    ...(maxPrice && { provider: { max_price: maxPrice } }),
   });
 }

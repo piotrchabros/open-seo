@@ -66,3 +66,23 @@ it("stays on OpenAI when the country lookup fails", async () => {
     }),
   ).toBe("openai/gpt-5.6-luna");
 });
+
+// The cost estimate of a topic build relies on this ceiling.
+it.each([
+  // A non-fallback id, so no country lookup runs first.
+  { model: "anthropic/claude", provider: {} },
+  { model: "minimax/minimax-m3", provider: { zdr: true } },
+])("sends max_price to $model", async ({ model, provider }) => {
+  const fetchMock = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(completion());
+  const maxPrice = { prompt: 2.5, completion: 10 };
+  const { buildChatAgentModel } = await import("./openrouter");
+  await generateText({
+    model: buildChatAgentModel({ apiKey: "key" }, model, "low", maxPrice),
+    prompt: "hi",
+  });
+  expect(
+    JSON.parse(z.string().parse(fetchMock.mock.calls[0]?.[1]?.body)),
+  ).toMatchObject({ provider: { ...provider, max_price: maxPrice } });
+});

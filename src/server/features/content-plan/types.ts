@@ -5,9 +5,12 @@ import type {
   contentTopics,
 } from "@/db/schema";
 import type { KeywordIntent, MonthlySearch } from "@/types/keywords";
-import type { KeywordSource } from "@/types/schemas/contentPlan";
+import type {
+  KeywordSource,
+  TopicBuildEstimate,
+} from "@/types/schemas/contentPlan";
 
-export type Market = { locationCode: number; languageCode: string };
+export type Market = TopicBuildEstimate["market"];
 
 export type StoredTopic = typeof contentTopics.$inferSelect;
 
