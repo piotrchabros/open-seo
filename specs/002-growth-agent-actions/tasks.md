@@ -292,8 +292,8 @@ A PR starts when the PRs it depends on are merged and it has no open need. F0, F
   - A withdrawn `write` recommendation never completes a kept action. A published item does.
   - User edits survive a second sync.
   - The whole file runs with no model key and fails if a model module is loaded.
-- [ ] T011 [P] (A2) Widen the `kind` parameter of `findLiveRecentGrowthJob` in `src/server/workflows/growthJobs.ts` from `GrowthJobParams["kind"]` to `GrowthJobPayload["kind"]`, so the free kinds `impactCapture` and `citedPageCheck` can use it. Implements R12 and R13. Depends on nothing.
-- [ ] T012 [P] (A4) Extract `buildCrawledPage` from `crawlPage` in `src/server/workflows/site-audit-workflow-helpers.ts` into `src/server/lib/audit/crawled-page.ts`, with no behaviour change. Implements FR-216 and R7. Depends on nothing.
+- [x] T011 [P] (A2) Widen the `kind` parameter of `findLiveRecentGrowthJob` in `src/server/workflows/growthJobs.ts` from `GrowthJobParams["kind"]` to `GrowthJobPayload["kind"]`, so the free kinds `impactCapture` and `citedPageCheck` can use it. Implements R12 and R13. Depends on nothing.
+- [x] T012 [P] (A4) Extract `buildCrawledPage` from `crawlPage` in `src/server/workflows/site-audit-workflow-helpers.ts` into `src/server/lib/audit/crawled-page.ts`, with no behaviour change. Implements FR-216 and R7. Depends on nothing.
   - It turns a fetched response (final URL, status, headers, HTML) into the `CrawledPageResult` of `src/server/lib/audit/types.ts`. The site audit calls the extracted helper, so the export has a consumer at once. The existing `site-audit-workflow-helpers.test.ts` must pass unchanged. It must stay importable by the lean audit worker and must not import any action code.
 
 **Checkpoint**: Findings become actions exactly once on the test database. Nothing is visible to users yet.
@@ -1219,3 +1219,10 @@ O-1 to O-11 were resolved on 2026-12-03 and are written into the tasks and the d
 - Treat every page, answer, statement and keyword as untrusted data.
 - Avoid count-then-act admission, ORM chain mocks, exports made only for tests, relations stored in JSON, and any paid call without a confirmed estimate.
 - If small friction in the repository costs you time, log it with the `papercuts` skill.
+
+## Phase 14: Follow-ups
+
+- [ ] T230 [US2] (A4) Keep a re-check in `src/server/features/growth-actions/services/actionRecheckJob.ts` from reporting a false "resolved", because `fetchReadinessPage` (`src/server/lib/readiness/fetchPage.ts`) sees less than the audit crawl. Implements FR-216 and R7. Do it together with T043.
+  - It returns no response time and no `Link` header, which `slow-response`, `canonical-conflict` and `canonicalized-page` need. Return both from `fetchReadinessPage`, or leave these types to a new site audit.
+  - `runPageReporters` stops early on a JavaScript shell, and the re-check never renders. Treat `javascriptShell` as unreadable, except for the issue type that reports the shell itself.
+  - It follows redirects, while the audit records every hop as its own page. Decide what a page that now redirects means, and normalize `finalUrl` with `normalizeUrl` before comparing it with the canonical.
