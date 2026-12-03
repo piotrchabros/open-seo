@@ -48,25 +48,30 @@ const customer = {
 it.each([
   ["a reported cost", { openrouter: { usage: { cost: 0.01 } } }, 0.01],
   ["no reported cost", { openrouter: { usage: {} } }, GROUPING_CALL_MAX_USD],
-])("on hosted, %s is billed exactly once", async (_name, providerMetadata, expected) => {
-  type OnStepFinish = (step: { providerMetadata: unknown }) => Promise<void>;
-  // The real SDK swallows what onStepFinish throws.
-  generateText.mockImplementation(
-    async ({ onStepFinish }: { onStepFinish: OnStepFinish }) => {
-      await onStepFinish({ providerMetadata }).catch(() => {});
-      return { output: { topics: [], offOfferIds: [] } };
-    },
-  );
+])(
+  "on hosted, %s is billed exactly once",
+  async (_name, providerMetadata, expected) => {
+    type OnStepFinish = (step: { providerMetadata: unknown }) => Promise<void>;
+    // The real SDK swallows what onStepFinish throws.
+    generateText.mockImplementation(
+      async ({ onStepFinish }: { onStepFinish: OnStepFinish }) => {
+        await onStepFinish({ providerMetadata }).catch(() => {});
+        return { output: { topics: [], offOfferIds: [] } };
+      },
+    );
 
-  const result = await groupKeywordsWithModel({
-    customer,
-    projectId: "project",
-    offer: "offer",
-    topics: [],
-    keywords: [{ id: "a", keyword: "seo" }],
-  });
+    const result = await groupKeywordsWithModel({
+      customer,
+      projectId: "project",
+      offer: "offer",
+      topics: [],
+      keywords: [{ id: "a", keyword: "seo" }],
+    });
 
-  expect(billed.mock.calls.map(([spend]) => spend.costUsd)).toEqual([expected]);
-  expect(result.costUsd).toBe(expected);
-  expect(result.error).toBeNull();
-});
+    expect(billed.mock.calls.map(([spend]) => spend.costUsd)).toEqual([
+      expected,
+    ]);
+    expect(result.costUsd).toBe(expected);
+    expect(result.error).toBeNull();
+  },
+);

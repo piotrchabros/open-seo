@@ -13,7 +13,8 @@ const { testDb, generateText, isHostedServerAuthMode, billed } =
     const { createTestDb } = await import("@/db/testDb");
     return {
       testDb: await createTestDb(),
-      generateText: vi.fn<(call: GenerateTextCall) => Promise<{ output: unknown }>>(),
+      generateText:
+        vi.fn<(call: GenerateTextCall) => Promise<{ output: unknown }>>(),
       isHostedServerAuthMode: vi.fn<() => Promise<boolean>>(),
       billed: vi.fn<(spend: { costUsd: number }) => void>(),
     };
