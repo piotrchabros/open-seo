@@ -22,7 +22,10 @@ import { pgStep } from "@/server/workflows/pgStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "@/server/workflows/stepConfigs";
 import { ownBrandName } from "@/shared/ai-visibility";
 import { CONTENT_STYLES } from "@/shared/content-styles";
-import type { ContentItemOrigin } from "@/types/schemas/content";
+import {
+  CONTENT_BODY_KINDS,
+  type ContentItemOrigin,
+} from "@/types/schemas/content";
 import {
   READINESS_CHECKS,
   type ReadinessCheck,
@@ -223,9 +226,12 @@ async function generateArticle(
     };
   }
 
-  const original = await repo.latestVersion(projectId, itemId, [
-    "source_import",
-  ]);
+  // The latest text, so the user's edits to their import are kept (FR-031).
+  const original = await repo.latestVersion(
+    projectId,
+    itemId,
+    CONTENT_BODY_KINDS,
+  );
   if (!original)
     throw new AppError(
       "VALIDATION_ERROR",

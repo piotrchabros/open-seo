@@ -290,7 +290,7 @@ const modelArticle = (text: string, sourceIds: string[]) => ({
   },
 });
 // Too short, no meta description, no internal link: three red rules.
-const draft = modelArticle("Fact one.", ["S1", "S2"]);
+const draft = modelArticle("Fact one in 2024.", ["S1", "S2"]);
 const longSentences = Array.from(
   { length: 12 },
   () =>
@@ -306,13 +306,19 @@ it.each([
   },
   {
     name: "after generation, a revision that drops a cited source is not used",
-    revision: modelArticle("Fact one, in short.", ["S2"]),
+    revision: modelArticle("Fact one in 2024, in short.", ["S2"]),
+    kind: "generated",
+    status: "not_used",
+  },
+  {
+    name: "after generation, a revision that drops a number of the draft is not used",
+    revision: modelArticle("Fact one, in short.", ["S1", "S2"]),
     kind: "generated",
     status: "not_used",
   },
   {
     name: "after generation, a revision with no more red rules becomes the current version",
-    revision: modelArticle("Fact one, in short.", ["S1", "S2"]),
+    revision: modelArticle("Fact one in 2024, in short.", ["S1", "S2"]),
     kind: "revised",
     status: "used",
   },
@@ -354,6 +360,31 @@ it.each([
     .from(contentItems)
     .where(eq(contentItems.id, itemId));
   expect(scored.id).toBe(item.latest?.id);
+});
+
+it("an optimize revision works from the user's latest edit of their own article", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "optimize",
+    sourceText: "# Guide\n\nMy original text.",
+  });
+  await ContentService.saveVersion({
+    customer,
+    itemId,
+    bodyMarkdown: "# Guide\n\nMy edited text.",
+  });
+  await ContentService.generateArticle({ customer, itemId });
+  const [[{ params }]] = createWorkflow.mock.calls;
+  if (params.kind !== "articleGeneration") throw new Error(params.kind);
+  generateText.mockResolvedValueOnce({
+    output: { ...modelArticle("Revised.", ["ORIGINAL"]).output, changes: [] },
+  });
+  await runArticleGenerationJob(params, step);
+
+  const sent: unknown = JSON.parse(generateText.mock.calls[0][0].prompt);
+  expect(sent).toMatchObject({
+    original: { text: "# Guide\n\nMy edited text." },
+  });
 });
 
 it("without a tracker the article is written in the project's language", async () => {
