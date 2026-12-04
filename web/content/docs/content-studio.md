@@ -1,6 +1,6 @@
 ---
 title: "Content Studio"
-description: "Group your keywords into topics, schedule them in a dated plan, write articles that target the prompts you track, then publish, request indexing and count the AI citations they earn."
+description: "Group your keywords into topics, schedule them in a dated plan, write articles that target the prompts you track, check them against SEO and readability rules, then publish, request indexing and count the AI citations they earn."
 ---
 
 The content studio turns your keywords and gaps in your AI visibility into articles. It groups keywords into topics, puts the topics you accept on a dated plan, and writes a draft for each one. You can also start from a prompt you track or a title of your own. After you publish an article on your site, the studio requests indexing and counts how often AI answers cite the page.
@@ -41,11 +41,13 @@ On the Article step, select **Generate article** (or **Generate revision** for a
 
 OpenSEO writes from your brief, the selected documents, your project context and your company profile, in the language of your AI visibility tracker, or of your project if you have no tracker. It is told not to invent statistics, prices, customers or quotes.
 
+When the draft is written, OpenSEO runs the [article check](#check-an-article) on it. If any rule is red, the model gets one revision round that sees only the article and the red rules. The revision is used only if it has no more red rules than the draft, keeps every source the draft cited, and adds no new number and no unsupported paragraph. Otherwise the draft stays. The editor header says what happened, for example "Revised for SEO: 3 red rules → 1", "SEO revision not used, first draft kept" or "SEO revision skipped, not enough credits". A skipped or failed round never stops the article from being saved. Optimize items don't get this round, since they already get their own revision.
+
 Any paragraph that none of your selected documents backs is highlighted in the preview, and the header counts how many passages need a source. In the Markdown these passages are wrapped in `<mark data-unverified>` tags, which most CMSs show as a highlight. Add a source or rewrite each one, and resolve every highlighted passage before you publish.
 
 - **Edit** lets you change the Markdown and save it as a new version.
 - **Regenerate** writes a new version after you confirm. It uses credits and one article from your monthly allowance.
-- **Version history** lists the generated and edited versions once there are two or more. Select **View** to preview an earlier one and **Restore this version** to make it current again. Restoring saves it as a new version, so nothing is lost.
+- **Version history** lists the generated, revised and edited versions once there are two or more. When the revision round was used, the first draft stays in the history as **Generated** and the revision is **Revised**. Select **View** to preview an earlier one and **Restore this version** to make it current again. Restoring saves it as a new version, so nothing is lost.
 - **Mark ready** moves a draft to Ready.
 
 If a generation fails, the step says the last attempt didn't finish and, where it can, why (for example, too many requests or not enough credits). Nothing from the failed attempt is kept, your earlier versions stay, and the article doesn't count against your allowance. Select **Retry** to try again.
@@ -53,6 +55,55 @@ If a generation fails, the step says the last attempt didn't finish and, where i
 ### Optimize an existing page
 
 An optimize item rewrites the original to pass more readiness checks while keeping its facts, structure and voice. The Article step shows how many of the structure and style checks pass before and after the revision, and lists every change with the check it addresses. Select **Show before and after** to compare the text. Schema, crawl and authority checks need the live page, so use **Check the live page** to run them in [AI readiness](/docs/ai-readiness).
+
+## Check an article
+
+Every article, whether OpenSEO wrote it, you pasted it, imported it from a URL or uploaded a file, is checked against 16 SEO rules and 5 readability rules. Once an article has a written or edited version, the check sits next to the text on the Article step, in both Preview and Edit. It runs in your browser about half a second after you stop typing, is free and saves nothing. An optimize item you haven't revised yet shows its scores in the library, and an AI assistant can check it with `check_article`.
+
+Each rule is green, orange or red, or not available when it can't be measured. Problems (red) and improvements (orange) are open; good and not-available rules are folded away. Each rule shows a hint, the measured value and the target. Select **Paragraph N** to jump to that paragraph in the editor. The SEO and readability groups each get a score: **Good** when nothing is red and at most 2 rules are orange, **Poor** with 3 or more red rules, and **Fair** otherwise.
+
+### SEO settings
+
+Above the check, **SEO settings** hold what the SEO rules check against. Select **Save SEO settings** to store them. The check uses the saved values, so a change applies once you save.
+
+- **Focus keyphrase**: the search phrase the article targets. Without one, keyphrase rules show "Set a focus keyphrase". When none is set, OpenSEO suggests up to 5 of your project's keywords that already appear in the text, highest search volume first. An optimize item without a keyphrase shows them above the check as buttons.
+- **Synonyms**: up to 5, comma-separated. They count in the introduction, subheadings, meta description and image alt text, but not for density, the title or the slug.
+- **SEO title** (up to 200 characters) and **Meta description** (up to 320), each with a character count. Without an SEO title, the article title is checked.
+- **Slug**: letters, digits and single hyphens, up to 100 characters.
+
+An article imported from a URL starts with the page's title as its SEO title, its meta description, and a slug from the last part of the URL path. Pasted and uploaded text is kept as you gave it. An article started from a topic title or a topic's action gets the topic's keyword as its focus keyphrase.
+
+### The rules
+
+The keyphrase matches in any word form, so "butów do biegania" counts for "buty do biegania" and "running shoe" for "running shoes". The words must appear in order, inside one sentence, with at most two other words between them.
+
+| Rule                       | Green when                                                                  |
+| -------------------------- | --------------------------------------------------------------------------- |
+| Keyphrase in title         | It appears in the first half of the SEO title                               |
+| Keyphrase in introduction  | It appears in the first paragraph                                           |
+| Keyphrase in subheadings   | 30–75% of the H2 and H3 subheadings contain it (needs at least 2)           |
+| Keyphrase density          | 0.5–3% of the words                                                         |
+| Density per paragraph      | No paragraph of 50 words or more is above 4%                                |
+| Keyphrase in slug          | The slug has every main word of the keyphrase                               |
+| Keyphrase in meta desc.    | The meta description contains it                                            |
+| Meta description length    | 120–156 characters                                                          |
+| SEO title length           | 30–60 characters                                                            |
+| Text length                | At least 300 words                                                          |
+| Image alt text             | Every image has alt text                                                    |
+| Keyphrase in image alt     | At least one alt contains it (30–70% of alts with 5 or more images)         |
+| Internal links             | At least one link to your project's domain, a subdomain or a relative path  |
+| Outbound links             | At least one link to another site                                           |
+| Links per paragraph        | No paragraph has more than 3 links                                          |
+| Previously used keyphrase  | No other article in the project uses the same keyphrase                     |
+| Sentence length            | At most 25% of sentences are over 20 words                                  |
+| Paragraph length           | No paragraph is over 150 words                                              |
+| Subheading distribution    | No stretch of more than 300 words without a subheading                      |
+| Passive voice              | At most 10% of sentences                                                    |
+| Transition words           | At least 30% of sentences contain one                                       |
+
+The checker reads the project's language. Polish and English get full support. In other languages, word forms match by their first 5 letters, and passive voice and transition words show as not available. Under 100 words, the density, subheading, sentence, passive and transition rules say the text is too short. Hints are in English.
+
+The library shows each article's two scores as colored dots. The **Needs work** filter lists articles with either score Fair or Poor, and the CSV export includes both scores. Scores are stored whenever an article is saved, and an article without one is scored when you open it.
 
 ## Publish and index
 
@@ -109,6 +160,16 @@ Open a topic to read its brief and to change it. Later builds keep your decision
 - Keywords about brands or outside your offer are set aside below the table, with the reason: competitor brand, your brand, off your offer, or set aside by you. Use **Recover** to put one back.
 - **Accept** marks a topic as one you will write. Select several rows to accept up to 40 at once. **Un-accept** takes it back.
 
+### Titles from search demand
+
+The topic sheet's **Titles** block suggests up to 3 article titles. Each one is built around one of the topic's most searched keywords in your project's market, and shows that keyword with its monthly volume. Without volumes, Search Console impressions set the order and the block says so. A keyword made of the same words as one already chosen, like "running shoe" after "running shoes", is skipped.
+
+The titles come from fixed templates in Polish and English. A keyword that starts with a question word, like "how" or "jak", stays a question. Other languages use the keyword itself, and a title over 60 characters is just the keyword. They use keyword data the project already has, so they buy nothing and cost no credits.
+
+**Write this** creates an article with that title, the keyword as its focus keyphrase and the topic's brief, and opens it at the Brief step. Creating it is free; you pay when you generate it.
+
+**Polish with AI** appears when a language model is set up. It asks a model to rewrite the three titles from the topic, its keywords, your business overview and up to 5 competitor names. The confirmation shows the most it can cost. A rewritten title is kept only if it still contains its keyword in some form, is at most 60 characters and adds no number that isn't in the keyword or topic. Otherwise the template title stays. Kept rewrites carry a **Polished** label. Nothing is saved until you select **Write this**. On self-hosted OpenSEO, polishing needs an OpenRouter key without a custom base URL.
+
 ## Plan
 
 Accepting a topic puts it on the **Plan** tab and creates one [action](/docs/actions) for it, a Content action for a new page or an Optimize action for an existing one. If an action for the same work already exists, the topic links to it and the action keeps its status, except that a proposal becomes Open. If you merged another topic into this one and that topic has the only action, it is linked too. If that page's action already belongs to another topic, the accept is refused. Merge the two topics instead.
@@ -164,7 +225,7 @@ Citations count each time the published URL appears as a source in your project'
 
 ## Credits and limits
 
-On hosted OpenSEO, writing and optimizing articles, and suggesting a prompt for your own title, are billed as used under **Content Generation**. You need enough credits to start a generation. Building topics is billed under **Content Topics**, and the dialog shows the most it can cost before you confirm. Refreshing Search Console data, accepting topics and planning are free.
+On hosted OpenSEO, writing and optimizing articles (including the revision round), polishing titles, and suggesting a prompt for your own title, are billed as used under **Content Generation**. You need enough credits to start a generation. The article check and the template titles are free. Building topics is billed under **Content Topics**, and the dialog shows the most it can cost before you confirm. Refreshing Search Console data, accepting topics and planning are free.
 
 Each generation, including a regeneration, also uses one article from your monthly allowance: 5 on Free and Base, 25 on Pro and 100 on Agency. The allowance is shared across your organization and resets on the 1st of each month (UTC). One article can draw on 60,000 characters of knowledge on Free and Base, 120,000 on Pro and 200,000 on Agency. See [Plans, credits and billing](/docs/billing).
 
@@ -177,13 +238,15 @@ The [MCP server](/docs/mcp) has these content tools:
 - `get_content_recommendations` lists the open recommendations.
 - `list_content_items` lists the project's articles with their status, generation status and publication URL.
 - `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It returns the estimated credits (empty when self-hosted), runs in the background and uses credits and allowance like the app. If a check refuses the request, nothing is created.
-- `get_content_item` returns an article's status, why its last generation failed if it did, its citation count and the latest Markdown.
-- `update_content_item` saves an edited version, or changes an article's status, for example to published with its publication URL.
+- `get_content_item` returns an article's status, why its last generation failed if it did, its citation count, the latest Markdown, and its SEO fields and scores.
+- `update_content_item` saves an edited version, or changes an article's status, for example to published with its publication URL. It also sets the focus keyphrase, synonyms, SEO title, meta description and slug; an empty value clears one. It returns the SEO fields and both scores.
+- `check_article` runs the article check on an article by `itemId`, or on Markdown passed as `text` with an optional keyphrase, synonyms, title, meta description, slug and language. It returns every rule with its color and hint, and both scores. It is free and saves nothing. An agent can fix the article with `update_content_item` and check again until the rules are green.
 - `request_content_indexing` sends published items to IndexNow and Search Console inspection. It is free.
 - `optimize_content` creates an optimize draft from a page URL or pasted text and generates it. It uses credits and one article from your monthly allowance, like `generate_article`.
 - `accept_proposed_prompt` adds an article's proposed prompt to AI visibility tracking. If you have no tracker it creates one with weekly paid checks.
 - `build_content_topics` builds topics. Call it without `maxCostUsd` for the cost estimate, then pass that cost as `maxCostUsd` to start. It is refused if the cost rose or a build is already running, runs in the background and uses credits.
 - `get_content_topics` lists topics with their score, recommendation and sources. It is free.
+- `suggest_article_titles` returns up to 3 titles for a topic with their keyword and volume. It is free. With `polish: true` it returns the most polishing can cost, and with `polish: true` and `confirm: true` it rewrites them with a model, which uses credits. Pass a title to `generate_article` to write it.
 - `update_content_topic` pins, rejects, renames, merges, splits and accepts topics, moves a plan date, and sets the monthly capacity. It is free.
 - `get_content_plan` returns the dated plan for a date range. It is free.
 
