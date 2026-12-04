@@ -34,7 +34,7 @@ Polish inflects nouns and adjectives, so exact matching fails at once: "butów d
 
 A keyphrase matches when all its content-word stems appear in order inside one sentence, with at most two other words between them. Stop words in the keyphrase are ignored. Synonyms count where a reader would accept them (introduction, subheadings, meta description, image alt text) but not for density, the title or the slug, which measure the main keyphrase.
 
-A dictionary lemmatizer would match more forms, but it weighs several megabytes and can't ship to the browser, and the common one has an incompatible license. Ending stripping matches the large majority of real inflected forms. Some stem changes, like a consonant shifting before an ending, still miss.
+A dictionary lemmatizer would match more forms, but it weighs several megabytes and can't ship to the browser, and the common one has an incompatible license. Ending stripping matches the large majority of real inflected forms. The common Polish change of a final t to c before -ie (aparat, aparacie) is mapped explicitly, only after a vowel and only for longer stems so unrelated words don't merge. Rarer stem changes still miss.
 
 ### Hints in English
 
@@ -50,7 +50,7 @@ A separate one-to-one table for the SEO fields was rejected: every article read 
 
 An article imported from a URL takes the page's title as its SEO title, its meta description, and a slug from the last segment of the URL path. Pasted and uploaded text is stored as given. When an article has no keyphrase, the editor suggests up to five of the project's keywords that appear in the text, ordered by search volume.
 
-The editor checks against the saved SEO fields. An edit to those fields takes effect when it is saved.
+The editor checks against the SEO fields as they are typed, before they are saved, and falls back to the saved values after a save.
 
 ## Titles by rules
 
@@ -74,7 +74,7 @@ The revision is used only if it changes the text, has no more red rules than the
 
 The round never fails a generation. When credits or the allowance run out before it, it is skipped and the draft is saved. When the revision call fails, the draft is saved and the round is marked not used. The pre-check for an article's credits covers both calls.
 
-Only articles written from a brief get the round. An optimize item already gets its own revision with a list of changes, and a second round would leave that list on a version that is no longer current.
+Only articles written from a brief get the round. An optimize item's text is the user's own, and it already gets its own revision with a list of changes; a second round would leave that list on a version that is no longer current.
 
 A free-text revision of the Markdown was rejected: it would lose the source references and the marks on unsupported passages that the structured form carries. More than one round was rejected because each one is another full model call and the acceptance rules already stop a round that makes things worse.
 

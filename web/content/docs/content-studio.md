@@ -64,7 +64,7 @@ Each rule is green, orange or red, or not available when it can't be measured. P
 
 ### SEO settings
 
-Above the check, **SEO settings** hold what the SEO rules check against. Select **Save SEO settings** to store them. The check uses the saved values, so a change applies once you save.
+Above the check, **SEO settings** hold what the SEO rules check against. The check follows these fields as you type. Select **Save SEO settings** to store them and update the stored scores.
 
 - **Focus keyphrase**: the search phrase the article targets. Without one, keyphrase rules show "Set a focus keyphrase". When none is set, OpenSEO suggests up to 5 of your project's keywords that already appear in the text, highest search volume first. An optimize item without a keyphrase shows them above the check as buttons.
 - **Synonyms**: up to 5, comma-separated. They count in the introduction, subheadings, meta description and image alt text, but not for density, the title or the slug.
