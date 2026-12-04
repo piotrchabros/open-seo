@@ -37,6 +37,15 @@ function stemWord(word: string): string {
       break;
     }
   }
+  // Locative t→c before -ie (aparacie/aparat), only after a vowel.
+  if (
+    result.length >= 5 &&
+    word.endsWith("cie") &&
+    result.endsWith("c") &&
+    VOWELS.includes(result[result.length - 2])
+  ) {
+    return `${result.slice(0, -1)}t`;
+  }
   return normalizeFinal(result);
 }
 

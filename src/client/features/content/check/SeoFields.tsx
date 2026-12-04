@@ -5,28 +5,46 @@ import { useSaveSeo } from "./useSaveSeo";
 
 const MAX_SYNONYMS = 5;
 
-function splitSynonyms(value: string) {
+export type SeoFormValues = {
+  focusKeyphrase: string;
+  synonyms: string;
+  seoTitle: string;
+  metaDescription: string;
+  slug: string;
+};
+
+export function splitSynonyms(value: string) {
   return value
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 }
 
+export function seoFormValues(seo: ContentItemView["seo"]): SeoFormValues {
+  return {
+    focusKeyphrase: seo.focusKeyphrase ?? "",
+    synonyms: seo.synonyms.join(", "),
+    seoTitle: seo.seoTitle ?? "",
+    metaDescription: seo.metaDescription ?? "",
+    slug: seo.slug ?? "",
+  };
+}
+
 export function SeoFields({
   projectId,
   item,
+  onValuesChange,
 }: {
   projectId: string;
   item: ContentItemView;
+  onValuesChange: (values: SeoFormValues) => void;
 }) {
   const save = useSaveSeo(projectId, item.id);
   const form = useAppForm({
-    defaultValues: {
-      focusKeyphrase: item.seo.focusKeyphrase ?? "",
-      synonyms: item.seo.synonyms.join(", "),
-      seoTitle: item.seo.seoTitle ?? "",
-      metaDescription: item.seo.metaDescription ?? "",
-      slug: item.seo.slug ?? "",
+    defaultValues: seoFormValues(item.seo),
+    listeners: {
+      onChange: ({ formApi }) => onValuesChange(formApi.state.values),
+      onChangeDebounceMs: 400,
     },
     onSubmit: async ({ value }) => {
       await save.mutateAsync({

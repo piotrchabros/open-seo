@@ -103,6 +103,7 @@ export async function runArticleGenerationJob(
     );
 
     // One revision round against the checker's red rules; it never fails the job.
+    // Optimize items have no draft and skip it: their text is the user's own (FR-031).
     const revision = await pgStep(step, "revise", GENERATE_STEP, () =>
       article.draft
         ? reviseArticle(job, article.draft, article.bodyMarkdown).catch(

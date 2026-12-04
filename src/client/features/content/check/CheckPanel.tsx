@@ -2,7 +2,11 @@ import { useMemo } from "react";
 import { Button } from "@/client/components/ui/button";
 import { useDebouncedValue } from "@/client/hooks/useDebouncedValue";
 import { checkArticle } from "@/shared/article-check";
-import type { RuleId, RuleResult } from "@/shared/article-check";
+import type {
+  ArticleCheckInput,
+  RuleId,
+  RuleResult,
+} from "@/shared/article-check";
 import type { ContentItemView, ContentScore } from "@/types/schemas/content";
 import { SCORE_DOT_CLASSES, SCORE_LABELS } from "../libraryLabels";
 
@@ -179,10 +183,15 @@ function ScoreRow({ name, score }: { name: string; score: ContentScore }) {
 
 export function CheckPanel({
   item,
+  seo,
   markdown,
   onLocate,
 }: {
   item: ContentItemView;
+  seo: Pick<
+    ArticleCheckInput,
+    "title" | "metaDescription" | "slug" | "keyphrase" | "synonyms"
+  >;
   markdown: string;
   onLocate: (paragraph: number) => void;
 }) {
@@ -191,16 +200,12 @@ export function CheckPanel({
     () =>
       checkArticle({
         markdown: debounced,
-        title: item.seo.seoTitle ?? item.title,
-        metaDescription: item.seo.metaDescription,
-        slug: item.seo.slug,
-        keyphrase: item.seo.focusKeyphrase,
-        synonyms: item.seo.synonyms,
+        ...seo,
         language: item.language,
         projectDomain: item.projectDomain,
         usedKeyphrases: item.usedKeyphrases,
       }),
-    [debounced, item],
+    [debounced, seo, item],
   );
 
   return (
