@@ -246,3 +246,52 @@ describe("generate_article with an actionId", () => {
     expect((await action("own")).status).toBe("open");
   });
 });
+
+describe("generate_article with a topicId", () => {
+  const generate = (documentIds?: string[]) =>
+    generateArticleTool.handler(
+      {
+        projectId: "project",
+        topicId: "topic",
+        title: "Running shoes: a practical guide",
+        keyword: "running shoes",
+        documentIds,
+      },
+      makeToolContext({ organizationId: "organization" }),
+    );
+
+  beforeEach(async () => {
+    await testDb.db.insert(contentTopics).values({
+      id: "topic",
+      projectId: "project",
+      name: "Topic",
+      origin: "user",
+      recommendation: "new_page",
+      reasonKey: "not_scored",
+      score: 50,
+      createdAt: day(1),
+      updatedAt: day(1),
+    });
+  });
+
+  it("writes the title linked to the topic with the keyword as focus keyphrase", async () => {
+    const { itemId } = (await generate()).structuredContent;
+
+    expect(await testDb.db.select().from(contentItems)).toEqual([
+      expect.objectContaining({
+        id: itemId,
+        topicId: "topic",
+        focusKeyphrase: "running shoes",
+      }),
+    ]);
+    expect(createWorkflow.mock.calls[0]?.[0]?.params).toMatchObject({ itemId });
+  });
+
+  it("leaves no article when a document is unknown", async () => {
+    await expect(generate(["missing"])).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+
+    expect(await testDb.db.select().from(contentItems)).toEqual([]);
+  });
+});

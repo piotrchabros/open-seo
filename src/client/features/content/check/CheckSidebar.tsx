@@ -51,6 +51,7 @@ export function CheckSidebar({
         onValuesChange={(values) => setDraft({ key, values })}
       />
       <CheckPanel
+        projectId={projectId}
         item={item}
         markdown={markdown}
         seo={seo}

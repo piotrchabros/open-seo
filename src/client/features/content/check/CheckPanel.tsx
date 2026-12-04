@@ -1,4 +1,6 @@
+import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
+import type { ReactNode } from "react";
 import { Button } from "@/client/components/ui/button";
 import { useDebouncedValue } from "@/client/hooks/useDebouncedValue";
 import { checkArticle } from "@/shared/article-check";
@@ -42,9 +44,11 @@ const RULE_DOT_CLASSES: Record<RuleResult["color"], string> = {
 function RuleRow({
   rule,
   onLocate,
+  usedKeyphraseLinks,
 }: {
   rule: RuleResult;
   onLocate: (paragraph: number) => void;
+  usedKeyphraseLinks: ReactNode;
 }) {
   return (
     <li className="flex gap-2">
@@ -54,6 +58,9 @@ function RuleRow({
       <div className="min-w-0 space-y-0.5">
         <p className="font-medium">{RULE_LABELS[rule.id]}</p>
         <p className="text-muted-foreground">{rule.hint}</p>
+        {rule.id === "previously_used_keyphrase" &&
+          rule.color === "orange" &&
+          usedKeyphraseLinks}
         {(rule.value !== null || rule.target !== null) && (
           <p className="text-xs text-muted-foreground">
             {[
@@ -96,14 +103,21 @@ function RuleRow({
 function RuleList({
   rules,
   onLocate,
+  usedKeyphraseLinks,
 }: {
   rules: RuleResult[];
   onLocate: (paragraph: number) => void;
+  usedKeyphraseLinks: ReactNode;
 }) {
   return (
     <ul className="space-y-2">
       {rules.map((rule) => (
-        <RuleRow key={rule.id} rule={rule} onLocate={onLocate} />
+        <RuleRow
+          key={rule.id}
+          rule={rule}
+          onLocate={onLocate}
+          usedKeyphraseLinks={usedKeyphraseLinks}
+        />
       ))}
     </ul>
   );
@@ -113,10 +127,12 @@ function RuleGroupSection({
   title,
   rules,
   onLocate,
+  usedKeyphraseLinks,
 }: {
   title: string;
   rules: RuleResult[];
   onLocate: (paragraph: number) => void;
+  usedKeyphraseLinks: ReactNode;
 }) {
   const of = (...colors: RuleResult["color"][]) =>
     rules.filter((rule) => colors.includes(rule.color));
@@ -133,7 +149,11 @@ function RuleGroupSection({
           <h4 className="text-xs font-medium uppercase text-muted-foreground">
             Problems
           </h4>
-          <RuleList rules={problems} onLocate={onLocate} />
+          <RuleList
+            rules={problems}
+            onLocate={onLocate}
+            usedKeyphraseLinks={usedKeyphraseLinks}
+          />
         </div>
       )}
       {improvements.length > 0 && (
@@ -141,7 +161,11 @@ function RuleGroupSection({
           <h4 className="text-xs font-medium uppercase text-muted-foreground">
             Improvements
           </h4>
-          <RuleList rules={improvements} onLocate={onLocate} />
+          <RuleList
+            rules={improvements}
+            onLocate={onLocate}
+            usedKeyphraseLinks={usedKeyphraseLinks}
+          />
         </div>
       )}
       {good.length > 0 && (
@@ -150,7 +174,11 @@ function RuleGroupSection({
             Good ({good.length})
           </summary>
           <div className="pt-2">
-            <RuleList rules={good} onLocate={onLocate} />
+            <RuleList
+              rules={good}
+              onLocate={onLocate}
+              usedKeyphraseLinks={usedKeyphraseLinks}
+            />
           </div>
         </details>
       )}
@@ -160,7 +188,11 @@ function RuleGroupSection({
             Not available ({unavailable.length})
           </summary>
           <div className="pt-2">
-            <RuleList rules={unavailable} onLocate={onLocate} />
+            <RuleList
+              rules={unavailable}
+              onLocate={onLocate}
+              usedKeyphraseLinks={usedKeyphraseLinks}
+            />
           </div>
         </details>
       )}
@@ -182,11 +214,13 @@ function ScoreRow({ name, score }: { name: string; score: ContentScore }) {
 }
 
 export function CheckPanel({
+  projectId,
   item,
   seo,
   markdown,
   onLocate,
 }: {
+  projectId: string;
   item: ContentItemView;
   seo: Pick<
     ArticleCheckInput,
@@ -208,6 +242,22 @@ export function CheckPanel({
     [debounced, seo, item],
   );
 
+  const usedLinks = item.usedKeyphrases.length > 0 && (
+    <div className="flex flex-wrap gap-x-2 text-xs">
+      {item.usedKeyphrases.map((u) => (
+        <Link
+          key={u.itemId}
+          to="/p/$projectId/content/new"
+          params={{ projectId }}
+          search={{ itemId: u.itemId }}
+          className="underline underline-offset-2 hover:text-foreground"
+        >
+          {u.title}
+        </Link>
+      ))}
+    </div>
+  );
+
   return (
     <div className="space-y-4 rounded-lg border p-4 text-sm">
       <div className="space-y-1">
@@ -224,11 +274,13 @@ export function CheckPanel({
         title="SEO"
         rules={check.seo.rules}
         onLocate={onLocate}
+        usedKeyphraseLinks={usedLinks}
       />
       <RuleGroupSection
         title="Readability"
         rules={check.readability.rules}
         onLocate={onLocate}
+        usedKeyphraseLinks={usedLinks}
       />
     </div>
   );

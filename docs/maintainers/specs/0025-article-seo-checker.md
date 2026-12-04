@@ -48,7 +48,7 @@ The full rule result is not stored. It is cheap to recompute and would go stale 
 
 A separate one-to-one table for the SEO fields was rejected: every article read would need an extra join for no benefit. Storing results per version was rejected because they go stale after a rule change.
 
-An article imported from a URL takes the page's title as its SEO title, its meta description, and a slug from the last segment of the URL path. Pasted and uploaded text is stored as given. When an article has no keyphrase, the editor suggests up to five of the project's keywords that appear in the text, ordered by search volume.
+An article imported from a URL takes the page's title as its SEO title, its meta description, and a slug from the last segment of the URL path. Pasted and uploaded text is stored as given. Without a slug, the editor suggests one from the SEO title or title, with diacritics folded. When an article has no keyphrase, the editor suggests up to five of the project's keywords that appear in the text, ordered by search volume.
 
 The editor checks against the SEO fields as they are typed, before they are saved, and falls back to the saved values after a save.
 
@@ -82,4 +82,4 @@ A free-text revision of the Markdown was rejected: it would lose the source refe
 
 `check_article` runs the checker on an article by id, with its stored fields, or on Markdown passed in with an optional keyphrase, synonyms, title, meta description, slug and language. It is free and saves nothing; stored scores change only when the article is saved. With an id, the text-only fields are refused rather than ignored, so an agent can't believe it checked a keyphrase it never saved. In text mode, "previously used keyphrase" still compares against the project's articles.
 
-`update_content_item` sets the five SEO fields, alone or with a new body or a status change, validating everything before it writes anything. It returns the fields with both scores. `suggest_article_titles` returns the rule titles for free; with polish it previews the cost and runs only with an explicit confirmation. The in-app AI Agent can check articles and suggest titles without approval, and asks for approval before a paid polish.
+`update_content_item` sets the five SEO fields, alone or with a new body or a status change, validating everything before it writes anything. It returns the fields with both scores. `generate_article` takes a suggested title with its `topicId` and `keyword`: the article is linked to the topic, gets its brief, and the keyword becomes its focus keyphrase. `suggest_article_titles` returns the rule titles for free; with polish it previews the cost and runs only with an explicit confirmation. The in-app AI Agent can check articles and suggest titles without approval, and asks for approval before a paid polish.

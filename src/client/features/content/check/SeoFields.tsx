@@ -30,6 +30,18 @@ export function seoFormValues(seo: ContentItemView["seo"]): SeoFormValues {
   };
 }
 
+/** A slug from the SEO title or title, diacritics folded like the checker folds them. */
+function suggestSlug(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .replace(/ł/g, "l")
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .slice(0, 100)
+    .replace(/^-+|-+$/g, "");
+}
+
 export function SeoFields({
   projectId,
   item,
@@ -120,9 +132,34 @@ export function SeoFields({
             />
           )}
         </form.AppField>
-        <form.AppField name="slug">
-          {(field) => <field.TextField label="Slug" />}
-        </form.AppField>
+        <div className="space-y-2">
+          <form.AppField name="slug">
+            {(field) => <field.TextField label="Slug" />}
+          </form.AppField>
+          <form.Subscribe
+            selector={(state) =>
+              state.values.slug === ""
+                ? suggestSlug(state.values.seoTitle || item.title)
+                : ""
+            }
+          >
+            {(suggestion) =>
+              suggestion && (
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  Suggestion:
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => form.setFieldValue("slug", suggestion)}
+                  >
+                    {suggestion}
+                  </Button>
+                </div>
+              )
+            }
+          </form.Subscribe>
+        </div>
         <form.SubmitButton>Save SEO settings</form.SubmitButton>
       </form.Form>
     </form.AppForm>
