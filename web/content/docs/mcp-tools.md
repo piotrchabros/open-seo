@@ -50,11 +50,13 @@ OpenSEO MCP exposes tools for SEO research workflows:
 - Read an analysis (`get_growth_analysis`, free, no credits): its status, summary, top steps, ranked actions, data used and missing, and past analyses, 20 at a time by default. Read it again to see when a run is done.
 - List [content studio](/docs/content-studio) recommendations and articles, and read an article's status, citation count and latest Markdown (free, no credits).
 - Write an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It uses credits and, on hosted OpenSEO, one article from your monthly allowance. Writing runs in the background, so read the article again to see when it's done.
-- Edit an article's version or status (for example published, with its URL), and request indexing for published items through IndexNow and Search Console inspection (free, no credits).
+- Check an article against OpenSEO's SEO and readability rules, by item or as pasted Markdown with a keyphrase (`check_article`, free, saves nothing). Each rule comes back green, orange or red with a hint.
+- Edit an article's version, status (for example published, with its URL) or SEO fields: focus keyphrase, synonyms, SEO title, meta description and slug (`update_content_item`). Request indexing for published items through IndexNow and Search Console inspection (free, no credits).
 - Optimize an existing page or pasted text into a draft. It uses credits and one article from your monthly allowance, like writing one.
 - Add an article's proposed prompt to AI visibility tracking. If the project has no tracker, this creates one with weekly paid checks.
 - Build [content topics](/docs/content-studio#topics) from your Search Console queries, keywords and competitors (`build_content_topics`). Without `maxCostUsd` it only returns the estimate; the build uses credits for keyword data and topic grouping, and runs in the background.
 - Read topics with their recommendation, score, volume and difficulty (`get_content_topics`, free, no credits). Pin, reject, rename, merge or split topics and move keywords between them (`update_content_topic`, free, no credits).
+- Suggest up to 3 article titles for a topic from its most searched keywords (`suggest_article_titles`, free, buys no keyword data). Polishing them with a language model uses credits: without `confirm: true` it only returns the cost.
 - Accept topics into the [content plan](/docs/content-studio#plan), set due dates and authors, and change articles per month (`update_content_topic`). Read the plan by due date with status and linked article (`get_content_plan`). Free, no credits.
 - Turn a [brand analysis](/docs/brand-analysis) gap topic into a content recommendation (free, no credits).
 - Read [AI traffic](/docs/ai-traffic) from AI crawlers and referrals (free, no credits).
