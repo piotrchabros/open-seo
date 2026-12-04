@@ -9,6 +9,7 @@ import type {
   RuleId,
   RuleResult,
 } from "@/shared/article-check";
+import { normalizeKeyphrase } from "@/types/schemas/content";
 import type { ContentItemView, ContentScore } from "@/types/schemas/content";
 import { SCORE_DOT_CLASSES, SCORE_LABELS } from "../libraryLabels";
 
@@ -237,7 +238,12 @@ export function CheckPanel({
         ...seo,
         language: item.language,
         projectDomain: item.projectDomain,
-        usedKeyphrases: item.usedKeyphrases,
+        // The server only knows which articles share the saved keyphrase.
+        usedKeyphrases:
+          normalizeKeyphrase(seo.keyphrase ?? "") ===
+          (item.seo.focusKeyphrase ?? "")
+            ? item.usedKeyphrases
+            : null,
       }),
     [debounced, seo, item],
   );

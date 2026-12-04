@@ -243,6 +243,9 @@ function linksPerParagraph(ctx: SeoContext): RuleOutcome {
 
 function previouslyUsedKeyphrase(ctx: SeoContext): RuleOutcome {
   const target = "a keyphrase no other item uses";
+  if (ctx.input.usedKeyphrases === null) {
+    return outcome("previously_used_keyphrase", "na", null, null);
+  }
   const count = ctx.input.usedKeyphrases.length;
   return outcome(
     "previously_used_keyphrase",

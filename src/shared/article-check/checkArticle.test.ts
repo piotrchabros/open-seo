@@ -76,6 +76,15 @@ describe("checkArticle", () => {
     );
   });
 
+  it("does not check an unsaved keyphrase against other articles", () => {
+    expect(
+      colorOf(
+        { ...longArticle, usedKeyphrases: null },
+        "previously_used_keyphrase",
+      ),
+    ).toBe("na");
+  });
+
   it("checks a 3,000-word article in under 50 ms", () => {
     checkArticle(longArticle); // warm-up: JIT and Intl.Segmenter setup
     const start = performance.now();

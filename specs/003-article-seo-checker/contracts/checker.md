@@ -12,7 +12,7 @@ checkArticle(input: {
   synonyms: string[];
   language: string;           // ISO 639-1, e.g. "pl"
   projectDomain: string | null;
-  usedKeyphrases: { itemId: string; title: string }[]; // other items with the same normalized keyphrase
+  usedKeyphrases: { itemId: string; title: string }[] | null; // other items with the same normalized keyphrase; null = not known yet (unsaved keyphrase)
 }): ArticleCheck
 ```
 
@@ -48,7 +48,7 @@ Pure and synchronous: no I/O, no clock, no randomness. The same input always giv
 | `internal_links` | at least 1 | — | none (orange when no project domain is known) |
 | `outbound_links` | at least 1 | none | — |
 | `links_per_paragraph` | no paragraph with more than 3 links | any paragraph with more than 3 (each named) | — |
-| `previously_used_keyphrase` | not used by another item | used by 1 or more other items (each linked) | — |
+| `previously_used_keyphrase` | not used by another item | used by 1 or more other items (each linked) | — (`na` while the typed keyphrase is not saved yet) |
 
 Keyphrase rules are `na` with the hint "Set a focus keyphrase" when no keyphrase is set.
 

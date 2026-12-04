@@ -27,6 +27,7 @@ import {
 import { ArticlePreview } from "./ArticlePreview";
 
 const KIND_LABELS = {
+  source_import: "Original",
   generated: "Generated",
   revised: "Revised",
   edited: "Edited",
@@ -41,11 +42,7 @@ export function VersionHistory({
 }) {
   const [viewingId, setViewingId] = useState<string | null>(null);
   const rows = item.versions.flatMap((version) =>
-    version.kind === "generated" ||
-    version.kind === "revised" ||
-    version.kind === "edited"
-      ? [{ ...version, kind: version.kind }]
-      : [],
+    version.kind === "brief" ? [] : [{ ...version, kind: version.kind }],
   );
   if (rows.length < 2) return null;
 

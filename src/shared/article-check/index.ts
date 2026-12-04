@@ -39,7 +39,7 @@ export function checkArticle(input: ArticleCheckInput): ArticleCheck {
   const hintContext: HintContext = {
     hasKeyphrase: !!keyphrase,
     oneWordKeyphrase: keyphrase?.stems.length === 1,
-    usedTitles: input.usedKeyphrases.map((u) => u.title),
+    usedTitles: (input.usedKeyphrases ?? []).map((u) => u.title),
   };
   const group = (outcomes: RuleOutcome[]): RuleGroup => {
     const rules = outcomes.map((o) => ({
