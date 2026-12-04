@@ -7,6 +7,8 @@ import type {
 
 const QUESTION_WORDS = new Set(
   `how what why when where who which can does jak co dlaczego kiedy gdzie czy ile
+  jaki jaka jakie jakich jakiego jakiej jakim który która które których którego
+  kto kogo czego czym
   wie was warum wann wo wer welche kann cómo como qué cuándo dónde cuál cuánto
   comment quoi pourquoi quand où quel combien come cosa perché quando dove quale
   quanto quem onde qual porque`.split(/\s+/),

@@ -57,6 +57,25 @@ describe("checkArticle", () => {
     ).toBe(true);
   });
 
+  it("words a hint for one location in the singular and capitalizes it", () => {
+    const longParagraph = filler("en", 260).replaceAll("\n\n", " ");
+    const check = checkArticle({
+      ...baseInput,
+      markdown: `${filler("en", 120)}\n\n![](pond.jpg)\n\n${longParagraph}`,
+    });
+    const hint = (rule: RuleId) =>
+      [...check.seo.rules, ...check.readability.rules].find(
+        (result) => result.id === rule,
+      )?.hint;
+
+    expect(hint("image_alt")).toBe(
+      "1 image has no alt text (image 1). Describe it.",
+    );
+    expect(hint("paragraph_length")).toMatch(
+      /^Paragraph \d+ has \d+ words\. Split it\.$/,
+    );
+  });
+
   it("checks a 3,000-word article in under 50 ms", () => {
     checkArticle(longArticle); // warm-up: JIT and Intl.Segmenter setup
     const start = performance.now();

@@ -58,7 +58,7 @@ An optimize item rewrites the original to pass more readiness checks while keepi
 
 ## Check an article
 
-Every article, whether OpenSEO wrote it, you pasted it, imported it from a URL or uploaded a file, is checked against 16 SEO rules and 5 readability rules. Once an article has a written or edited version, the check sits next to the text on the Article step, in both Preview and Edit. It runs in your browser about half a second after you stop typing, is free and saves nothing. An optimize item you haven't revised yet shows its scores in the library, and an AI assistant can check it with `check_article`.
+Every article, whether OpenSEO wrote it, you pasted it, imported it from a URL or uploaded a file, is checked against 16 SEO rules and 5 readability rules. The check sits next to the text on the Article step, in both Preview and Edit. It runs in your browser about half a second after you stop typing, is free and saves nothing. Your own pasted, imported or uploaded article gets the check and the SEO settings right away, before any revision: its text is shown as you gave it, read-only until you generate a revision, and you can set the focus keyphrase and the other SEO fields. An AI assistant can check it with `check_article`.
 
 Each rule is green, orange or red, or not available when it can't be measured. Problems (red) and improvements (orange) are open; good and not-available rules are folded away. Each rule shows a hint, the measured value and the target. Select **Paragraph N** to jump to that paragraph in the editor. The SEO and readability groups each get a score: **Good** when nothing is red and at most 2 rules are orange, **Poor** with 3 or more red rules, and **Fair** otherwise.
 
