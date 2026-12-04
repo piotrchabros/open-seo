@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { ContentRepository as repo } from "../repositories/ContentRepository";
+import { ARTICLE_CALL_CREDITS, creditsCoverCall } from "./articleModel";
 import { checkMarkdownReadiness } from "./contentReadiness";
 import { languageOf, projectSeoContext, scoreItem } from "./contentScores";
 import {
@@ -18,9 +19,7 @@ import {
 import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
 import { withResearchAdmission } from "@/server/billing/researchSpend";
 import {
-  getOrCreateOrganizationCustomer,
   getPaidPlanId,
-  getUsageCreditsRemaining,
   type BillingCustomerContext,
 } from "@/server/billing/subscription";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
@@ -67,6 +66,7 @@ import {
   CONTENT_MAX_SOURCE_CHARS,
   CONTENT_SOURCE_EXCERPT_CHARS,
   type ContentIndexState,
+  type ContentItemOrigin,
   type ContentItemStatus,
   type ContentItemView,
   type ContentLibraryRow,
@@ -74,6 +74,7 @@ import {
   type ContentRecommendationList,
   type ContentRecommendationType,
   type ContentSeoView,
+  type ContentVersionKind,
   type ContentVersionView,
   type contentItemRefSchema,
   type contentVersionRefSchema,
@@ -96,13 +97,12 @@ type WithCustomer<S extends z.ZodType> = Omit<z.infer<S>, "projectId"> & {
 };
 
 const ALLOWANCE = "article";
-// Hosted pre-check only; the job bills what each model call actually costs.
-// 30 covered the one writing call. The revision round (articleRevision.ts) is a
-// second call on the same model with the same 8,000-token output cap: it
-// rewrites the whole article, and output tokens dominate the price, so it can
-// cost about as much as the first call (its input is the draft instead of the
-// sources and context). Two calls: 2 × 30. T037 checks it against real runs.
-const ARTICLE_ESTIMATED_CREDITS = 60;
+const isBodyKind = (kind: ContentVersionKind) =>
+  (CONTENT_BODY_KINDS as readonly ContentVersionKind[]).includes(kind);
+// The estimate shown before confirmation: one call for an optimized article,
+// two for a written one (its revision round). See ARTICLE_CALL_CREDITS.
+const estimateFor = (origin: ContentItemOrigin) =>
+  origin === "optimize" ? ARTICLE_CALL_CREDITS : 2 * ARTICLE_CALL_CREDITS;
 const TITLE_MAX = 200;
 const STARTUP_GRACE_MS = 60_000;
 
@@ -118,8 +118,10 @@ async function wizardLimit(organizationId: string): Promise<number | null> {
   return limitFor("wizard_chars", await getPaidPlanId(organizationId), true);
 }
 
-async function estimatedCredits(): Promise<number | null> {
-  return (await isHostedServerAuthMode()) ? ARTICLE_ESTIMATED_CREDITS : null;
+async function estimatedCredits(
+  origin: ContentItemOrigin,
+): Promise<number | null> {
+  return (await isHostedServerAuthMode()) ? estimateFor(origin) : null;
 }
 
 /**
@@ -615,21 +617,12 @@ async function assertCanGenerate(customer: Customer): Promise<void> {
       "VALIDATION_ERROR",
       "Article generation needs an OpenRouter API key (OPENROUTER_API_KEY).",
     );
-  if (await isHostedServerAuthMode()) {
-    // getOrCreate: an org's first article can come before its Autumn customer.
-    const { id } = await getOrCreateOrganizationCustomer(customer);
-    const credits = await getUsageCreditsRemaining(id);
-    // Clamp at 0: research setup can overdraw monthly credits, and top-up
-    // credits still pay for the article.
-    const available =
-      Math.max(credits.monthlyRemaining, 0) +
-      Math.max(credits.topupRemaining, 0);
-    if (available < ARTICLE_ESTIMATED_CREDITS)
-      throw new AppError(
-        "INSUFFICIENT_CREDITS",
-        "Not enough credits to generate this article.",
-      );
-  }
+  // Only the first call: the revision round is skipped when credits run short.
+  if (!(await creditsCoverCall(customer)))
+    throw new AppError(
+      "INSUFFICIENT_CREDITS",
+      "Not enough credits to generate this article.",
+    );
   await assertAllowanceLeft(customer.organizationId, ALLOWANCE);
 }
 
@@ -652,7 +645,8 @@ async function generateArticle(
   await assertCanGenerate(customer);
 
   if (item.origin === "optimize") {
-    if (!(await repo.latestVersion(projectId, itemId, ["source_import"])))
+    // The revision works from the latest text, the user's edits included.
+    if (!(await repo.latestVersion(projectId, itemId, CONTENT_BODY_KINDS)))
       throw new AppError(
         "VALIDATION_ERROR",
         "This article has no original text.",
@@ -745,14 +739,15 @@ async function createAndGenerate(input: {
   const { projectId } = customer;
   // Before createItem, so a refused title request never pays for proposePrompt.
   await assertCanGenerate(customer);
+  const origin: ContentItemOrigin =
+    sourceText || sourceUrl || revisesItemId
+      ? "optimize"
+      : promptId
+        ? "prompt"
+        : "title";
   const created = await createItem({
     customer,
-    origin:
-      sourceText || sourceUrl || revisesItemId
-        ? "optimize"
-        : promptId
-          ? "prompt"
-          : "title",
+    origin,
     promptId,
     title,
     sourceText,
@@ -771,7 +766,7 @@ async function createAndGenerate(input: {
     await refreshRecommendationsQuietly(projectId);
     throw error;
   }
-  return { ...created, estimatedCredits: await estimatedCredits() };
+  return { ...created, estimatedCredits: await estimatedCredits(origin) };
 }
 
 async function saveVersion(
@@ -1009,7 +1004,7 @@ async function loadItem(
       : new Map<string, number>(),
     wizardLimit(scope.organizationId),
     getAllowanceUsage(scope.organizationId, ALLOWANCE),
-    estimatedCredits(),
+    estimatedCredits(item.origin),
     repo.listSynonyms(projectId, itemId),
     projectSeoContext(projectId),
   ]);
@@ -1027,10 +1022,19 @@ async function loadItem(
   let changes: ContentItemView["changes"] = [];
   let readiness: ContentItemView["readiness"] = null;
   if (item.origin === "optimize") {
-    const [original, generated] = await Promise.all([
-      repo.latestVersion(projectId, itemId, ["source_import"]),
-      repo.latestVersion(projectId, itemId, ["generated"]),
-    ]);
+    // The revision worked from the latest text before it (FR-031: the user may
+    // have edited the import first); without one, "before" is the current text.
+    const generatedAt = versions.findIndex((v) => v.kind === "generated");
+    const baseRow = versions
+      .slice(generatedAt + 1)
+      .find((v) => isBodyKind(v.kind));
+    const [base, generated] =
+      generatedAt === -1
+        ? [latest, null]
+        : await Promise.all([
+            baseRow ? repo.getVersion(projectId, itemId, baseRow.id) : null,
+            repo.getVersion(projectId, itemId, versions[generatedAt].id),
+          ]);
     // Computed on read: before and after are both measured on Markdown.
     const count = async (markdown: string) => {
       const { passed, applicable } = await checkMarkdownReadiness(
@@ -1039,9 +1043,9 @@ async function loadItem(
       );
       return { passed, applicable };
     };
-    if (original)
+    if (base)
       readiness = {
-        before: await count(original.bodyMarkdown),
+        before: await count(base.bodyMarkdown),
         after: generated ? await count(generated.bodyMarkdown) : null,
       };
     if (generated) changes = await repo.listChanges(projectId, generated.id);

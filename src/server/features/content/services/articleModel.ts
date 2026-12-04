@@ -2,12 +2,19 @@ import { generateText, Output } from "ai";
 import { z } from "zod";
 import { billOpenRouterStep } from "@/server/billing/openRouterSpend";
 import { withResearchAdmission } from "@/server/billing/researchSpend";
-import type { BillingCustomerContext } from "@/server/billing/subscription";
+import {
+  getOrCreateOrganizationCustomer,
+  getUsageCreditsRemaining,
+  type BillingCustomerContext,
+} from "@/server/billing/subscription";
 import {
   buildChatAgentModel,
   requireOpenRouterAccess,
 } from "@/server/lib/openrouter";
-import { getOptionalEnvValue } from "@/server/lib/runtime-env";
+import {
+  getOptionalEnvValue,
+  isHostedServerAuthMode,
+} from "@/server/lib/runtime-env";
 import {
   UNVERIFIED_MARK_CLOSE,
   UNVERIFIED_MARK_OPEN,
@@ -33,6 +40,31 @@ export const articleSchema = z.object({
     .max(15),
 });
 export type ArticleOutput = z.infer<typeof articleSchema>;
+
+// Hosted pre-check only; each model call bills what it actually costs. One
+// call (writing, optimizing or the revision round) can cost up to about 30
+// credits: the 8,000-token output cap dominates the price, and every call can
+// rewrite the whole article. A written article makes up to two calls (the
+// revision round in articleRevision.ts), an optimized one makes one. Starting
+// needs only the first call's credits; the revision round checks again and is
+// skipped when credits no longer cover it (FR-052). T037 checks the figure
+// against real runs.
+export const ARTICLE_CALL_CREDITS = 30;
+
+/** True when the remaining credits cover one more model call; always off hosted. */
+export async function creditsCoverCall(
+  customer: BillingCustomerContext,
+): Promise<boolean> {
+  if (!(await isHostedServerAuthMode())) return true;
+  // getOrCreate: an org's first article can come before its Autumn customer.
+  const { id } = await getOrCreateOrganizationCustomer(customer);
+  const credits = await getUsageCreditsRemaining(id);
+  // Clamp at 0: research setup can overdraw monthly credits, and top-up
+  // credits still pay for the article.
+  const available =
+    Math.max(credits.monthlyRemaining, 0) + Math.max(credits.topupRemaining, 0);
+  return available >= ARTICLE_CALL_CREDITS;
+}
 
 export type ArticleJob = {
   projectId: string;

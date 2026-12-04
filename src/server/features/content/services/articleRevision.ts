@@ -1,6 +1,7 @@
 import { ContentRepository as repo } from "../repositories/ContentRepository";
 import {
   articleSchema,
+  creditsCoverCall,
   generateBilled,
   renderMarkdown,
   type ArticleJob,
@@ -50,8 +51,9 @@ const citedIds = (article: ArticleOutput, validIds: Set<string>) =>
 /**
  * One model round on the draft's red rules (research R9). Returns null when
  * the draft has no red rule, so no round ran. The revision is used only when
- * it changed the text, has no more red rules, keeps every cited source, adds no number absent
- * from the draft and the sources, and adds no unverified paragraph.
+ * it changed the text, has no more red rules, keeps every cited source, keeps
+ * every number of the draft and adds none absent from the draft and the
+ * sources, and adds no unverified paragraph (FR-051).
  */
 export async function reviseArticle(
   job: ArticleJob,
@@ -71,6 +73,15 @@ export async function reviseArticle(
   // The same ids the draft was written with.
   const validIds = new Set(sourceRows.map((_, i) => `S${i + 1}`));
 
+  const skipped = {
+    status: "skipped",
+    redBefore,
+    redAfter: null,
+    bodyMarkdown: null,
+  } as const;
+  // The first call was pre-checked; this one runs only if credits still cover it (FR-052).
+  if (!(await creditsCoverCall(job.customer))) return skipped;
+
   let revised: ArticleOutput;
   try {
     revised = await generateBilled(
@@ -85,13 +96,7 @@ export async function reviseArticle(
       },
     );
   } catch (error) {
-    if (asAppError(error)?.code === "INSUFFICIENT_CREDITS")
-      return {
-        status: "skipped",
-        redBefore,
-        redAfter: null,
-        bodyMarkdown: null,
-      };
+    if (asAppError(error)?.code === "INSUFFICIENT_CREDITS") return skipped;
     console.warn("[content] revision call failed", describeError(error));
     return {
       status: "not_used",
@@ -111,12 +116,14 @@ export async function reviseArticle(
     ),
   );
   const revisedIds = citedIds(revised, validIds);
+  const revisedNumbers = numbersIn(bodyMarkdown);
   const accepted =
     bodyMarkdown !== draftMarkdown &&
     redAfter !== null &&
     redAfter <= redBefore &&
     [...citedIds(draft, validIds)].every((id) => revisedIds.has(id)) &&
-    [...numbersIn(bodyMarkdown)].every((n) => keptNumbers.has(n)) &&
+    [...revisedNumbers].every((n) => keptNumbers.has(n)) &&
+    [...numbersIn(draftMarkdown)].every((n) => revisedNumbers.has(n)) &&
     unverifiedCount(bodyMarkdown) <= unverifiedCount(draftMarkdown);
 
   return accepted
