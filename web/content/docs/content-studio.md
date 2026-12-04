@@ -32,7 +32,7 @@ The wizard has five steps. You can jump between them at any time, and every step
 1. **Prompt** shows the prompt the article targets. For an optimize item it shows how many article checks the original passes today.
 2. **Knowledge** lists your knowledge documents. Select the ones the article may use, or continue without any. The **Brand input** card shows the company name and description every article is written from; **Edit** opens your company profile. A coverage bar shows which of five kinds of material your selection includes (hard numbers, case studies, service scope and audience, source URLs, differentiators). Each selected document counts up to 4,000 characters toward your per-article limit.
 3. **Style** sets the article type: **Expert guide** (the default), **How-to**, **Comparison**, **FAQ answer** or **Case study**. The **Templates** tab on the content page describes each one.
-4. **Brief** is the outline the article is written from. It starts with the title, target prompt, style hints and selected sources. An article started from a topic begins with that topic's brief. Edit anything; OpenSEO keeps your saved brief and never overwrites it. An optimize item started from a topic shows the topic's brief read-only and uses it for the rewrite.
+4. **Brief** is the outline the article is written from. It starts with the title, target prompt, style hints and selected sources. An article started from a topic begins with that topic's brief. Edit anything; OpenSEO keeps your saved brief and never overwrites it. An optimize item started from a topic shows the topic's brief read-only and uses it for the revision.
 5. **Article** is where you generate, review and edit the result.
 
 ## Generate and review
@@ -54,7 +54,7 @@ If a generation fails, the step says the last attempt didn't finish and, where i
 
 ### Optimize an existing page
 
-An optimize item rewrites the original to pass more readiness checks while keeping its facts, structure and voice. The Article step shows how many of the structure and style checks pass before and after the revision, and lists every change with the check it addresses. Select **Show before and after** to compare the text. Schema, crawl and authority checks need the live page, so use **Check the live page** to run them in [AI readiness](/docs/ai-readiness).
+An optimize item changes only the parts of your text that a failing readiness check needs, such as a heading, the intro or an added list, and keeps everything else exactly as you wrote it. If the result would have fewer than 85% of the original's words, it is not saved and your original stays the current version. The Article step shows how many of the structure and style checks pass before and after the revision, and lists every change with the check it addresses. Select **Show before and after** to compare the text. Schema, crawl and authority checks need the live page, so use **Check the live page** to run them in [AI readiness](/docs/ai-readiness).
 
 ## Check an article
 

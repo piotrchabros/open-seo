@@ -25,6 +25,7 @@ export const ERROR_CODES = [
   "RATE_LIMITED",
   "UPSTREAM_UNAVAILABLE",
   "SUBREQUEST_LIMIT",
+  "ARTICLE_SHORTENED",
   "CONFLICT",
   "INTERNAL_ERROR",
 ] as const;
@@ -58,6 +59,8 @@ const NON_REPORTABLE_ERROR_CODES = new Set<ErrorCode>([
   // log what they capture, so every throw site warns on its own line to keep
   // the failure rate visible in Workers Observability.
   "UPSTREAM_UNAVAILABLE",
+  // The optimize result cut too much of the user's text and was not saved.
+  "ARTICLE_SHORTENED",
 ]);
 
 export function isErrorCode(value: string): value is ErrorCode {
