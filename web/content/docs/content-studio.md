@@ -69,7 +69,7 @@ Above the check, **SEO settings** hold what the SEO rules check against. The che
 - **Focus keyphrase**: the search phrase the article targets. Without one, keyphrase rules show "Set a focus keyphrase". When none is set, OpenSEO suggests up to 5 of your project's keywords that already appear in the text, highest search volume first. An optimize item without a keyphrase shows them above the check as buttons.
 - **Synonyms**: up to 5, comma-separated. They count in the introduction, subheadings, meta description and image alt text, but not for density, the title or the slug.
 - **SEO title** (up to 200 characters) and **Meta description** (up to 320), each with a character count. Without an SEO title, the article title is checked.
-- **Slug**: letters, digits and single hyphens, up to 100 characters.
+- **Slug**: letters, digits and single hyphens, up to 100 characters. Without a slug, the field suggests one from the SEO title or title.
 
 An article imported from a URL starts with the page's title as its SEO title, its meta description, and a slug from the last part of the URL path. Pasted and uploaded text is kept as you gave it. An article started from a topic title or a topic's action gets the topic's keyword as its focus keyphrase.
 
@@ -94,7 +94,7 @@ The keyphrase matches in any word form, so "butów do biegania" counts for "buty
 | Internal links             | At least one link to your project's domain, a subdomain or a relative path  |
 | Outbound links             | At least one link to another site                                           |
 | Links per paragraph        | No paragraph has more than 3 links                                          |
-| Previously used keyphrase  | No other article in the project uses the same keyphrase                     |
+| Previously used keyphrase  | No other article in the project uses the same keyphrase; the hint links to those articles |
 | Sentence length            | At most 25% of sentences are over 20 words                                  |
 | Paragraph length           | No paragraph is over 150 words                                              |
 | Subheading distribution    | No stretch of more than 300 words without a subheading                      |
@@ -237,7 +237,7 @@ The [MCP server](/docs/mcp) has these content tools:
 
 - `get_content_recommendations` lists the open recommendations.
 - `list_content_items` lists the project's articles with their status, generation status and publication URL.
-- `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It returns the estimated credits (empty when self-hosted), runs in the background and uses credits and allowance like the app. If a check refuses the request, nothing is created.
+- `generate_article` writes an article for a tracked prompt or a title, optionally from chosen knowledge documents and a style. It can also take a title from `suggest_article_titles` with its `topicId` and `keyword`, which links the article to the topic, gives it the topic's brief and sets the keyword as its focus keyphrase. It returns the estimated credits (empty when self-hosted), runs in the background and uses credits and allowance like the app. If a check refuses the request, nothing is created.
 - `get_content_item` returns an article's status, why its last generation failed if it did, its citation count, the latest Markdown, and its SEO fields and scores.
 - `update_content_item` saves an edited version, or changes an article's status, for example to published with its publication URL. It also sets the focus keyphrase, synonyms, SEO title, meta description and slug; an empty value clears one. It returns the SEO fields and both scores.
 - `check_article` runs the article check on an article by `itemId`, or on Markdown passed as `text` with an optional keyphrase, synonyms, title, meta description, slug and language. It returns every rule with its color and hint, and both scores. It is free and saves nothing. An agent can fix the article with `update_content_item` and check again until the rules are green.
@@ -246,8 +246,8 @@ The [MCP server](/docs/mcp) has these content tools:
 - `accept_proposed_prompt` adds an article's proposed prompt to AI visibility tracking. If you have no tracker it creates one with weekly paid checks.
 - `build_content_topics` builds topics. Call it without `maxCostUsd` for the cost estimate, then pass that cost as `maxCostUsd` to start. It is refused if the cost rose or a build is already running, runs in the background and uses credits.
 - `get_content_topics` lists topics with their score, recommendation and sources. It is free.
-- `suggest_article_titles` returns up to 3 titles for a topic with their keyword and volume. It is free. With `polish: true` it returns the most polishing can cost, and with `polish: true` and `confirm: true` it rewrites them with a model, which uses credits. Pass a title to `generate_article` to write it.
+- `suggest_article_titles` returns up to 3 titles for a topic with their keyword and volume. It is free. With `polish: true` it returns the most polishing can cost, and with `polish: true` and `confirm: true` it rewrites them with a model, which uses credits. Pass a title with its keyword and the `topicId` to `generate_article` to write it.
 - `update_content_topic` pins, rejects, renames, merges, splits and accepts topics, moves a plan date, and sets the monthly capacity. It is free.
 - `get_content_plan` returns the dated plan for a date range. It is free.
 
-To write a planned topic, call `generate_article` with the topic's action as `actionId`. The article is linked to the action and gets the topic's brief, like **Write** in the app. For an action that improves a page, use `optimize_content` with `actionId`. If a check refuses the request after the article was created, the empty article stays with the action, and the same call continues it. Without `actionId`, an article isn't linked to the topic.
+To write a planned topic, call `generate_article` with the topic's action as `actionId`. The article is linked to the action and gets the topic's brief, like **Write** in the app. For an action that improves a page, use `optimize_content` with `actionId`. If a check refuses the request after the article was created, the empty article stays with the action, and the same call continues it. Without `actionId`, pass `topicId` and `keyword` with the title to link the article to the topic.

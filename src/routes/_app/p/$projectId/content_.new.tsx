@@ -37,6 +37,7 @@ function NewArticleRoute() {
           >
             {itemId ? (
               <WizardShell
+                key={itemId}
                 projectId={projectId}
                 itemId={itemId}
                 step={step}

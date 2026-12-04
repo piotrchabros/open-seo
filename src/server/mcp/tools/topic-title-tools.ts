@@ -43,7 +43,7 @@ export const suggestArticleTitlesTool = {
   config: {
     title: "Suggest article titles",
     description:
-      "Suggest up to 3 article titles for a content plan topic, built from its keywords with the most monthly search volume in the project's market (Search Console impressions when volumes are missing), skipping keywords that repeat another's words. Built by rules by default: free, and buys no keyword data. polish: true rewrites them with a language model, which is paid and needs the user's confirmation; without confirm: true it only previews the cost. Pass a title to generate_article to write it.",
+      "Suggest up to 3 article titles for a content plan topic, built from its keywords with the most monthly search volume in the project's market (Search Console impressions when volumes are missing), skipping keywords that repeat another's words. Built by rules by default: free, and buys no keyword data. polish: true rewrites them with a language model, which is paid and needs the user's confirmation; without confirm: true it only previews the cost. To write one, pass its title, its keyword and this topicId to generate_article: the keyword becomes the article's focus keyphrase and the article is linked to the topic with its brief.",
     inputSchema,
     outputSchema: z.looseObject({
       titles: z.array(
@@ -61,7 +61,7 @@ export const suggestArticleTitlesTool = {
       ...optionalMetaOutputSchema,
     }),
     annotations: {
-      readOnlyHint: true,
+      readOnlyHint: false,
       openWorldHint: false,
       destructiveHint: false,
     },

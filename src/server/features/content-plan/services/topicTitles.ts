@@ -9,6 +9,7 @@ import { ProjectContextRepository } from "@/server/features/project-context/repo
 import { AppError } from "@/server/lib/errors";
 import { parseKeyphrase } from "@/shared/article-check/keyphrase";
 import { languageFor } from "@/shared/article-check/language";
+import type { ContentStyleKey } from "@/shared/content-styles";
 import {
   CONTENT_MAX_BRIEF_CHARS,
   normalizeKeyphrase,
@@ -229,8 +230,48 @@ async function createArticleFromTitle(input: {
   return { itemId };
 }
 
+/** The chosen title's article, queued for generation; a refused request leaves nothing. */
+async function generateArticleFromTitle(input: {
+  customer: Customer;
+  topicId: string;
+  title: string;
+  keyword: string;
+  documentIds?: string[];
+  style?: ContentStyleKey;
+}): Promise<{ itemId: string; estimatedCredits: number | null }> {
+  const { customer, documentIds, style } = input;
+  const { projectId, organizationId } = customer;
+  // Key, credits and allowance, before anything is created.
+  await ContentService.assertCanGenerate(customer);
+  const { itemId } = await createArticleFromTitle(input);
+  try {
+    if (documentIds?.length)
+      await ContentService.saveStep({
+        customer,
+        itemId,
+        step: "knowledge",
+        documentIds,
+      });
+    if (style)
+      await ContentService.saveStep({ customer, itemId, step: "style", style });
+    // Read before queueing, so a failure here never deletes an item with a job queued.
+    const { estimatedCredits } = await ContentService.getItem({
+      projectId,
+      organizationId,
+      itemId,
+    });
+    await ContentService.generateArticle({ customer, itemId });
+    return { itemId, estimatedCredits };
+  } catch (error) {
+    await ContentRepository.deleteItem(projectId, itemId);
+    await refreshRecommendationsQuietly(projectId);
+    throw error;
+  }
+}
+
 export const TopicTitleService = {
   getTopicTitles,
   polishTopicTitles,
   createArticleFromTitle,
+  generateArticleFromTitle,
 };
