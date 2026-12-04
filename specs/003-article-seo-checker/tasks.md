@@ -175,5 +175,5 @@ A1 T100–T109, A2 T110–T119, A3 T120–T129, B1 T130–T139, C1 T140–T149, 
 
 ## Phase 11: Convergence
 
-- [ ] T230 [US2] Show the user's original text as an "Original" row in `src/client/features/content/wizard/VersionHistory.tsx` (include `source_import` versions), so it stays viewable and restorable after the user edits their own article, per FR-031 and US2 (partial)
-- [ ] T231 [US1] In `src/client/features/content/check/CheckPanel.tsx`, treat `previously_used_keyphrase` as not checked while the typed keyphrase differs from the saved one, so its color and links never describe the old keyphrase, per the spec's edge case and FR-020 (partial)
+- [x] T230 [US2] Show the user's original text as an "Original" row in `src/client/features/content/wizard/VersionHistory.tsx` (include `source_import` versions), so it stays viewable and restorable after the user edits their own article, per FR-031 and US2 (partial)
+- [x] T231 [US1] In `src/client/features/content/check/CheckPanel.tsx`, treat `previously_used_keyphrase` as not checked while the typed keyphrase differs from the saved one, so its color and links never describe the old keyphrase, per the spec's edge case and FR-020 (partial)

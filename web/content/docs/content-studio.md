@@ -47,7 +47,7 @@ Any paragraph that none of your selected documents backs is highlighted in the p
 
 - **Edit** lets you change the Markdown and save it as a new version.
 - **Regenerate** writes a new version after you confirm. It uses credits and one article from your monthly allowance.
-- **Version history** lists the generated, revised and edited versions once there are two or more. When the revision round was used, the first draft stays in the history as **Generated** and the revision is **Revised**. Select **View** to preview an earlier one and **Restore this version** to make it current again. Restoring saves it as a new version, so nothing is lost.
+- **Version history** lists the article's versions once there are two or more. Your own pasted, imported or uploaded text is listed as **Original**, so you can go back to it after editing. When the revision round was used, the first draft stays in the history as **Generated** and the revision is **Revised**. Select **View** to preview an earlier one and **Restore this version** to make it current again. Restoring saves it as a new version, so nothing is lost.
 - **Mark ready** moves a draft to Ready.
 
 If a generation fails, the step says the last attempt didn't finish and, where it can, why (for example, too many requests or not enough credits). Nothing from the failed attempt is kept, your earlier versions stay, and the article doesn't count against your allowance. Select **Retry** to try again.
@@ -94,7 +94,7 @@ The keyphrase matches in any word form, so "butów do biegania" counts for "buty
 | Internal links             | At least one link to your project's domain, a subdomain or a relative path  |
 | Outbound links             | At least one link to another site                                           |
 | Links per paragraph        | No paragraph has more than 3 links                                          |
-| Previously used keyphrase  | No other article in the project uses the same keyphrase; the hint links to those articles |
+| Previously used keyphrase  | No other article in the project uses the same keyphrase; the hint links to those articles. Checked once you save the keyphrase |
 | Sentence length            | At most 25% of sentences are over 20 words                                  |
 | Paragraph length           | No paragraph is over 150 words                                              |
 | Subheading distribution    | No stretch of more than 300 words without a subheading                      |

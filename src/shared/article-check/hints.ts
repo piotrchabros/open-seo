@@ -103,6 +103,7 @@ const HINTS: Record<RuleId, Templates> = {
     // hintFor replaces this with the titles of the other articles.
     orange:
       "This keyphrase is already used by another article. Pick a different one.",
+    na: "Save the keyphrase to check it against your other articles.",
   },
   sentence_length: {
     green: "Sentence length is good.",

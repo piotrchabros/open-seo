@@ -79,7 +79,7 @@ export interface ArticleCheckInput {
   synonyms: string[];
   language: string; // ISO 639-1, e.g. "pl"
   projectDomain: string | null;
-  usedKeyphrases: { itemId: string; title: string }[]; // other items with the same normalized keyphrase
+  usedKeyphrases: { itemId: string; title: string }[] | null; // other items with the same normalized keyphrase; null = not known yet (unsaved keyphrase)
 }
 
 // ---- internal model (not re-exported from index.ts) ----
