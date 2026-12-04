@@ -6,7 +6,9 @@ import type {
   RuleOutcome,
 } from "./types";
 
-type Templates = Partial<Record<RuleColor, string>>;
+// A pair is [one, many], picked by the number of locations, else by the value.
+type Template = string | [one: string, many: string];
+type Templates = Partial<Record<RuleColor, Template>>;
 
 // {value}, {target} and {locations} are filled in by hintFor.
 const HINTS: Record<RuleId, Templates> = {
@@ -66,11 +68,17 @@ const HINTS: Record<RuleId, Templates> = {
   image_alt: {
     green: "Every image has alt text.",
     orange: "Add images with alt text to illustrate the article.",
-    red: "{value} image(s) have no alt text ({locations}). Describe each one.",
+    red: [
+      "{value} image has no alt text ({locations}). Describe it.",
+      "{value} images have no alt text ({locations}). Describe each one.",
+    ],
   },
   image_alt_keyphrase: {
     green: "Image alt text includes the keyphrase.",
-    orange: "{value} image alt texts include the keyphrase. Aim for {target}.",
+    orange: [
+      "{value} image alt text includes the keyphrase. Aim for {target}.",
+      "{value} image alt texts include the keyphrase. Aim for {target}.",
+    ],
     red: "No image alt text includes the keyphrase. Add it to at least one.",
     na: "Add images to check this.",
   },
@@ -85,12 +93,16 @@ const HINTS: Record<RuleId, Templates> = {
   },
   links_per_paragraph: {
     green: "No paragraph has too many links.",
-    orange: "{locations} has too many links. Spread them out.",
+    orange: [
+      "{locations} has too many links. Spread them out.",
+      "{locations} have too many links. Spread them out.",
+    ],
   },
   previously_used_keyphrase: {
     green: "No other article uses this keyphrase.",
+    // hintFor replaces this with the titles of the other articles.
     orange:
-      "This keyphrase is already used by {value} other article(s): {locations}. Pick a different one.",
+      "This keyphrase is already used by another article. Pick a different one.",
   },
   sentence_length: {
     green: "Sentence length is good.",
@@ -100,12 +112,21 @@ const HINTS: Record<RuleId, Templates> = {
   paragraph_length: {
     green: "Paragraph length is good.",
     orange: "{locations} has {value} words. Shorten it.",
-    red: "{locations} runs too long. The longest has {value} words. Split them.",
+    red: [
+      "{locations} has {value} words. Split it.",
+      "{locations} run too long. The longest has {value} words. Split them.",
+    ],
   },
   subheading_distribution: {
     green: "Subheadings are well spread through the text.",
-    orange: "{locations} runs {value} words. Add a subheading to break it up.",
-    red: "{locations} runs {value} words. Add subheadings to break it up.",
+    orange: [
+      "{locations} runs {value} words. Add a subheading to break it up.",
+      "{locations} run too long. The longest has {value} words. Add a subheading to each.",
+    ],
+    red: [
+      "{locations} runs {value} words. Add subheadings to break it up.",
+      "{locations} run too long. The longest has {value} words. Add subheadings to each.",
+    ],
     na: "Short text needs no extra subheadings.",
   },
   passive_voice: {
@@ -137,15 +158,19 @@ function joinList(items: string[]): string {
 function describeLocations(locations: RuleLocation[]): string {
   const groups: [string, number[]][] = [
     ["paragraph", locations.flatMap((l) => l.paragraph ?? [])],
-    ["the section under subheading", locations.flatMap((l) => l.heading ?? [])],
+    ["subheading", locations.flatMap((l) => l.heading ?? [])],
     ["image", locations.flatMap((l) => l.image ?? [])],
   ];
   const parts = groups
     .filter(([, nums]) => nums.length > 0)
     .map(([label, nums]) => {
-      const plural = label === "paragraph" || label === "image";
-      const word = plural && nums.length > 1 ? `${label}s` : label;
-      return `${word} ${joinList(nums.map(String))}`;
+      const many = nums.length > 1;
+      const word = many ? `${label}s` : label;
+      const prefix =
+        label === "subheading"
+          ? `the ${many ? "sections" : "section"} under `
+          : "";
+      return `${prefix}${word} ${joinList(nums.map(String))}`;
     });
   return joinList(parts);
 }
@@ -155,6 +180,10 @@ function fill(template: string, outcome: RuleOutcome): string {
     .replaceAll("{value}", String(outcome.value ?? ""))
     .replaceAll("{target}", outcome.target ?? "")
     .replaceAll("{locations}", describeLocations(outcome.locations));
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** One fixed English hint for the outcome's rule and color. */
@@ -171,7 +200,10 @@ export function hintFor(outcome: RuleOutcome, context: HintContext): string {
   }
 
   const template = HINTS[outcome.id][outcome.color] ?? FALLBACK[outcome.color];
-  let hint = fill(template, outcome);
+  const count = outcome.locations.length || Number(outcome.value);
+  const text =
+    typeof template === "string" ? template : template[count === 1 ? 0 : 1];
+  let hint = capitalize(fill(text, outcome));
 
   if (
     outcome.id === "keyphrase_density" &&

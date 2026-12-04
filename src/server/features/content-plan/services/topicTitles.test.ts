@@ -103,4 +103,17 @@ describe("TopicTitleService.getTopicTitles", () => {
     ]);
     expect(result.volumesMissing).toBe(true);
   });
+
+  it("keeps a keyword that opens with an inflected Polish question word a question", async () => {
+    await seedTopic([
+      { keyword: "jakie buty do biegania po asfalcie", impressions: 10 },
+    ]);
+
+    const result = await TopicTitleService.getTopicTitles({
+      projectId: "project",
+      topicId: "topic",
+    });
+
+    expect(result.titles[0]?.title).toBe("Jakie buty do biegania po asfalcie?");
+  });
 });

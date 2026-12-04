@@ -88,6 +88,8 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
 
   const article =
     item.latest && item.latest.kind !== "source_import" ? item.latest : null;
+  // The user's own pasted, imported or uploaded text, before any revision.
+  const source = item.latest?.kind === "source_import" ? item.latest : null;
   const isOptimize = item.origin === "optimize";
   const generating =
     generate.isPending || status === "queued" || status === "running";
@@ -121,17 +123,28 @@ export function ArticleStep({ projectId, item, onBack }: WizardStepProps) {
               <VersionHistory projectId={projectId} item={item} />
             </>
           ) : (
-            <div className="space-y-3 rounded-lg border p-6">
-              <p className="text-sm text-muted-foreground">
-                {isOptimize
-                  ? "We'll revise your page against the readiness checks, keeping what already works."
-                  : "We'll write the article from your brief and the selected knowledge."}
-              </p>
-              <Button onClick={() => generate.mutate()}>
-                {failed ? "Retry" : generateLabel}
-              </Button>
-              <ArticleAllowance item={item} />
-            </div>
+            <>
+              {source && (
+                <ArticleEditor
+                  key={source.id}
+                  projectId={projectId}
+                  item={item}
+                  body={source.bodyMarkdown}
+                  readOnly
+                />
+              )}
+              <div className="space-y-3 rounded-lg border p-6">
+                <p className="text-sm text-muted-foreground">
+                  {isOptimize
+                    ? "We'll revise your page against the readiness checks, keeping what already works."
+                    : "We'll write the article from your brief and the selected knowledge."}
+                </p>
+                <Button onClick={() => generate.mutate()}>
+                  {failed ? "Retry" : generateLabel}
+                </Button>
+                <ArticleAllowance item={item} />
+              </div>
+            </>
           )}
         </>
       )}
@@ -221,10 +234,13 @@ function ArticleEditor({
   projectId,
   item,
   body,
+  readOnly = false,
 }: {
   projectId: string;
   item: ContentItemView;
   body: string;
+  /** The original text of an optimize item: shown and checked, not saved. */
+  readOnly?: boolean;
 }) {
   const queryClient = useQueryClient();
   const save = useMutation({
@@ -277,7 +293,9 @@ function ArticleEditor({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="preview">Preview</TabsTrigger>
-            <TabsTrigger value="edit">Edit</TabsTrigger>
+            <TabsTrigger value="edit">
+              {readOnly ? "Markdown" : "Edit"}
+            </TabsTrigger>
           </TabsList>
           <div className="flex flex-wrap items-center gap-2">
             {unverified > 0 && (
@@ -321,24 +339,36 @@ function ArticleEditor({
               <form.AppField name="body">
                 {(field) => (
                   <field.TextareaField
-                    label="Article (Markdown)"
+                    label={
+                      readOnly
+                        ? "Your article (Markdown)"
+                        : "Article (Markdown)"
+                    }
+                    description={
+                      readOnly
+                        ? "Your text stays as you gave it. Generate a revision to change it."
+                        : undefined
+                    }
+                    readOnly={readOnly}
                     rows={24}
                     className="font-mono text-xs"
                   />
                 )}
               </form.AppField>
-              <form.Subscribe selector={(state) => state.values.body}>
-                {(value) => (
-                  <Button
-                    type="submit"
-                    variant="outline"
-                    pending={save.isPending}
-                    disabled={!value.trim() || value === body}
-                  >
-                    Save changes
-                  </Button>
-                )}
-              </form.Subscribe>
+              {!readOnly && (
+                <form.Subscribe selector={(state) => state.values.body}>
+                  {(value) => (
+                    <Button
+                      type="submit"
+                      variant="outline"
+                      pending={save.isPending}
+                      disabled={!value.trim() || value === body}
+                    >
+                      Save changes
+                    </Button>
+                  )}
+                </form.Subscribe>
+              )}
             </form.Form>
           </form.AppForm>
         </TabsContent>
