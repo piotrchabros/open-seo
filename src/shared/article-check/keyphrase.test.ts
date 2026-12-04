@@ -118,7 +118,7 @@ function titleColor(keyphrase: string, title: string) {
 }
 
 describe("Polish keyphrase matching", () => {
-  it("finds the keyphrase in at least 90% of inflected titles (SC-003)", () => {
+  it("finds the keyphrase in every inflected title (SC-003 asks 90%)", () => {
     const cases = KEYPHRASES.flatMap(([keyphrase, titles]) =>
       titles.map((title) => ({ keyphrase, title })),
     );
@@ -127,10 +127,7 @@ describe("Polish keyphrase matching", () => {
       .map(({ keyphrase, title }) => `${keyphrase} → ${title}`);
 
     expect(cases).toHaveLength(50);
-    expect(
-      cases.length - misses.length,
-      misses.join("; "),
-    ).toBeGreaterThanOrEqual(45);
+    expect(misses).toEqual([]);
   });
 
   it("does not match a title without the keyphrase", () => {

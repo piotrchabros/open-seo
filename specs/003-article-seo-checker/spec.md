@@ -27,6 +27,10 @@ The rules are OpenSEO's own, modelled on what Yoast checks and on the thresholds
 - Q: What happens after generation? → A: The model gets the list of red rules and one revision round. Its cost is part of the generation estimate shown before confirmation (E).
 - Q: Can Yoast's open-source library be used? → A: No. It is GPL-3 and OpenSEO is MIT. The rules are written from scratch.
 
+### Session 2026-12-04
+
+- Q: Do optimized articles (`origin = optimize`) get the revision round? → A: No. Their text is the user's own (FR-031) and they already get a readiness revision with a change list, so FR-050 applies only to articles the model writes from a brief.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Check any article against SEO and readability rules (Priority: P1)
@@ -186,7 +190,7 @@ A user working with an external agent (for example Claude or ChatGPT) asks it to
 
 #### Generation revision
 
-- **FR-050**: After a model writes an article, the system MUST check the draft and, when it has red rules, give the model one revision round with only the red rules and their hints.
+- **FR-050**: After a model writes an article, the system MUST check the draft and, when it has red rules, give the model one revision round with only the red rules and their hints. Optimized articles are the exception: they keep the readiness revision only (Clarifications, 2026-12-04).
 - **FR-051**: The revised text MUST be kept only if it has no more red rules than the first draft and keeps every fact and number of the first draft; otherwise the first draft is kept and the article says the revision was not used.
 - **FR-052**: The generation estimate shown before confirmation MUST include the revision round, and the revision round MUST be skipped when the remaining credits or usage allowance do not cover it.
 - **FR-053**: Both versions MUST be kept in the article's version history.
