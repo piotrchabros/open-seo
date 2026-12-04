@@ -43,8 +43,8 @@ export type ArticleOutput = z.infer<typeof articleSchema>;
 
 // Hosted pre-check only; each model call bills what it actually costs. One
 // call (writing, optimizing or the revision round) can cost up to about 30
-// credits: the 8,000-token output cap dominates the price, and every call can
-// rewrite the whole article. A written article makes up to two calls (the
+// credits: the 8,000-token output cap dominates the price, and a writing or
+// revision call can rewrite the whole article. A written article makes up to two calls (the
 // revision round in articleRevision.ts), an optimized one makes one. Starting
 // needs only the first call's credits; the revision round checks again and is
 // skipped when credits no longer cover it (FR-052). T037 checks the figure
@@ -73,7 +73,7 @@ export type ArticleJob = {
 };
 
 /** One line, with no marker the model wrote that could close or open ours. */
-const inline = (text: string) =>
+export const inline = (text: string) =>
   text
     .replace(/<\/mark>|<mark/gi, "")
     .replace(/\s*\n\s*/g, " ")

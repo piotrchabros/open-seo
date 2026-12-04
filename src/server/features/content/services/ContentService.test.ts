@@ -362,7 +362,21 @@ it.each([
   expect(scored.id).toBe(item.latest?.id);
 });
 
+const getItem = (itemId: string) =>
+  ContentService.getItem({
+    organizationId: "organization",
+    projectId: "project",
+    itemId,
+  });
+const runQueuedJob = async (itemId: string) => {
+  await ContentService.generateArticle({ customer, itemId });
+  const params = createWorkflow.mock.lastCall?.[0].params;
+  if (params?.kind !== "articleGeneration") throw new Error("no job");
+  await runArticleGenerationJob(params, step);
+};
+
 it("an optimize revision works from the user's latest edit of their own article", async () => {
+  const edited = "# Guide\n\nMy edited text.";
   const { itemId } = await ContentService.createItem({
     customer,
     origin: "optimize",
@@ -371,19 +385,109 @@ it("an optimize revision works from the user's latest edit of their own article"
   await ContentService.saveVersion({
     customer,
     itemId,
-    bodyMarkdown: "# Guide\n\nMy edited text.",
+    bodyMarkdown: edited,
   });
-  await ContentService.generateArticle({ customer, itemId });
-  const [[{ params }]] = createWorkflow.mock.calls;
-  if (params.kind !== "articleGeneration") throw new Error(params.kind);
-  generateText.mockResolvedValueOnce({
-    output: { ...modelArticle("Revised.", ["ORIGINAL"]).output, changes: [] },
-  });
-  await runArticleGenerationJob(params, step);
+  generateText.mockResolvedValueOnce({ output: { edits: [] } });
+  await runQueuedJob(itemId);
 
   const sent: unknown = JSON.parse(generateText.mock.calls[0][0].prompt);
   expect(sent).toMatchObject({
-    original: { text: "# Guide\n\nMy edited text." },
+    original: {
+      blocks: [
+        { block: 1, markdown: "# Guide" },
+        { block: 2, markdown: "My edited text." },
+      ],
+    },
+  });
+  expect((await getItem(itemId)).latest?.bodyMarkdown).toBe(edited);
+});
+
+it("optimize keeps blocks the model does not edit byte for byte and applies its edits", async () => {
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "optimize",
+    sourceText:
+      "# Guide\n\nAI answers quote pages that answer the question early. See [our study](https://example.com/study) for the numbers we measured last year.\n\n![Citation chart](https://example.com/chart.png)\n\n## Details\n\nLong sentences slow readers down.\n",
+  });
+  generateText.mockResolvedValueOnce({
+    output: {
+      edits: [
+        {
+          action: "insert_after",
+          block: 3,
+          markdown: "- Answer early\n- Cite your data",
+          check: "structure",
+          summary: "Added a list",
+          sourceIds: [],
+        },
+        {
+          action: "replace",
+          block: 5,
+          markdown: "Long sentences slow readers. Short ones help.",
+          check: "style",
+          summary: "Shorter sentences",
+          sourceIds: ["ORIGINAL"],
+        },
+        {
+          action: "replace",
+          block: 99,
+          markdown: "Gone",
+          check: null,
+          summary: "x",
+          sourceIds: [],
+        },
+      ],
+    },
+  });
+  await runQueuedJob(itemId);
+
+  const item = await getItem(itemId);
+  expect(item.latest?.bodyMarkdown).toBe(
+    "# Guide\n\nAI answers quote pages that answer the question early. See [our study](https://example.com/study) for the numbers we measured last year.\n\n![Citation chart](https://example.com/chart.png)\n\n- <mark data-unverified>Answer early</mark>\n- <mark data-unverified>Cite your data</mark>\n\n## Details\n\nLong sentences slow readers. Short ones help.\n",
+  );
+  expect(item.changes).toMatchObject([
+    {
+      check: "structure",
+      beforeText: null,
+      afterText: "- Answer early\n- Cite your data",
+    },
+    {
+      check: "style",
+      beforeText: "Long sentences slow readers down.",
+      afterText: "Long sentences slow readers. Short ones help.",
+    },
+  ]);
+});
+
+it("an optimize result that drops more than 15% of the words is not saved", async () => {
+  const source =
+    "My own article has enough words in this paragraph that cutting it down to one word is clearly far too much to keep.\n";
+  const { itemId } = await ContentService.createItem({
+    customer,
+    origin: "optimize",
+    sourceText: source,
+  });
+  generateText.mockResolvedValueOnce({
+    output: {
+      edits: [
+        {
+          action: "replace",
+          block: 1,
+          markdown: "Short.",
+          check: null,
+          summary: "Cut",
+          sourceIds: ["ORIGINAL"],
+        },
+      ],
+    },
+  });
+  await expect(runQueuedJob(itemId)).rejects.toThrow("ARTICLE_SHORTENED");
+
+  const item = await getItem(itemId);
+  expect(item.generationError).toBe("ARTICLE_SHORTENED");
+  expect(item.latest).toMatchObject({
+    kind: "source_import",
+    bodyMarkdown: source,
   });
 });
 
@@ -416,29 +520,17 @@ it("a failed generation stores its error code and a retry clears it", async () =
     origin: "prompt",
     promptId,
   });
-  const getItem = () =>
-    ContentService.getItem({
-      organizationId: "organization",
-      projectId: "project",
-      itemId,
-    });
-  const runQueuedJob = async () => {
-    await ContentService.generateArticle({ customer, itemId });
-    const params = createWorkflow.mock.lastCall?.[0].params;
-    if (params?.kind !== "articleGeneration") throw new Error("no job");
-    await runArticleGenerationJob(params, step);
-  };
 
   generateText.mockRejectedValueOnce(
     new AppError("RATE_LIMITED", "provider detail"),
   );
-  await expect(runQueuedJob()).rejects.toThrow("RATE_LIMITED");
-  const failed = await getItem();
+  await expect(runQueuedJob(itemId)).rejects.toThrow("RATE_LIMITED");
+  const failed = await getItem(itemId);
   expect(failed.generationStatus).toBe("failed");
   expect(failed.generationError).toBe("RATE_LIMITED");
 
   await ContentService.generateArticle({ customer, itemId });
-  expect((await getItem()).generationError).toBeNull();
+  expect((await getItem(itemId)).generationError).toBeNull();
 });
 
 it("a published item whose URL an AI answer cites is tracked", async () => {

@@ -62,6 +62,8 @@ const STANDARD_MESSAGES: Record<ErrorCode, string> = {
     "The data provider is temporarily unavailable. Please retry in a moment.",
   SUBREQUEST_LIMIT:
     "Cloudflare stopped this at its limit on requests per run. On Workers Paid, redeploy OpenSEO to raise it.",
+  ARTICLE_SHORTENED:
+    "The revision would have cut more than 15% of your text, so it wasn't saved and your original stays the current version.",
   CONFLICT: "This request conflicts with existing data.",
   INTERNAL_ERROR: UNEXPECTED_ERROR_MESSAGE,
 };

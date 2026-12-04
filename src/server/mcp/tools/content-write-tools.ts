@@ -44,7 +44,7 @@ const optimizeInputSchema = {
     .min(1)
     .optional()
     .describe(
-      "Id of an optimize action (get_action nextStep names this tool): rewrites the page the action owns. Pass it alone, without sourceUrl, sourceText, revisesItemId or title.",
+      "Id of an optimize action (get_action nextStep names this tool): revises the page the action owns. Pass it alone, without sourceUrl, sourceText, revisesItemId or title.",
     ),
   documentIds: generateArticleTool.config.inputSchema.documentIds,
   style: generateArticleTool.config.inputSchema.style,
@@ -57,7 +57,7 @@ export const optimizeContentTool = {
   config: {
     title: "Optimize content",
     description:
-      "Rewrite an existing page or article to be more likely to be cited by AI engines, from a public URL, pasted text, a published content item or an optimize action (actionId). The URL is fetched safely. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, an unreadable URL or an unknown document) creates nothing, except with actionId: a call refused after the start (such as an unknown document) can leave the action's empty article, so call again with the same actionId. The same call retries a failed generation. An article that already has text is never overwritten.",
+      "Revise an existing page or article to be more likely to be cited by AI engines: only the parts the failing readiness checks need change, and the rest of the text is kept, from a public URL, pasted text, a published content item or an optimize action (actionId). The URL is fetched safely. Paid: it spends LLM credits and, on hosted, one unit of the monthly article allowance; it needs an OpenRouter API key. Generation runs in the background: poll get_content_item until generationStatus is null (done) or failed. Returns estimatedCredits (null when self-hosted). A refused request (no key, credits or allowance, an unreadable URL or an unknown document) creates nothing, except with actionId: a call refused after the start (such as an unknown document) can leave the action's empty article, so call again with the same actionId. The same call retries a failed generation. An article that already has text is never overwritten.",
     inputSchema: optimizeInputSchema,
     outputSchema: generateArticleTool.config.outputSchema,
     annotations: {
