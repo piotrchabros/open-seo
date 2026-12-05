@@ -750,6 +750,13 @@
       "when": 1796336848923,
       "tag": "0106_jittery_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "6",
+      "when": 1796438276296,
+      "tag": "0107_sleepy_lord_hawal",
+      "breakpoints": true
     }
   ]
 }

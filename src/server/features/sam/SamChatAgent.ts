@@ -433,6 +433,8 @@ export class SamChatAgent extends Think {
         baseUrl,
         clientId: null,
         scopes: [MCP_SCOPE],
+        // Stamped into a saved report's created_by.
+        clientLabel: "AI Agent",
       };
 
       // Loaded per turn, not at startup: the tool schemas are costly to build.

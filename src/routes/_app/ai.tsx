@@ -47,6 +47,10 @@ const SKILLS = [
     "One-page site audit built around a single do-this-week action.",
   ],
   [
+    "prospect-audit",
+    "Audits a prospect's whole site into a Polish report with a scope of work.",
+  ],
+  [
     "ai-visibility-audit",
     "Finds the few changes most likely to get you cited in AI answers.",
   ],

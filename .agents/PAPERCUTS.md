@@ -40,6 +40,7 @@ data, or sensitive paths.
 - [ ] `2026-11-11T16:24:29Z` — `claude` — In a fresh worktree, every `/mcp` call on `pnpm dev:agents` answers a 500 HTML page (`Failed query: select "email" from "user"`) until `pnpm db:migrate:local` has run, and the verify-local-mcp skill's Boot step doesn't mention it. Add the migrate command to that Boot step.
 - [ ] `2026-11-11T17:15:51Z` — `claude` — `siteAuditWorkflowPhases.ts`, `siteAuditWorkflowCrawl.ts` and `siteAuditWorkflowCrawl.test.ts` sit within a few lines of the 400-line `eslint/max-lines` cap, so adding one field or one test to the audit workflow fails `pnpm lint` and the change has to be reshaped to fit. Split the Lighthouse phase out of `siteAuditWorkflowPhases.ts` and the crawl tests into two files.
 - [ ] `2026-12-03T12:03:22Z` — `claude` — `pnpm prettier --write web/content/docs/x.md` from the repository root exits 0 and changes nothing, because the root `.prettierignore` skips `web/`, so docs PRs go out unformatted. Run `npx prettier --write` from `web/`, and say so in the `openseo-review-web-content` skill.
+- [ ] `2026-12-05T03:10:12Z` — `claude` — Vitest's fsModuleCache (on by default, `node_modules/.vitest-cache`) serves a stale `import.meta.glob` result: a new `.agents/skills/<name>/SKILL.md` is missing from `samSkills.test.ts` until you run with `--fsModuleCache=false` or `vitest --clearCache`; turn the cache off in `vite.config.ts`'s test config or note it in create-repo-skill.
 
 ## Deferred
 

@@ -35,6 +35,11 @@ export const REPORT_MAX_TITLE_CHARS = 120;
 /** A skill slug is a directory name; anything longer is not one. */
 export const REPORT_MAX_SKILL_CHARS = 60;
 export const REPORT_MAX_SUMMARY_CHARS = 2_500;
+/**
+ * Cap on a Markdown save, in characters. The rendered document still has to
+ * clear REPORT_MAX_HTML_BYTES; this bounds what the model sends in one call.
+ */
+export const REPORT_MAX_MARKDOWN_CHARS = 100_000;
 
 /**
  * Everything a list or detail read returns. `html` is deliberately absent: it
@@ -57,6 +62,8 @@ export type ReportMetadata = {
   createdByUserId: string;
   /** UTF-8 byte length of the stored document. */
   sizeBytes: number;
+  /** True when the report was saved as Markdown, so its source can be downloaded. */
+  hasMarkdown: boolean;
   /**
    * The public share token, or null when the report is not shared. The app
    * builds the link from it (`<origin>/s/<token>`) rather than storing a URL,

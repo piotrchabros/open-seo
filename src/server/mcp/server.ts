@@ -71,6 +71,10 @@ import { getActionImpactTool } from "@/server/mcp/tools/growth-impact-tools";
 import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
 import { checkArticleTool } from "@/server/mcp/tools/content-check-tools";
 import {
+  getWebsiteAuditTool,
+  startWebsiteAuditTool,
+} from "@/server/mcp/tools/website-audit-tools";
+import {
   generateArticleTool,
   getContentItemTool,
   getContentRecommendationsTool,
@@ -457,6 +461,8 @@ export function registerOpenSeoTools(
   register(runGrowthAnalysisTool);
   register(getGrowthAnalysisTool);
   register(checkArticleTool);
+  register(startWebsiteAuditTool);
+  register(getWebsiteAuditTool);
 }
 
 export function createOpenSeoMcpServer(

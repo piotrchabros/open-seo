@@ -24,6 +24,7 @@ export const reports = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull(),
     html: text("html").notNull(),
+    markdown: text("markdown"),
     skill: text("skill"),
     templateId: text("template_id"),
     createdBy: text("created_by").notNull(),

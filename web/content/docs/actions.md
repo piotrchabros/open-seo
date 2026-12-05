@@ -201,7 +201,7 @@ Some things run without a card. Lookups such as keyword data, search results, ba
 
 ### What it can't do
 
-It can't save or share [reports](/docs/reports), write or optimize articles, build content topics, or read the content plan or Impact. Use those pages, or [connect your own assistant](/docs/mcp).
+It can save [reports](/docs/reports) in Markdown but can't share them. It can't write or optimize articles, build content topics, or read the content plan or Impact. Use those pages, or [connect your own assistant](/docs/mcp).
 
 ### Cost and history
 

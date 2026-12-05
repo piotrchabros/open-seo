@@ -18,6 +18,10 @@ A site audit crawls your website and checks every page it reads for SEO issues, 
 
 The **Scan my website** button on the project dashboard starts a 50-page audit of your project's site with both options on.
 
+## Website audit report
+
+For a prospect or a client, your agent can run a website audit through OpenSEO's MCP tools. It crawls the site with Lighthouse and also checks AI readiness on up to 10 pages, the domain overview, backlinks, ranked keywords, search competitors and keyword ideas. It checks up to 5 articles with the article SEO checker. The agent first gives you a cost estimate, and nothing is spent until you set a spending cap. It then saves the result as a [report](/docs/reports).
+
 ## How the crawl works
 
 The crawler starts at your URL, reads `robots.txt` and your sitemaps, and follows links from page to page. It stays on your site's host: `www.example.com` and `example.com` count as the same site, but other subdomains are skipped. It skips pages that `robots.txt` disallows.

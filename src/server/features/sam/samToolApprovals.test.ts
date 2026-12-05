@@ -87,6 +87,23 @@ describe("describeToolApproval", () => {
     expect((await run(10_000)).blocked).toBeNull();
   });
 
+  it("prices a website audit as the sum of its parts and blocks it over the cap", async () => {
+    const run = (maxCostUsd: number) =>
+      describeCall("start_website_audit", { maxCostUsd });
+    const estimate = await run(1_000);
+    const parts = estimate.items.filter((item) => item.includes(": $"));
+
+    expect(parts.length).toBeGreaterThan(1);
+    expect(estimate.costUsd).toBeCloseTo(
+      parts.reduce((sum, item) => sum + Number(item.split(": $")[1]), 0),
+      3,
+    );
+    expect(estimate.blocked).toBeNull();
+    expect((await run(0)).blocked).toBe(
+      "The estimate changed. Review the new cost before starting.",
+    );
+  });
+
   it("ignores a projectId in the input", async () => {
     const { items } = await describeCall("update_action", {
       projectId: "other",

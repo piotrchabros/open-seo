@@ -1,0 +1,58 @@
+---
+title: "Prospect Audit Agent Skill"
+description: "Audit a potential client's whole website in one approved run and get a Polish report with findings, priorities, and a proposed scope of work."
+---
+
+<RunSkillCallout command="/prospect-audit" />
+
+The Prospect Audit Agent Skill audits a potential client's website before a sales call and writes a report you can send them.
+
+Your agent reads the site for free first, picks the pages, seed keywords, and competitors to check, and shows you the cost. After you approve it once, it crawls the site, measures Core Web Vitals, checks AI readiness and structured data, reviews a sample of articles, and looks up the site's organic visibility.
+
+The report is written in Polish. It covers each area with the numbers the tools returned, ranks the fixes by priority, and proposes a scope of work as workstreams with an effort size, without prices.
+
+## What this skill helps your agent do
+
+- Keep each prospect in its own project, so its audits and reports stay together.
+- Estimate the full audit before spending, and start it with one approval.
+- Crawl the site and list its technical issues with how to fix them.
+- Summarize Lighthouse and Core Web Vitals results on mobile and desktop.
+- Check AI readiness and structured data on the key pages.
+- Check a sample of articles for SEO and readability.
+- Show estimated organic traffic, ranked keywords, keywords close to the top, competitors, and keyword opportunities.
+- Optionally look up the brand's mentions in ChatGPT and Google AI Overviews.
+
+## When to use it
+
+Use this skill when you want to win a client and need a factual audit of their site to open the conversation.
+
+For your own site, when you want the one to three changes that matter most, use [SEO Audit](/docs/skills/seo-audit) instead.
+
+## What you get back
+
+A saved report titled "Audyt strony" with a summary, a scorecard, sections for technical SEO, performance, AI readiness, structured data, content, search visibility, and AI visibility, then prioritized recommendations, a proposed scope of work, and the methodology. Reports saved by the AI Agent can also be downloaded as a Markdown file with a machine-readable header.
+
+The article check reads page text only, so link and image rules are not scored, and no focus keyphrase is set.
+
+## How to get the best result
+
+- Create a project for the prospect before you start.
+- Give the agent the prospect's domain and the main thing they sell.
+- Tell the agent if you want AI visibility included. It is the most expensive part of the audit and needs a paid plan, so it is off by default.
+- Mention competitors you already know about.
+
+## Use it with OpenSEO MCP
+
+Set up [OpenSEO MCP](/docs/mcp) so your agent can run the audit, read its results, and save the report. In the app, the AI Agent can run this skill directly.
+
+## Read the actual skill
+
+The source `SKILL.md` lives on GitHub:
+
+- [Prospect Audit skill](https://github.com/every-app/open-seo/tree/main/.agents/skills/prospect-audit)
+
+## Related skills
+
+- [SEO Audit](/docs/skills/seo-audit) for a short, focused audit of your own site.
+- [AI Visibility Audit](/docs/skills/ai-visibility-audit) to go deeper on AI answers once the prospect signs.
+- [SEO Report](/docs/skills/seo-report) for how reports are saved and shared.

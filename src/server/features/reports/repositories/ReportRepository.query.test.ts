@@ -43,6 +43,7 @@ beforeAll(async () => {
       title TEXT NOT NULL,
       summary TEXT NOT NULL,
       html TEXT NOT NULL,
+      markdown TEXT,
       skill TEXT,
       template_id TEXT,
       created_by TEXT NOT NULL,
@@ -180,6 +181,66 @@ describe("report sharing persistence", () => {
     await expect(
       ReportRepository.getReport("project_1", "report_1"),
     ).resolves.toMatchObject(share);
+  });
+});
+
+describe("markdown reports", () => {
+  const saveMarkdown = () =>
+    ReportService.saveReport({
+      projectId: "project_1",
+      organizationId: "org_1",
+      title: "Audyt strony: badseo.dev",
+      summary: "Werdykt.",
+      markdown:
+        "---\nopenseo_report: website-audit\n---\n# Audyt strony\n\n| Obszar | Wartość |\n| --- | --- |\n| SEO | 3 |\n",
+      createdBy: "AI Agent",
+      createdByUserId: "user_1",
+    });
+
+  it("stores the source and a rendered document that passes the shape check", async () => {
+    const { reportId } = await saveMarkdown();
+
+    const source = await ReportRepository.getReportMarkdown(
+      "project_1",
+      reportId,
+    );
+    expect(source?.title).toBe("Audyt strony: badseo.dev");
+    expect(source?.markdown).toContain("# Audyt strony");
+    const html = await ReportRepository.getReportHtml("project_1", reportId);
+    expect(html).toMatch(/^<!doctype html>\n<html>[\s\S]*<\/html>$/);
+    expect(html).toContain("<style>");
+    expect(html).toContain('<div class="tw"><table>');
+    // Front matter is for the download, not the rendered page.
+    expect(html).not.toContain("openseo_report");
+    await expect(
+      ReportRepository.getReport("project_1", reportId),
+    ).resolves.toMatchObject({ hasMarkdown: true });
+    // Tenant scoping: another project cannot read the source.
+    await expect(
+      ReportRepository.getReportMarkdown("project_2", reportId),
+    ).resolves.toBeNull();
+  });
+
+  it("clears the source when an HTML save replaces the report", async () => {
+    const { reportId } = await saveMarkdown();
+
+    await ReportService.saveReport({
+      projectId: "project_1",
+      organizationId: "org_1",
+      reportId,
+      title: "Audyt strony: badseo.dev",
+      summary: "Werdykt.",
+      html: "<html><body>Rewritten</body></html>",
+      createdBy: "Codex",
+      createdByUserId: "user_1",
+    });
+
+    await expect(
+      ReportRepository.getReportMarkdown("project_1", reportId),
+    ).resolves.toBeNull();
+    await expect(
+      ReportRepository.getReport("project_1", reportId),
+    ).resolves.toMatchObject({ hasMarkdown: false });
   });
 });
 
