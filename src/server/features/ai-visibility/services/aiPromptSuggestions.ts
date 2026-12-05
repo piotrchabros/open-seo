@@ -2,7 +2,9 @@ import { waitUntil } from "cloudflare:workers";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { AiVisibilityRepository as repo } from "../repositories/AiVisibilityRepository";
-import { aiTopics } from "./aiVisibilityConfiguration";
+import { parseDataforseoAnswer } from "../providers/dataforseoEvidence";
+import { aiBrands, aiTopics } from "./aiVisibilityConfiguration";
+import { matchAiBrand } from "./aiVisibilityMatching";
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
 import { type BillingCustomerContext } from "@/server/billing/subscription";
@@ -20,11 +22,17 @@ import {
   normalizeAiSuggestion,
   toTopicName,
 } from "@/shared/ai-prompt-suggestions";
+import {
+  rankAiPromptOpportunities,
+  type AiOverviewCheck,
+} from "@/shared/ai-prompt-opportunity";
 import type { AiPromptBasis } from "@/shared/ai-research-source";
 import {
   AI_PROMPT_LIMIT,
+  aiEnginesWithoutLocation,
   aiMarketLabel,
   ownBrandName,
+  type AiBrand,
 } from "@/shared/ai-visibility";
 import {
   getKeywordDataProvider,
@@ -38,6 +46,8 @@ import {
 const DEMAND_LIMIT = 50;
 const DEMAND_SHOWN = 15;
 const DEMAND_TTL_SECONDS = 7 * 24 * 60 * 60;
+// Shared by all checks of one generation; a late check is dropped, not awaited.
+const AI_OVERVIEW_CHECK_DEADLINE_MS = 45_000;
 
 const groundedTopicSchema = generatedAiTopicSchema.extend({
   prompts: z
@@ -99,6 +109,63 @@ async function loadGoogleDemand(
   }
 }
 
+/** Live Google AI Overview check per prompt; null when it fails, can't be read, or misses the deadline. Never throws. */
+async function checkAiOverviews(
+  prompts: string[],
+  market: { locationCode: number; languageCode: string },
+  brands: AiBrand[],
+  customer: BillingCustomerContext,
+): Promise<(AiOverviewCheck | null)[]> {
+  const client = createDataforseoClient(customer);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error("AI Overview check timed out")),
+      AI_OVERVIEW_CHECK_DEADLINE_MS,
+    );
+  });
+  const check = async (
+    prompt: string,
+    index: number,
+  ): Promise<AiOverviewCheck> => {
+    const answer = await client.aiSearch.trackingLive({
+      engine: "google_ai_overview",
+      locationCode: market.locationCode,
+      languageCode: market.languageCode,
+      task: { tag: `prompt-${index}`, prompt },
+    });
+    if (answer.status === "failed") throw new Error(answer.message);
+    const parsed = parseDataforseoAnswer(answer.result, "google_ai_overview");
+    if (!parsed) throw new Error("Unreadable AI Overview result");
+    const matches = brands.map((brand) => ({
+      own: brand.own,
+      ...matchAiBrand(parsed, brand),
+    }));
+    const own = matches.find((match) => match.own);
+    const competitors = matches.filter((match) => !match.own);
+    return {
+      overviewShown: parsed.answerMarkdown !== null,
+      ownMentioned: own?.mentioned ?? false,
+      ownCited: own?.cited ?? false,
+      competitorsMentioned: competitors.filter((match) => match.mentioned)
+        .length,
+      competitorsCited: competitors.filter((match) => match.cited).length,
+    };
+  };
+  const checks = await Promise.all(
+    prompts.map(async (prompt, index) => {
+      try {
+        return await Promise.race([check(prompt, index), deadline]);
+      } catch (error) {
+        console.warn("ai-visibility.prompt-overview-check.failed", error);
+        return null;
+      }
+    }),
+  );
+  clearTimeout(timer);
+  return checks;
+}
+
 export async function generateAiPrompts(
   input: GenerateAiPromptsInput,
   customer: BillingCustomerContext,
@@ -145,7 +212,7 @@ export async function generateAiPrompts(
     !!seed &&
     getKeywordDataProvider(input.locationCode) === "labs" &&
     isLanguageServedForLocation(input.locationCode, input.languageCode);
-  const { output, demand: googleDemand } = await withResearchAdmission(
+  const { topic, kept, googleDemand, checks } = await withResearchAdmission(
     customer,
     "You need usage credits to generate prompts.",
     async () => {
@@ -191,45 +258,75 @@ export async function generateAiPrompts(
           "ai_prompt_generation",
         ),
       });
-      return { output: result.output, demand: loaded };
+      const generated = groundedTopicSchema.parse(result.output);
+      const generatedName = toTopicName(generated.name);
+      // Read again after generation so suggestions also exclude concurrent saves.
+      const latest = await repo.getConfiguration(input.projectId);
+      const excluded = new Set(
+        [
+          ...(latest?.prompts.map((prompt) => prompt.text) ?? []),
+          ...input.excludePrompts,
+        ].map(normalizeAiSuggestion),
+      );
+      const fresh = generated.prompts
+        .filter((prompt) => {
+          const normalized = normalizeAiSuggestion(prompt.text);
+          if (excluded.has(normalized)) return false;
+          excluded.add(normalized);
+          return true;
+        })
+        .slice(
+          0,
+          Math.max(
+            0,
+            AI_PROMPT_LIMIT -
+              (latest?.prompts.filter((prompt) => !prompt.archived).length ??
+                0),
+          ),
+        );
+      if (!fresh.length)
+        throw new AppError(
+          "VALIDATION_ERROR",
+          "No new prompts were generated. Try a different topic.",
+        );
+      const overviewChecks = aiEnginesWithoutLocation(
+        ["google_ai_overview"],
+        input.locationCode,
+      ).length
+        ? fresh.map(() => null)
+        : await checkAiOverviews(
+            fresh.map((prompt) => prompt.text),
+            input,
+            aiBrands(project, competitors),
+            customer,
+          );
+      return {
+        topic: seed || (sameTopic(generatedName) ?? generatedName),
+        kept: fresh,
+        googleDemand: loaded,
+        checks: overviewChecks,
+      };
     },
   );
-  const generated = groundedTopicSchema.parse(output);
-  const generatedName = toTopicName(generated.name);
-  const name = seed || (sameTopic(generatedName) ?? generatedName);
-  // Read again after generation so suggestions also exclude concurrent saves.
-  const latest = await repo.getConfiguration(input.projectId);
-  const excluded = new Set(
-    [
-      ...(latest?.prompts.map((prompt) => prompt.text) ?? []),
-      ...input.excludePrompts,
-    ].map(normalizeAiSuggestion),
-  );
-  const kept = generated.prompts
-    .filter((prompt) => {
-      const normalized = normalizeAiSuggestion(prompt.text);
-      if (excluded.has(normalized)) return false;
-      excluded.add(normalized);
-      return true;
-    })
-    .slice(
-      0,
-      Math.max(
-        0,
-        AI_PROMPT_LIMIT -
-          (latest?.prompts.filter((prompt) => !prompt.archived).length ?? 0),
-      ),
-    );
-  const prompts = kept.map((prompt) => prompt.text);
-  const basedOn = kept.flatMap((prompt): AiPromptBasis[] => {
+  const candidates = kept.map((prompt, index) => {
     const demand =
       prompt.sourceId === null ? undefined : googleDemand[prompt.sourceId];
-    return demand ? [{ prompt: prompt.text, ...demand }] : [];
+    return { prompt: prompt.text, demand, check: checks[index] ?? null };
   });
-  if (!prompts.length)
-    throw new AppError(
-      "VALIDATION_ERROR",
-      "No new prompts were generated. Try a different topic.",
-    );
-  return { topic: name, prompts, basedOn };
+  const scores = rankAiPromptOpportunities(
+    candidates.map(({ prompt, demand, check }) => ({
+      prompt,
+      searchVolume: demand?.searchVolume ?? null,
+      check,
+    })),
+  );
+  const prompts = scores.map((score) => score.prompt);
+  // Same order as prompts: best opportunity first.
+  const basedOn = prompts.flatMap((text): AiPromptBasis[] => {
+    const demand = candidates.find(
+      (candidate) => candidate.prompt === text,
+    )?.demand;
+    return demand ? [{ prompt: text, ...demand }] : [];
+  });
+  return { topic, prompts, basedOn, scores };
 }

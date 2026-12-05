@@ -49,10 +49,12 @@ export const generateAiVisibilityPromptsTool = defineAiTool({
   readOnly: false,
   openWorld: true,
   description:
-    "Generate editable topic and prompt suggestions for AI tracking from the project's shared context. Supply topic to add prompts to a saved topic or to name a new one, or omit it for a new topic the model names. Saved prompts and excludePrompts drafts are left out. When Google keyword data exists for the tracker's market, prompts are grounded in it (one small keyword-data call, cached 7 days) and basedOn gives each prompt's source keyword and monthly Google search volume. Costs credits for one model call. Nothing is saved or collected: review the suggestions, then save them through save_ai_visibility_tracker with the returned topic. For questions people already ask about a keyword, use research_ai_visibility_prompts.",
+    "Generate editable topic and prompt suggestions for AI tracking from the project's shared context. Supply topic to add prompts to a saved topic or to name a new one, or omit it for a new topic the model names. Saved prompts and excludePrompts drafts are left out. When Google keyword data exists for the tracker's market, prompts are grounded in it (one small keyword-data call, cached 7 days) and basedOn gives each prompt's source keyword and monthly Google search volume. Each prompt is then checked live in Google AI Overviews for the tracker's market: up to 5 live answers, billed as AI prompt responses on top of the model call. Prompts come back sorted by opportunity, best first; scores explains each score (0-100) and what it counts, and a failed or timed-out check gives a null score without blocking the suggestions. Costs credits for one model call plus those checks. Nothing is saved or collected: review the suggestions, then save them through save_ai_visibility_tracker with the returned topic. For questions people already ask about a keyword, use research_ai_visibility_prompts.",
   execute: (s, a, b) => s.generatePrompts(a, b),
-  summarize: (d) =>
-    `Generated ${d.prompts.length} prompt suggestions for ${d.topic}. Review and edit before saving.`,
+  summarize: (d) => {
+    const top = d.scores[0]?.score;
+    return `Generated ${d.prompts.length} prompt suggestions for ${d.topic}.${top == null ? "" : ` Top opportunity score ${top}.`} Review and edit before saving.`;
+  },
 });
 
 export const completeAiResearchSetupTool = defineAiTool({

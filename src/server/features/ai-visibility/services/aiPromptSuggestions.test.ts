@@ -3,11 +3,14 @@ import { z } from "zod";
 
 vi.mock("cloudflare:workers", () => ({ waitUntil: vi.fn() }));
 
-const { suggestions, generateText, getCached } = vi.hoisted(() => ({
-  suggestions: vi.fn(),
-  generateText: vi.fn(),
-  getCached: vi.fn(),
-}));
+const { suggestions, trackingLive, generateText, getCached } = vi.hoisted(
+  () => ({
+    suggestions: vi.fn(),
+    trackingLive: vi.fn(),
+    generateText: vi.fn(),
+    getCached: vi.fn(),
+  }),
+);
 
 vi.mock("ai", () => ({
   generateText,
@@ -31,7 +34,10 @@ vi.mock("@/server/lib/runtime-env", () => ({
   getOptionalEnvValue: vi.fn(),
 }));
 vi.mock("@/server/lib/dataforseo", () => ({
-  createDataforseoClient: () => ({ keywords: { suggestions } }),
+  createDataforseoClient: () => ({
+    keywords: { suggestions },
+    aiSearch: { trackingLive },
+  }),
 }));
 vi.mock("@/server/lib/r2-cache", () => ({
   buildCacheKey: async (prefix: string) => prefix,
@@ -51,7 +57,7 @@ vi.mock(
   () => ({
     ProjectContextRepository: {
       listSections: async () => [],
-      listCompetitors: async () => [],
+      listCompetitors: async () => [{ name: "Ahrefs", domain: "ahrefs.com" }],
     },
   }),
 );
@@ -78,6 +84,7 @@ const texts = ["a", "b", "c", "d", "e"].map((letter) => `Question ${letter}?`);
 describe("generateAiPrompts", () => {
   beforeEach(() => {
     getCached.mockResolvedValue(null);
+    trackingLive.mockResolvedValue({ status: "completed", result: null });
     suggestions.mockResolvedValue([
       { keyword: "free seo tool", keyword_info: { search_volume: 5400 } },
       { keyword: "dead keyword", keyword_info: { search_volume: 0 } },
@@ -118,5 +125,41 @@ describe("generateAiPrompts", () => {
 
     expect(result.prompts).toEqual(texts);
     expect(result.basedOn).toEqual([]);
+  });
+
+  it("ranks prompts by the AI Overview check and still returns a prompt whose check fails", async () => {
+    trackingLive.mockImplementation(
+      async ({ task }: { task: { prompt: string } }) => {
+        if (task.prompt === texts[0])
+          return {
+            status: "completed",
+            result: {
+              items: [
+                {
+                  type: "ai_overview",
+                  markdown: "Try Ahrefs",
+                  references: [{ url: "https://ahrefs.com/a" }],
+                },
+              ],
+            },
+          };
+        if (task.prompt === texts[1]) throw new Error("provider down");
+        return { status: "completed", result: null };
+      },
+    );
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
+    const { prompts, scores } = await generateAiPrompts(input, customer);
+
+    expect(prompts[0]).toBe(texts[0]);
+    expect(scores[0]).toEqual(
+      expect.objectContaining({
+        overviewShown: true,
+        competitorsMentioned: 1,
+        competitorsCited: 1,
+      }),
+    );
+    expect(prompts.at(-1)).toBe(texts[1]);
+    expect(scores.at(-1)?.score).toBeNull();
   });
 });

@@ -9,7 +9,8 @@ import { Button } from "@/client/components/ui/button";
 import { Field, FieldLabel } from "@/client/components/ui/field";
 import { Input } from "@/client/components/ui/input";
 import type { AiPromptBasis } from "@/shared/ai-research-source";
-import type { AiTrackerState } from "@/shared/ai-visibility";
+import { aiNoAnswerLabel, type AiTrackerState } from "@/shared/ai-visibility";
+import type { AiPromptScore } from "@/shared/ai-prompt-opportunity";
 import { formatCompactNumber } from "@/client/features/keywords/utils";
 import {
   MAX_PROMPTS_PER_ADDITION,
@@ -38,6 +39,9 @@ export function TrackerPromptFields({
   const [basisByPrompt, setBasisByPrompt] = useState<
     Record<string, AiPromptBasis>
   >({});
+  const [scoreByPrompt, setScoreByPrompt] = useState<
+    Record<string, AiPromptScore>
+  >({});
   const generate = useMutation({
     mutationFn: () =>
       generateAiVisibilityPrompts({
@@ -63,6 +67,12 @@ export function TrackerPromptFields({
           suggestions.basedOn.map((basis) => [basis.prompt.trim(), basis]),
         ),
       }));
+      setScoreByPrompt((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          suggestions.scores.map((score) => [score.prompt.trim(), score]),
+        ),
+      }));
       onChange({
         ...value,
         topic: { name: suggestions.topic, prompts: [...entered, ...accepted] },
@@ -71,6 +81,31 @@ export function TrackerPromptFields({
   });
   const update = (change: Partial<typeof group>) =>
     onChange({ ...value, topic: { ...group, ...change } });
+  const insightLine = (text: string) => {
+    const basis = basisByPrompt[text.trim()];
+    const score = scoreByPrompt[text.trim()];
+    const volume = basis
+      ? `${formatCompactNumber(basis.searchVolume)} Google searches/mo (“${basis.keyword}”)`
+      : null;
+    if (!score) return volume && `Based on ${volume}`;
+    if (score.score === null || score.overviewShown === null)
+      return ["AI Overview not checked", volume].filter(Boolean).join(" · ");
+    const parts = [`Opportunity ${score.score}`];
+    if (!score.overviewShown) {
+      parts.push(aiNoAnswerLabel("google_ai_overview"));
+    } else {
+      parts.push("AI Overview shown");
+      const competitors = score.competitorsMentioned ?? 0;
+      parts.push(
+        `${competitors} competitor${competitors === 1 ? "" : "s"} mentioned, ${score.competitorsCited ?? 0} cited`,
+      );
+      parts.push(
+        `You: ${score.ownCited ? "cited" : score.ownMentioned ? "mentioned" : "absent"}`,
+      );
+    }
+    if (volume) parts.push(volume);
+    return parts.join(" · ");
+  };
   const insertPrompts = (index: number, prompts: string[]) => {
     const after = group.prompts.slice(index + 1).filter((text) => text.trim());
     const accepted = prompts.slice(
@@ -121,7 +156,7 @@ export function TrackerPromptFields({
         </div>
         <div className="space-y-2">
           {group.prompts.map((text, index) => {
-            const basis = basisByPrompt[text.trim()];
+            const line = insightLine(text);
             return (
               <div key={index} className="space-y-1">
                 <Input
@@ -153,11 +188,8 @@ export function TrackerPromptFields({
                   }}
                   data-ph-mask
                 />
-                {basis && (
-                  <p className="text-xs text-muted-foreground">
-                    Based on “{basis.keyword}” ·{" "}
-                    {formatCompactNumber(basis.searchVolume)} Google searches/mo
-                  </p>
+                {line && (
+                  <p className="text-xs text-muted-foreground">{line}</p>
                 )}
               </div>
             );
