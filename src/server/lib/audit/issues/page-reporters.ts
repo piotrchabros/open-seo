@@ -33,6 +33,22 @@ const SLOW_RESPONSE_MS = 1500;
 const DEEP_PAGE_DEPTH = 5;
 // Meta tags are uncapped in the HTML, so bound the copy stored on each issue.
 const MAX_FLAGGED_TEXT_CHARS = 100;
+const MAX_MISSING_ALT_SRCS = 10;
+const MAX_SRC_CHARS = 300;
+
+/** Absolute URLs of the first images without an alt attribute (no data: URIs). */
+function missingAltSrcs(page: CrawledPageResult): string[] {
+  const srcs: string[] = [];
+  for (const image of page.images) {
+    if (srcs.length >= MAX_MISSING_ALT_SRCS) break;
+    if (image.alt !== null || !image.src) continue;
+    if (!URL.canParse(image.src, page.url)) continue;
+    const src = new URL(image.src, page.url).href;
+    if (src.startsWith("data:")) continue;
+    srcs.push(src.slice(0, MAX_SRC_CHARS));
+  }
+  return srcs;
+}
 
 function truncateFlaggedText(text: string): string {
   return text.length > MAX_FLAGGED_TEXT_CHARS
@@ -174,6 +190,7 @@ export function runPageReporters(page: CrawledPageResult): DetectedIssue[] {
     report("images-missing-alt", {
       imagesMissingAlt: page.imagesMissingAlt,
       imagesTotal: page.imagesTotal,
+      srcs: missingAltSrcs(page),
     });
   }
 

@@ -9,7 +9,7 @@ A report is one HTML page that your agent writes when it finishes a workflow, su
 
 Open **Reports** in the project sidebar, under AI Tools. It lists the 100 most recent reports, with who made each one (for example "Ben · Claude Code"), the skill or template it followed, and when it was last updated.
 
-There's no button to write a report in the app. Your agent creates reports with the `save_report` tool, usually at the end of a skill such as [SEO Audit](/docs/skills/seo-audit). To get one, ask for a workflow ("audit badseo.dev") or ask the agent to save its findings as a report. The [AI Agent](/docs/actions#ai-agent), the chat inside OpenSEO, can also save a report, list your reports and read them back. It writes its reports in Markdown, and they appear in the same list.
+There's no button to write a report in the app. Your agent creates reports with the `save_report` tool, usually at the end of a skill such as [SEO Audit](/docs/skills/seo-audit). To get one, ask for a workflow ("audit badseo.dev") or ask the agent to save its findings as a report. The [AI Agent](/docs/actions#ai-agent), the chat inside OpenSEO, can also save a report, list your reports and read them back. It writes its reports in Markdown, and they appear in the same list. A report written from a [website audit](/docs/site-audits#website-audit-report) is linked to the stored audit, so your agent can find the data behind it later.
 
 Open a report to read it. The buttons above the report open it full screen (leave with **Exit** or Esc) or in its own tab.
 

@@ -20,7 +20,17 @@ The **Scan my website** button on the project dashboard starts a 50-page audit o
 
 ## Website audit report
 
-For a prospect or a client, your agent can run a website audit through OpenSEO's MCP tools. It crawls the site with Lighthouse and also checks AI readiness on up to 10 pages, the domain overview, backlinks, ranked keywords, search competitors and keyword ideas. It checks up to 5 articles with the article SEO checker. The agent first gives you a cost estimate, and nothing is spent until you set a spending cap. It then saves the result as a [report](/docs/reports).
+For a prospect or a client, your agent can run a website audit through OpenSEO's MCP tools, or you can ask the [AI Agent](/docs/actions#ai-agent) for one. On top of the crawl with Lighthouse, it collects:
+
+- AI readiness on up to 10 pages.
+- Organic visibility: the domain overview, keywords in the top 3, 10 and 50, backlinks, ranked keywords, search competitors and keyword ideas.
+- Article checks on up to 5 articles, and a content rating of good, average or poor for every page.
+- Core Web Vitals per page, with data from real visitors when the Chrome UX Report has it, and the images that could be smaller.
+- Accessibility findings from the Lighthouse pages: contrast errors, and links and buttons without a name. Images without alt text are counted across the whole crawl.
+- Security checks that only read public pages: HTTPS, the certificate's expiry date and, on a WordPress site, the version, outdated or closed plugins, XML-RPC and a public debug log.
+- AI visibility: up to 10 prompts written for the site and checked once in ChatGPT, Google AI Overviews and Google AI Mode, then a [brand analysis](/docs/brand-analysis). The prompts are saved as a paused tracker in [AI Visibility](/docs/ai-visibility), so no weekly checks run until you turn them on. This part is skipped when the project's website isn't the audited site or the project already tracks AI visibility.
+
+The agent first gives you a cost estimate, and nothing is spent until you approve it. Each audit is stored, so the agent can read its results again later for free and list it with your other audits. It then saves the result as a [report](/docs/reports). The [Prospect Audit](/docs/skills/prospect-audit) skill runs the whole workflow.
 
 ## How the crawl works
 

@@ -167,11 +167,11 @@ import {
   listBusinessCategoriesTool,
 } from "@/server/mcp/tools/local-seo-tools";
 import {
-  deleteReportTool,
   getReportTool,
   listReportsTool,
   saveReportTool,
 } from "@/server/mcp/tools/report-tools";
+import { deleteReportTool } from "@/server/mcp/tools/report-delete-tools";
 import { setReportSharingTool } from "@/server/mcp/tools/report-sharing-tools";
 import {
   deleteReportTemplateTool,

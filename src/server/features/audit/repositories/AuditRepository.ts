@@ -192,11 +192,15 @@ async function insertCrawledBatch(
       h5Count: page.h5Count,
       h6Count: page.h6Count,
       wordCount: page.wordCount,
+      questionCount: page.questionCount,
       contentHash: page.contentHash,
       imagesTotal: page.imagesTotal,
       imagesMissingAlt: page.imagesMissingAlt,
       internalLinkCount: page.links.filter((l) => l.isInternal).length,
       externalLinkCount: page.links.filter((l) => !l.isInternal).length,
+      contentLinkCount: page.isHtml
+        ? page.links.filter((l) => l.isInternal && l.inContent).length
+        : null,
       hasStructuredData: page.hasStructuredData,
       isIndexable: page.isIndexable,
       fetchClass: page.fetchClass,

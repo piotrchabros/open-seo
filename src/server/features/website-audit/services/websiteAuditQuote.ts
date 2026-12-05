@@ -1,8 +1,6 @@
 import { type BillingCustomerContext } from "@/server/billing/subscription";
-import { assertPaidAiSearchPlan } from "@/server/features/ai-search/services/access";
 import { AUDIT_LIMITS } from "@/server/features/audit/services/audit-capacity";
 import { AuditService } from "@/server/features/audit/services/AuditService";
-import { buildLlmTarget, type LlmPlatform } from "@/server/lib/dataforseo";
 import { dataforseoPricing } from "@/server/lib/dataforseo/pricing";
 import { AppError } from "@/server/lib/errors";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
@@ -22,6 +20,7 @@ import {
   type WebsiteAuditEstimate,
   type WebsiteAuditStartInput,
 } from "@/types/schemas/websiteAudit";
+import { quoteAiVisibility } from "./websiteAuditAiQuote";
 
 // Prices a website audit before anything starts. The calls priced here are
 // the ones websiteAuditStart.ts makes, so the two share their sizes.
@@ -43,10 +42,10 @@ export const RANKED_KEYWORDS_FETCHED = 100;
 export const COMPETITORS_LIMIT = 10;
 // research_keywords' default; each blend leg fetches half of it.
 export const RESEARCH_RESULT_LIMIT = 150;
-// getBrandLookup asks two platforms, each for aggregated metrics, top pages
-// and 100 mention rows, plus one comparison per platform with competitors.
-const BRAND_LOOKUP_PLATFORMS: LlmPlatform[] = ["chat_gpt", "google"];
-const BRAND_LOOKUP_MENTIONS = 100;
+// Keywords that cite the site in AI Overviews, and the competitors whose own
+// rankings are read; quoted at these sizes as upper bounds.
+export const AI_OVERVIEW_KEYWORDS = 10;
+export const COMPETITOR_RANKINGS = 5;
 
 /** The site to audit: the given URL, else the project's website. */
 function resolveSite(url: string | undefined, project: Project) {
@@ -95,56 +94,15 @@ function keywordResearchUsd(
   );
 }
 
-function brandLookupUsd(host: string, project: Project, competitors: number) {
-  const target = buildLlmTarget({ type: "domain", value: host });
-  const base = {
-    target,
-    locationCode: project.locationCode,
-    languageCode: project.languageCode,
-  };
-  return BRAND_LOOKUP_PLATFORMS.reduce((sum, platform) => {
-    const input = { ...base, platform };
-    return (
-      sum +
-      dataforseoPricing.aiSearch.aggregatedMetrics(input) +
-      dataforseoPricing.aiSearch.topPages(input) +
-      dataforseoPricing.aiSearch.mentionsSearch({
-        ...input,
-        limit: BRAND_LOOKUP_MENTIONS,
-      }) +
-      (competitors > 0
-        ? dataforseoPricing.aiSearch.crossAggregatedMetrics({
-            ...input,
-            groups: [{ key: host, target }],
-          })
-        : 0)
-    );
-  }, 0);
-}
-
-/** Whether the brand lookup may run; the refusal text when it may not. */
-async function aiVisibilityRefusal(organizationId: string) {
-  try {
-    await assertPaidAiSearchPlan(organizationId, "AI visibility");
-    return null;
-  } catch (error) {
-    if (error instanceof AppError) return error.message;
-    throw error;
-  }
-}
-
 /** Everything start needs to know before it spends: site, pages and price. */
 export async function quoteWebsiteAudit(
   input: WebsiteAuditStartInput,
   ctx: EstimateContext,
 ) {
   const { url, host } = resolveSite(input.url, ctx.project);
-  const [tier, hosted, aiRefusal] = await Promise.all([
+  const [tier, hosted] = await Promise.all([
     AuditService.resolveAuditLimitTier(ctx.billing),
     isHostedServerAuthMode(),
-    input.includeAiVisibility
-      ? aiVisibilityRefusal(ctx.billing.organizationId)
-      : null,
   ]);
   const requestedPages = input.maxPages ?? WEBSITE_AUDIT_DEFAULT_PAGES;
   const maxPages = Math.max(
@@ -154,8 +112,14 @@ export async function quoteWebsiteAudit(
   const labsMarket = resolveLabsMarket({}, ctx.project);
   const researchMarket = resolveMarket({}, ctx.project);
   const seeds = input.seedKeywords ?? [];
-  const competitors = input.competitors ?? [];
-  const runAiVisibility = input.includeAiVisibility && aiRefusal === null;
+  const ai = await quoteAiVisibility({
+    include: input.includeAiVisibility,
+    host,
+    projectId: input.projectId,
+    project: ctx.project,
+    seeds,
+    hosted,
+  });
 
   const parts: WebsiteAuditEstimate["parts"] = [];
   if (input.runLighthouse)
@@ -191,12 +155,26 @@ export async function quoteWebsiteAudit(
       }),
     },
     {
+      label: "AI Overview citations",
+      usd: dataforseoPricing.domain.rankedKeywords({
+        target: host,
+        ...labsMarket,
+        limit: AI_OVERVIEW_KEYWORDS,
+      }),
+    },
+    {
       label: "Search competitors",
       usd: dataforseoPricing.labs.serpCompetitors({
         keywords: [host],
         ...labsMarket,
         limit: COMPETITORS_LIMIT,
       }),
+    },
+    {
+      label: `Competitor rankings (up to ${COMPETITOR_RANKINGS} domains)`,
+      usd:
+        COMPETITOR_RANKINGS *
+        dataforseoPricing.domain.rankOverview({ target: host, ...labsMarket }),
     },
   );
   if (seeds.length > 0)
@@ -207,13 +185,14 @@ export async function quoteWebsiteAudit(
         0,
       ),
     });
-  if (runAiVisibility)
-    parts.push({
-      label: "AI visibility in ChatGPT and Google AI Overviews",
-      usd: brandLookupUsd(host, ctx.project, competitors.length),
-    });
-
-  const providerUsd = parts.reduce((sum, part) => sum + part.usd, 0);
+  // The AI part counts its own credits: its answers are ceiled one by one.
+  const nonAiUsd = parts.reduce((sum, part) => sum + part.usd, 0);
+  parts.push(...ai.parts);
+  // The cap covers the fixed parts only: model calls are billed as used.
+  const providerUsd = parts.reduce(
+    (sum, part) => (part.billedAsUsed ? sum : sum + part.usd),
+    0,
+  );
   // Rendering is billed in credits by the crawl itself; a hosted audit holds
   // its amount when it starts.
   const renderingCredits = !input.renderJavaScript
@@ -231,9 +210,8 @@ export async function quoteWebsiteAudit(
           "An obscure seed keyword can need a fallback lookup, which adds a little to its cost.",
         ]
       : []),
-    ...(input.includeAiVisibility && aiRefusal
-      ? [`AI visibility is skipped: ${aiRefusal}`]
-      : []),
+    "Also checks HTTPS, the certificate (public Certificate Transparency logs) and, on WordPress sites, the public version and plugin information. Free.",
+    ...ai.notes,
     ...(input.renderJavaScript
       ? [
           hosted
@@ -250,13 +228,12 @@ export async function quoteWebsiteAudit(
     maxPages,
     labsMarket,
     researchMarket,
-    runAiVisibility,
-    aiRefusal,
+    aiPlan: ai.plan,
     hosted,
     estimate: {
       providerUsd,
       credits: hosted
-        ? creditsForProviderUsd(providerUsd) + renderingCredits
+        ? creditsForProviderUsd(nonAiUsd) + ai.aiCredits + renderingCredits
         : null,
       parts,
       notes,

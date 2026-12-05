@@ -305,7 +305,13 @@ export async function countStructuredDataPages(auditId: string) {
   };
 }
 
-/** 2xx indexable pages, with the fields the article classifier reads. */
+// The website audit rates at most this many pages' content.
+const CONTENT_PAGES_LIMIT = 2_000;
+
+/**
+ * 2xx indexable pages, with the fields the article classifier and the content
+ * rating read. At most 2,000.
+ */
 export function listArticleCandidatePages(auditId: string) {
   return db
     .select({
@@ -317,7 +323,26 @@ export function listArticleCandidatePages(auditId: string) {
       crawlDepth: auditPages.crawlDepth,
       statusCode: auditPages.statusCode,
       isIndexable: auditPages.isIndexable,
+      internalLinkCount: auditPages.internalLinkCount,
+      contentLinkCount: auditPages.contentLinkCount,
+      questionCount: auditPages.questionCount,
     })
     .from(auditPages)
-    .where(and(okPage(auditId), eq(auditPages.isIndexable, true)));
+    .where(and(okPage(auditId), eq(auditPages.isIndexable, true)))
+    .orderBy(asc(auditPages.url))
+    .limit(CONTENT_PAGES_LIMIT);
+}
+
+/** Images without an alt attribute across the audit's 2xx pages. */
+export async function sumImagesMissingAlt(auditId: string): Promise<number> {
+  const [row] = await db
+    .select({
+      total:
+        sql<number>`coalesce(sum(${auditPages.imagesMissingAlt}), 0)`.mapWith(
+          Number,
+        ),
+    })
+    .from(auditPages)
+    .where(okPage(auditId));
+  return row?.total ?? 0;
 }

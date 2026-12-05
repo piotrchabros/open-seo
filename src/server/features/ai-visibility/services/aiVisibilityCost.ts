@@ -25,7 +25,7 @@ import { projectPatch } from "./aiVisibilityMutation";
 import { hasDataforseoAccess } from "@/server/lib/provider-access";
 
 // Upper-bound estimate of the model cost to assess one answer's mentions.
-const AI_MENTION_ASSESSMENT_USD_PER_ANSWER = 0.0005;
+export const AI_MENTION_ASSESSMENT_USD_PER_ANSWER = 0.0005;
 
 /**
  * Raw DataForSEO USD for one answer. Claude and Perplexity always use the

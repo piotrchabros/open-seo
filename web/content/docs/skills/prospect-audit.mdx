@@ -7,20 +7,23 @@ description: "Audit a potential client's whole website in one approved run and g
 
 The Prospect Audit Agent Skill audits a potential client's website before a sales call and writes a report you can send them.
 
-Your agent reads the site for free first, picks the pages, seed keywords, and competitors to check, and shows you the cost. After you approve it once, it crawls the site, measures Core Web Vitals, checks AI readiness and structured data, reviews a sample of articles, and looks up the site's organic visibility.
+Your agent reads the site for free first, picks the pages, seed keywords, and competitors to check, and shows you the cost. After you approve it once, it crawls the site, measures Core Web Vitals, checks AI readiness and structured data, reviews a sample of articles, rates every page's content, lists accessibility and security findings, and looks up the site's organic visibility. It also writes up to 10 questions a buyer might ask and checks once whether ChatGPT, Google AI Overviews, and Google AI Mode mention the brand.
 
-The report is written in Polish. It covers each area with the numbers the tools returned, ranks the fixes by priority, and proposes a scope of work as workstreams with an effort size, without prices.
+The report is written in Polish. It opens with the findings ranked from critical to low with how often each occurs, covers each area with the numbers the tools returned, ranks the fixes by priority, and proposes a scope of work as workstreams with an effort size, without prices.
 
 ## What this skill helps your agent do
 
 - Keep each prospect in its own project, so its audits and reports stay together.
 - Estimate the full audit before spending, and start it with one approval.
-- Crawl the site and list its technical issues with how to fix them.
-- Summarize Lighthouse and Core Web Vitals results on mobile and desktop.
+- Crawl the site and list its technical issues with example pages and how to fix them.
+- Show Lighthouse and Core Web Vitals results on mobile and desktop, per page, next to data from real visitors when it exists.
+- List the images that could be smaller and how much they would save.
 - Check AI readiness and structured data on the key pages.
-- Check a sample of articles for SEO and readability.
-- Show estimated organic traffic, ranked keywords, keywords close to the top, competitors, and keyword opportunities.
-- Optionally look up the brand's mentions in ChatGPT and Google AI Overviews.
+- Check a sample of articles for SEO and readability, and rate every crawled page's content as good, average, or poor.
+- List contrast errors, images without alt text, and links and buttons without a name.
+- Check HTTPS and the certificate's expiry date. On a WordPress site, also check the version, outdated or closed plugins, XML-RPC, and a public debug log. These checks only read public pages.
+- Show estimated organic traffic, keywords in the top 3, 10, and 50, AI Overview citations, keywords close to the top, competitors, and keyword opportunities.
+- Check up to 10 prompts once in ChatGPT, Google AI Overviews, and Google AI Mode, compare the brand with its competitors in the answers, and run a [brand analysis](/docs/brand-analysis).
 
 ## When to use it
 
@@ -30,16 +33,48 @@ For your own site, when you want the one to three changes that matter most, use 
 
 ## What you get back
 
-A saved report titled "Audyt strony" with a summary, a scorecard, sections for technical SEO, performance, AI readiness, structured data, content, search visibility, and AI visibility, then prioritized recommendations, a proposed scope of work, and the methodology. Reports saved by the AI Agent can also be downloaded as a Markdown file with a machine-readable header.
+A saved report titled "Audyt strony" with 15 sections:
 
-The article check reads page text only, so link and image rules are not scored, and no focus keyphrase is set.
+1. A summary with the findings ranked critical, high, medium, and low.
+2. A scorecard.
+3. Technical SEO.
+4. Performance and Core Web Vitals, with results per page and the heaviest images.
+5. AI readiness.
+6. Structured data.
+7. Content and articles, with a rating for every page.
+8. Search visibility and keywords.
+9. AI visibility: the prompts checked, mentions and citations per engine, the brand next to its competitors, cited sources, and prompts to win. Prompt Intelligence and Brand Analysis are added when they have something to show.
+10. User experience and AI-friendliness, as the agent's own assessment of the pages it read.
+11. Accessibility.
+12. Security.
+13. Recommendations by priority.
+14. A proposed scope of work.
+15. Methodology and data sources.
+
+Reports saved by the AI Agent can also be downloaded as a Markdown file with a machine-readable header.
+
+After saving, the agent offers to add the top five priorities to [Actions](/docs/actions). It adds them only if you say yes.
+
+### What the report can't tell you
+
+- The article check reads page text only, so link and image rules are not scored, and no focus keyphrase is set.
+- Lighthouse runs on a sample of pages, so the image and accessibility lists are examples, not the whole site. Where something wasn't checked, the report says "nie sprawdzano" and doesn't count it as passing.
+- Data from real visitors comes from the Chrome UX Report. Sites with little traffic have none, and the report says so.
+- The certificate's expiry date comes from public Certificate Transparency logs. The server may be using a different certificate.
+- The AI answers are checked once. The prompts are saved as a paused tracker in [AI Visibility](/docs/ai-visibility), so no weekly checks run and nothing more is spent until you turn the schedule on.
+
+## The audit is stored
+
+Every audit is saved with an ID, and the report is linked to it. Your agent can read the stored results again later for free with `get_website_audit`, so a report can be rewritten without paying for the audit again. Give the ID to an agent that will fix the site: the `details` part lists each finding with its page, the element, the measured value, the threshold, and the fix.
 
 ## How to get the best result
 
-- Create a project for the prospect before you start.
+- Create a project for the prospect before you start, with the prospect's site as the project's website. AI answers are matched against the project's brand, so the AI visibility part is skipped when the project's website is a different site. It is also skipped when the project already tracks AI visibility.
 - Give the agent the prospect's domain and the main thing they sell.
-- Tell the agent if you want AI visibility included. It is the most expensive part of the audit and needs a paid plan, so it is off by default.
-- Mention competitors you already know about.
+- Mention competitors you already know about. The agent checks whether AI answers name them.
+- Tell the agent if you want to leave AI visibility out.
+- The brand analysis uses one of your plan's brand analyses for the month.
+- Self-hosting: data from real visitors needs the optional `CRUX_API_KEY`, a Google Cloud API key for the Chrome UX Report API. AI visibility needs an OpenRouter key.
 
 ## Use it with OpenSEO MCP
 

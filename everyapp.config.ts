@@ -157,6 +157,20 @@ export default {
       ],
       capabilities: ["google-workspace"],
     },
+    // Without it website audits skip real-user Core Web Vitals.
+    crux: {
+      name: "Chrome UX Report",
+      why: "Real-user Core Web Vitals in website audits.",
+      steps: [
+        "Enable the Chrome UX Report API and create an API key: https://console.cloud.google.com/apis/library/chromeuxreport.googleapis.com",
+      ],
+      secrets: [
+        {
+          name: "CRUX_API_KEY",
+          how: "A Google Cloud API key restricted to the Chrome UX Report API.",
+        },
+      ],
+    },
     // Without it the default in src/server/lib/openrouter.ts is used.
     model: {
       name: "OpenRouter model",

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { ReportRepository } from "@/server/features/reports/repositories/ReportRepository";
 import { ReportService } from "@/server/features/reports/services/ReportService";
 import { ReportTemplateService } from "@/server/features/reports/services/ReportTemplateService";
+import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
+import { AppError } from "@/server/lib/errors";
 import { captureServerEvent } from "@/server/lib/posthog";
 import { runAfterResponse } from "@/server/lib/background";
 import { DEFAULT_CLIENT_LABEL } from "@/server/mcp/client-label";
@@ -104,6 +106,13 @@ export const saveInputSchema = {
     .describe(
       "The id of the report template you followed, from list_report_templates or the project context. Pass it only when you actually followed that template; it is what the report list and the report page show instead of the skill slug.",
     ),
+  websiteAuditId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "The website audit this report presents, from start_website_audit. Links the report to the stored audit.",
+    ),
 } as const;
 
 export const saveOutputSchema = z.looseObject({
@@ -156,12 +165,18 @@ type SaveArgs = Parameters<typeof ReportService.saveReport>[0] extends infer P
   : never;
 
 export async function saveAndRespond(
-  args: SaveArgs,
+  { websiteAuditId, ...args }: SaveArgs & { websiteAuditId?: string },
   context: {
     auth: Pick<ToolAuthContext, "organizationId" | "userId" | "clientLabel">;
     baseUrl: string;
   },
 ) {
+  // Checked before the save, so an id from another project saves nothing.
+  if (
+    websiteAuditId &&
+    !(await WebsiteAuditRepository.get(args.projectId, websiteAuditId))
+  )
+    throw new AppError("NOT_FOUND", "No website audit found in this project.");
   const saved = await ReportService.saveReport({
     ...args,
     organizationId: context.auth.organizationId,
@@ -171,6 +186,12 @@ export async function saveAndRespond(
     createdByUserId: context.auth.userId,
   });
 
+  if (websiteAuditId)
+    await WebsiteAuditRepository.linkReport(
+      args.projectId,
+      websiteAuditId,
+      saved.reportId,
+    );
   const path = reportPath(args.projectId, saved.reportId);
   const url = buildDashboardUrl(context.baseUrl, path);
 
@@ -412,45 +433,6 @@ export const getReportTool = {
               : {}),
           },
         },
-      });
-    },
-  ),
-};
-
-const deleteInputSchema = {
-  projectId: projectIdSchema,
-  reportId: getInputSchema.reportId,
-} as const;
-
-export const deleteReportTool = {
-  name: "delete_report",
-  config: {
-    title: "Delete report",
-    description:
-      "Permanently delete one saved report and make its shared link unavailable. Site audits, templates, and project context are kept. Uses no credits. Call list_reports to find the exact reportId.",
-    inputSchema: deleteInputSchema,
-    outputSchema: z.looseObject({
-      reportId: z.string(),
-      deleted: z.literal(true),
-      ...optionalMetaOutputSchema,
-    }),
-    annotations: {
-      readOnlyHint: false,
-      openWorldHint: true,
-      destructiveHint: true,
-    },
-  },
-  handler: withMcpProjectAuth(
-    async (args: z.infer<z.ZodObject<typeof deleteInputSchema>>, context) => {
-      await ReportService.deleteReport(args.projectId, args.reportId);
-      return mcpResponse({
-        text: `Deleted report ${args.reportId}.`,
-        meta: buildProjectMeta(
-          context,
-          args.projectId,
-          `/p/${args.projectId}/reports`,
-        ),
-        structuredContent: { reportId: args.reportId, deleted: true as const },
       });
     },
   ),

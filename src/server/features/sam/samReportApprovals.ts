@@ -1,10 +1,10 @@
 import { ProjectRepository } from "@/server/features/projects/repositories/ProjectRepository";
 import { ReportRepository } from "@/server/features/reports/repositories/ReportRepository";
-import { WebsiteAuditService } from "@/server/features/website-audit/services/WebsiteAuditService";
+import { quoteWebsiteAudit } from "@/server/features/website-audit/services/websiteAuditQuote";
 import { AppError } from "@/server/lib/errors";
-import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
 import { saveMarkdownReportTool } from "@/server/mcp/tools/report-markdown-tools";
 import { startWebsiteAuditTool } from "@/server/mcp/tools/website-audit-tools";
+import { aiEngineList } from "@/shared/ai-visibility";
 import { creditsForProviderUsd } from "@/shared/billing";
 import type { SamToolApproval } from "@/types/schemas/samApprovals";
 import {
@@ -36,15 +36,10 @@ export async function describeWebsiteAudit(
     organizationId,
   );
   if (!project) throw new AppError("NOT_FOUND", "Project not found.");
-  const [estimate, hosted] = await Promise.all([
-    WebsiteAuditService.estimate(input, {
-      billing: { organizationId, userId, userEmail, projectId },
-      project,
-    }),
-    isHostedServerAuthMode(),
-  ]);
-  const url =
-    input.url?.trim() || (project.domain ? `https://${project.domain}` : "");
+  const { estimate, hosted, url, aiPlan } = await quoteWebsiteAudit(input, {
+    billing: { organizationId, userId, userEmail, projectId },
+    project,
+  });
   const partPrice = (usd: number) =>
     hosted
       ? `${creditsForProviderUsd(usd).toLocaleString("en-US")} credits`
@@ -53,12 +48,17 @@ export async function describeWebsiteAudit(
     ...FREE,
     costUsd: estimate.providerUsd,
     costCredits: estimate.credits,
-    effect: `Audits ${url}: crawls it${input.runLighthouse ? " with Lighthouse" : ""}, checks its AI readiness and looks up its search visibility${input.includeAiVisibility ? " and AI visibility" : ""}.`,
+    effect: `Audits ${url}: crawls it${input.runLighthouse ? " with Lighthouse" : ""}, checks its AI readiness and looks up its search visibility${aiPlan ? `, and checks ${aiPlan.promptCount} prompts once in ${aiEngineList(aiPlan.engines)}` : ""}.`,
     items: [
       ...(input.pageUrls?.length ? input.pageUrls : [url]).map(
         (page) => `AI readiness: ${page}`,
       ),
-      ...estimate.parts.map((part) => `${part.label}: ${partPrice(part.usd)}`),
+      // Model calls are billed as used, so they are not in the cap.
+      ...estimate.parts.map((part) =>
+        part.billedAsUsed
+          ? `${part.label}: about ${partPrice(part.usd)}, billed as used`
+          : `${part.label}: ${partPrice(part.usd)}`,
+      ),
     ],
     costNote: joinNotes(
       ...estimate.notes,

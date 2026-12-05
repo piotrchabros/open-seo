@@ -1,5 +1,5 @@
 /**
- * The scratchpad's SQLite schema and its two finalize link queries, kept in a
+ * The scratchpad's SQLite schema and its finalize link queries, kept in a
  * plain module (no `cloudflare:workers` import) so they can be exercised
  * against a real SQLite engine in tests as well as inside the Durable Object.
  */
@@ -89,29 +89,41 @@ export const FRONTIER_DISCOVER_SQL = `
 `;
 
 /**
- * Every internal link whose target we crawled and saw fail. `json_each`
- * expands a page's target array into one row per edge; the join is on
- * page_mirror's UNIQUE url, so it stays an index seek per link. CROSS JOIN
- * pins that order — left to itself the planner drives page_mirror off
- * `fetch_class` via an automatic index and re-expands the JSON array per
- * candidate, which is quadratic in page count. Takes the issue cap as its
- * only parameter.
+ * Internal links whose target we crawled with a status matching
+ * `statusFilter`. `json_each` expands a page's target array into one row per
+ * edge; the join is on page_mirror's UNIQUE url, so it stays an index seek
+ * per link. CROSS JOIN pins that order — left to itself the planner drives
+ * page_mirror off `fetch_class` via an automatic index and re-expands the
+ * JSON array per candidate, which is quadratic in page count. Takes the
+ * issue cap as its only parameter.
  */
-export const BROKEN_LINKS_SQL = `
+function linksToCrawledTargetsSql(statusFilter: string): string {
+  return `
   SELECT source_page_id, source_url, target_url, target_status FROM (
     SELECT p.page_id AS source_page_id, p.url AS source_url, j.value AS target_url,
            m.status_code AS target_status
     FROM page_links p, json_each(p.targets_json) AS j
     CROSS JOIN page_mirror m ON m.url = j.value
-    WHERE m.status_code >= 400 AND m.fetch_class = 'ok'
+    WHERE ${statusFilter} AND m.fetch_class = 'ok'
     UNION ALL
     SELECT l.source_page_id, l.source_url, l.target_url, m.status_code AS target_status
     FROM links l JOIN page_mirror m ON m.url = l.target_url
-    WHERE m.status_code >= 400 AND m.fetch_class = 'ok'
+    WHERE ${statusFilter} AND m.fetch_class = 'ok'
   )
   ORDER BY source_page_id, target_url
   LIMIT ?
 `;
+}
+
+/** Every internal link whose target we crawled and saw fail. */
+export const BROKEN_LINKS_SQL = linksToCrawledTargetsSql(
+  "m.status_code >= 400",
+);
+
+/** Every internal link whose target we crawled and saw redirect. */
+export const REDIRECT_LINKS_SQL = linksToCrawledTargetsSql(
+  "m.status_code >= 300 AND m.status_code < 400",
+);
 
 /**
  * Pages nothing links to. The inbound set is built once and anti-joined,

@@ -1,12 +1,13 @@
-import { sortBy } from "remeda";
+import { sortBy, uniqueBy } from "remeda";
 import { checkUsageCreditsDepleted } from "@/server/billing/subscription";
-import { getBrandLookup } from "@/server/features/ai-search/services/brandLookup";
 import { AuditService } from "@/server/features/audit/services/AuditService";
 import { BacklinksService } from "@/server/features/backlinks/services/BacklinksService";
 import { mapKeywordItem } from "@/server/features/domain/services/domainKeywordMapper";
-import { DomainService } from "@/server/features/domain/services/DomainService";
 import { KeywordResearchService } from "@/server/features/keywords/services/KeywordResearchService";
 import { ReadinessService } from "@/server/features/readiness/services/ReadinessService";
+import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
+import { probeSiteSecurity } from "@/server/features/website-audit/services/siteSecurityProbe";
+import { startAuditAiVisibility } from "@/server/features/website-audit/services/websiteAuditAiStart";
 import {
   COMPETITORS_LIMIT,
   quoteWebsiteAudit,
@@ -14,16 +15,26 @@ import {
   RESEARCH_RESULT_LIMIT,
   type EstimateContext,
 } from "@/server/features/website-audit/services/websiteAuditQuote";
+import {
+  fetchAiOverviewCitations,
+  fetchRankOverview,
+  withCompetitorRankings,
+} from "@/server/features/website-audit/services/websiteAuditVisibility";
 import { createDataforseoClient } from "@/server/lib/dataforseo";
-import { AppError } from "@/server/lib/errors";
+import { AppError, describeError } from "@/server/lib/errors";
 import { toolErrorMessage } from "@/server/mcp/tool-error-message";
+import type { ContextAuthor } from "@/types/schemas/projectContext";
 import type {
   WebsiteAuditEstimate,
   WebsiteAuditStartInput,
   WebsiteAuditStartResult,
 } from "@/types/schemas/websiteAudit";
 
-type StartContext = EstimateContext & { actorUserId: string };
+type StartContext = EstimateContext & {
+  actorUserId: string;
+  /** Who a competitor saved for AI answer matching is attributed to. */
+  author?: ContextAuthor;
+};
 
 type Visibility = WebsiteAuditStartResult["visibility"];
 type RankedKeyword = NonNullable<Visibility["rankedKeywords"]>[number];
@@ -32,7 +43,8 @@ const RANKED_KEYWORDS_TOP = 20;
 const RANKED_KEYWORDS_NEAR_TOP = 10;
 const COMPETITOR_KEYWORDS = 20;
 const IDEAS_PER_SEED = 15;
-const AI_LIST_LIMIT = 10;
+// Shared with the estimate's note for an AI part that cannot run.
+const AI_SKIPPED_NOTE = "AI visibility is skipped: ";
 
 const ESTIMATE_CHANGED =
   "The estimate changed. Review the new cost before starting.";
@@ -63,9 +75,9 @@ const isOwnDomain = (domain: string, host: string) => {
 };
 
 /**
- * Starts the crawl, then the readiness check and every paid lookup. A crawl
- * refusal throws before anything is spent; a failed lookup leaves its section
- * null and adds an errors entry.
+ * Starts the crawl, then the readiness check and every paid lookup, and stores
+ * what they return. A crawl refusal throws before anything is spent; a failed
+ * lookup leaves its section null and adds an errors entry.
  */
 export async function startWebsiteAudit(
   input: WebsiteAuditStartInput,
@@ -98,6 +110,19 @@ export async function startWebsiteAudit(
     lighthouseStrategy: input.runLighthouse ? "auto" : "none",
     limitTier: q.tier,
     renderJavaScript: input.renderJavaScript,
+  });
+  // Stored before the paid lookups, so a failed insert spends nothing more.
+  const websiteAuditId = crypto.randomUUID();
+  await WebsiteAuditRepository.create({
+    id: websiteAuditId,
+    projectId: input.projectId,
+    url: q.url,
+    host: q.host,
+    ...q.labsMarket,
+    maxPages: q.maxPages,
+    siteAuditId,
+    estimatedCostUsd: q.estimate.providerUsd,
+    capUsd: input.maxCostUsd,
   });
 
   const errors: WebsiteAuditStartResult["errors"] = [];
@@ -151,7 +176,7 @@ export async function startWebsiteAudit(
         .map((row) => ({
           domain: row.domain ?? "",
           avgPosition: row.avg_position ?? null,
-          keywords: row.keywords_count ?? null,
+          sharedKeywords: row.keywords_count ?? null,
         }));
     });
 
@@ -198,25 +223,44 @@ export async function startWebsiteAudit(
     });
   };
 
-  const aiVisibilityTask = async () => {
-    if (!q.runAiVisibility) return null;
-    const lookup = await getBrandLookup(
+  const aiVisibilityTask = async (): Promise<Visibility["aiVisibility"]> => {
+    if (!input.includeAiVisibility) return null;
+    if (!q.aiPlan) {
+      const note = q.estimate.notes.find((n) => n.startsWith(AI_SKIPPED_NOTE));
+      return {
+        status: "skipped",
+        note: note?.slice(AI_SKIPPED_NOTE.length) ?? null,
+        trackerId: null,
+        runId: null,
+        engines: [],
+        prompts: [],
+        brandAnalysisPlanned: false,
+      };
+    }
+    const started = await startAuditAiVisibility(
       {
+        plan: q.aiPlan,
         projectId: input.projectId,
-        query: q.host,
+        websiteAuditId,
+        market: {
+          locationCode: ctx.project.locationCode,
+          languageCode: ctx.project.languageCode,
+        },
         competitors: input.competitors ?? [],
-        locationCode: ctx.project.locationCode,
-        languageCode: ctx.project.languageCode,
+        serpCompetitors: competitorsTask.then(
+          (rows) => rows.map((row) => row.domain),
+          () => [],
+        ),
+        author: ctx.author ?? "mcp",
       },
       ctx.billing,
     );
-    return {
-      totalMentions: lookup.totalMentions,
-      perPlatform: lookup.perPlatform,
-      topQueries: lookup.topQueries.slice(0, AI_LIST_LIMIT),
-      topPages: lookup.topPages.slice(0, AI_LIST_LIMIT),
-      shareOfVoice: lookup.shareOfVoice,
-    };
+    if (started.status === "failed")
+      errors.push({
+        section: "aiVisibility",
+        message: started.note ?? "The AI visibility check did not start.",
+      });
+    return started;
   };
 
   const [
@@ -226,19 +270,15 @@ export async function startWebsiteAudit(
     rankedKeywords,
     competitors,
     opportunities,
+    aiOverview,
     aiVisibility,
+    securityProbe,
   ] = await Promise.allSettled([
     ReadinessService.startAudit({
       customer: { ...ctx.billing, projectId: input.projectId },
       urls: input.pageUrls?.length ? input.pageUrls : [q.url],
     }),
-    DomainService.getOverview(
-      { projectId: input.projectId, domain: q.host, ...q.labsMarket },
-      ctx.billing,
-    ).then((result) => ({
-      organicTraffic: result.organicTraffic,
-      organicKeywords: result.organicKeywords,
-    })),
+    fetchRankOverview(client, q.host, q.labsMarket),
     BacklinksService.profileOverview({ target: q.host }, ctx.billing).then(
       ({ overview: { summary } }) => ({
         backlinks: summary.backlinks,
@@ -247,9 +287,13 @@ export async function startWebsiteAudit(
       }),
     ),
     rankedTask.then(pickRankedKeywords),
-    competitorsTask,
+    competitorsTask.then((rows) =>
+      withCompetitorRankings(client, rows, q.labsMarket, errors),
+    ),
     opportunitiesTask(),
+    fetchAiOverviewCitations(client, q.host, q.labsMarket),
     aiVisibilityTask(),
+    probeSiteSecurity(q.url),
   ]);
 
   const settled = <T>(section: string, result: PromiseSettledResult<T>) => {
@@ -261,6 +305,7 @@ export async function startWebsiteAudit(
 
   const visibility: Visibility = {
     overview: settled("overview", overview),
+    aiOverview: settled("aiOverview", aiOverview),
     backlinks: settled("backlinks", backlinks),
     rankedKeywords: settled("rankedKeywords", rankedKeywords),
     competitors: settled("competitors", competitors),
@@ -268,15 +313,32 @@ export async function startWebsiteAudit(
     aiVisibility: settled("aiVisibility", aiVisibility),
   };
   const readinessAuditId = settled("readiness", readiness)?.auditId ?? null;
-  if (input.includeAiVisibility && q.aiRefusal)
-    errors.push({ section: "aiVisibility", message: q.aiRefusal });
+  const security = settled("security", securityProbe);
+
+  try {
+    await WebsiteAuditRepository.saveStartData(websiteAuditId, {
+      readinessAuditId,
+      visibility,
+      security,
+      // The errors table holds one row per section.
+      errors: uniqueBy(errors, (error) => error.section),
+    });
+  } catch (error) {
+    // The lookups are already paid for, so their result is still returned.
+    console.error(
+      `[website-audit] ${websiteAuditId} storage: ${describeError(error)}`,
+    );
+    errors.push({ section: "storage", message: toolErrorMessage(error) });
+  }
 
   return {
+    websiteAuditId,
     url: q.url,
     siteAuditId,
     readinessAuditId,
     maxPages: q.maxPages,
     visibility,
+    security,
     errors,
   };
 }

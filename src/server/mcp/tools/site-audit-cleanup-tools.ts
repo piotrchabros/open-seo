@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requireOrgPermission } from "@/server/auth/org-gate";
 import { AuditService } from "@/server/features/audit/services/AuditService";
+import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
 import { buildProjectMeta } from "@/server/mcp/context";
 import { mcpResponse } from "@/server/mcp/formatters";
 import {
@@ -17,7 +18,7 @@ export const listSiteAuditsTool = {
   config: {
     title: "List site audits",
     description:
-      "List a project's site audits with their IDs, URLs, status, page counts, and dates, newest first. Use it to find an older audit to read or delete; get_audit_status, get_audit_issues, and get_audit_pages default to the newest audit. Uses no credits.",
+      "List a project's site audits with their IDs, URLs, status, page counts, and dates, newest first. websiteAuditId is set when the crawl was part of a website audit (start_website_audit), else null; pass it to get_website_audit. Use it to find an older audit to read or delete; get_audit_status, get_audit_issues, and get_audit_pages default to the newest audit. Uses no credits.",
     inputSchema: listInputSchema,
     outputSchema: z.looseObject({
       audits: z.array(looseObjectOutputSchema),
@@ -31,13 +32,23 @@ export const listSiteAuditsTool = {
   },
   handler: withMcpProjectAuth(
     async (args: z.infer<z.ZodObject<typeof listInputSchema>>, context) => {
-      const audits = await AuditService.getHistory(args.projectId);
+      const [history, links] = await Promise.all([
+        AuditService.getHistory(args.projectId),
+        WebsiteAuditRepository.listLinks(args.projectId),
+      ]);
+      const websiteAuditIds = new Map(
+        links.map((link) => [link.siteAuditId, link.websiteAuditId]),
+      );
+      const audits = history.map((audit) => ({
+        ...audit,
+        websiteAuditId: websiteAuditIds.get(audit.id) ?? null,
+      }));
       return mcpResponse({
         text: audits.length
           ? audits
               .map(
                 (audit) =>
-                  `${audit.id}  ${audit.startUrl}  ${audit.status}  ${audit.pagesCrawled} pages  ${audit.ranLighthouse ? "with" : "no"} Lighthouse  ${audit.startedAt}`,
+                  `${audit.id}  ${audit.startUrl}  ${audit.status}  ${audit.pagesCrawled} pages  ${audit.ranLighthouse ? "with" : "no"} Lighthouse  ${audit.startedAt}${audit.websiteAuditId ? `  website audit ${audit.websiteAuditId}` : ""}`,
               )
               .join("\n")
           : "No site audits in this project.",

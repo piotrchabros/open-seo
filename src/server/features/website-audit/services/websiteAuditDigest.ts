@@ -32,11 +32,13 @@ import {
   type CwvSummary,
   type WebsiteAuditDigest,
 } from "@/types/schemas/websiteAudit";
+import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
 import {
   checkArticleSample,
   classifyArticlePages,
   EXCLUDED_ARTICLE_RULES,
 } from "./articleSample";
+import { rateContentPages } from "./contentRating";
 
 // Enough for the report's top-15 table without filling the agent's output cap.
 const MAX_ISSUES = 20;
@@ -172,9 +174,9 @@ async function summarizeContent(
   startUrl: string,
   language: string,
 ): Promise<NonNullable<WebsiteAuditDigest["content"]>> {
-  const articles = classifyArticlePages(
-    await listArticleCandidatePages(siteAuditId),
-  );
+  const candidates = await listArticleCandidatePages(siteAuditId);
+  const articles = classifyArticlePages(candidates);
+  const { rated, good, average, poor } = rateContentPages(candidates);
   const sections = new Map<string, number>();
   for (const article of articles) {
     const section = sectionOf(article.url);
@@ -216,22 +218,43 @@ async function summarizeContent(
       [(issue) => issue.articles, "desc"],
     ),
     excludedRules: EXCLUDED_ARTICLE_RULES,
+    rating: { rated, good, average, poor },
   };
 }
 
-/**
- * Reads a website audit. While the crawl or the readiness check runs it
- * returns only progress, so polling never fetches articles; once both have
- * settled it returns the full digest. Each id defaults to the project's
- * latest run.
- */
-export async function getDigest(input: {
+/** Crawl issue types, most severe and most frequent first; at most 20. */
+export function rankIssues(
+  issueGroups: { issueType: string; severity: string; count: number }[],
+): WebsiteAuditDigest["issues"] {
+  return sortBy(
+    issueGroups.map((group) => {
+      const descriptor = getIssueDescriptor(group.issueType);
+      return {
+        type: group.issueType,
+        label: descriptor?.title ?? group.issueType,
+        severity: group.severity,
+        count: group.count,
+        howToFix: descriptor?.howToFix ?? "",
+      };
+    }),
+    (issue) => severityOrder[issue.severity] ?? 3,
+    [(issue) => issue.count, "desc"],
+  ).slice(0, MAX_ISSUES);
+}
+
+type AuditRunInput = {
   projectId: string;
   organizationId: string;
   siteAuditId?: string;
   readinessAuditId?: string;
-  language: string;
-}): Promise<WebsiteAuditDigest> {
+};
+
+/**
+ * Resolves the crawl and readiness check a website audit read covers, scoped
+ * to the project, and says whether either still runs. Each id defaults to the
+ * project's latest run.
+ */
+export async function resolveAuditRun(input: AuditRunInput) {
   const { projectId } = input;
   const siteAuditId =
     input.siteAuditId ??
@@ -258,25 +281,62 @@ export async function getDigest(input: {
     readinessAuditId: readiness?.audit.id ?? null,
     url: status.startUrl,
   };
-  if (crawlRunning || readinessRunning) {
-    const lighthouse =
-      status.lighthouseTotal > 0
-        ? `, Lighthouse ${status.lighthouseCompleted + status.lighthouseFailed}/${status.lighthouseTotal}`
-        : "";
-    const progress = [
-      crawlRunning
-        ? `Crawl ${status.currentPhase ?? "running"}: ${status.pagesCrawled}/${status.pagesTotal} pages${lighthouse}.`
-        : null,
-      readinessRunning && readiness
-        ? `AI readiness: ${readiness.audit.checkedCount + readiness.audit.unreachableCount}/${readiness.audit.urlCount} URLs.`
-        : null,
-    ]
-      .filter(Boolean)
-      .join(" ");
+  const lighthouse =
+    status.lighthouseTotal > 0
+      ? `, Lighthouse ${status.lighthouseCompleted + status.lighthouseFailed}/${status.lighthouseTotal}`
+      : "";
+  const progress = [
+    crawlRunning
+      ? `Crawl ${status.currentPhase ?? "running"}: ${status.pagesCrawled}/${status.pagesTotal} pages${lighthouse}.`
+      : null,
+    readinessRunning && readiness
+      ? `AI readiness: ${readiness.audit.checkedCount + readiness.audit.unreachableCount}/${readiness.audit.urlCount} URLs.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const running = crawlRunning || readinessRunning;
+  return {
+    base,
+    status,
+    readiness,
+    running,
+    progress: running ? progress : null,
+  };
+}
+
+/**
+ * Reads a website audit. While the crawl or the readiness check runs it
+ * returns only progress, so polling never fetches articles; once both have
+ * settled it returns the full digest. Each id defaults to the project's
+ * latest run. `record` carries the stored website audit's start data when the
+ * caller resolved one.
+ */
+export async function getDigest(
+  input: AuditRunInput & {
+    language: string;
+    record?: {
+      websiteAuditId: string;
+      security: WebsiteSecurity | null;
+      errors: WebsiteAuditDigest["errors"];
+    };
+  },
+): Promise<WebsiteAuditDigest> {
+  const { projectId } = input;
+  const run = await resolveAuditRun(input);
+  const { status, readiness } = run;
+  const { siteAuditId } = run.base;
+  const base = {
+    websiteAuditId: input.record?.websiteAuditId ?? null,
+    ...run.base,
+    security: input.record?.security ?? null,
+    errors: input.record?.errors ?? [],
+  };
+  if (run.running) {
     return {
       ...base,
       state: "running",
-      progress,
+      progress: run.progress,
       crawl: null,
       issues: [],
       performance: null,
@@ -302,20 +362,6 @@ export async function getDigest(input: {
     summary.issueGroups.find((group) =>
       CRAWL_STOP_ISSUE_TYPES.some((type) => type === group.issueType),
     )?.issueType ?? null;
-  const issues = sortBy(
-    summary.issueGroups.map((group) => {
-      const descriptor = getIssueDescriptor(group.issueType);
-      return {
-        type: group.issueType,
-        label: descriptor?.title ?? group.issueType,
-        severity: group.severity,
-        pages: group.count,
-        howToFix: descriptor?.howToFix ?? "",
-      };
-    }),
-    (issue) => severityOrder[issue.severity] ?? 3,
-    [(issue) => issue.pages, "desc"],
-  ).slice(0, MAX_ISSUES);
 
   return {
     ...base,
@@ -332,7 +378,7 @@ export async function getDigest(input: {
         of: structuredData.okPages,
       },
     },
-    issues,
+    issues: rankIssues(summary.issueGroups),
     performance: summarizePerformance(summary.lighthouse),
     aiReadiness: readiness ? summarizeReadiness(readiness) : null,
     content:

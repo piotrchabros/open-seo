@@ -22,6 +22,7 @@ const saveMarkdownInputSchema = {
     ),
   reportId: saveInputSchema.reportId,
   skill: saveInputSchema.skill,
+  websiteAuditId: saveInputSchema.websiteAuditId,
 } as const;
 
 export const saveMarkdownReportTool = {

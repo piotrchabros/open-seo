@@ -5,11 +5,37 @@ import type {
   RuleId,
   ScoreColor,
 } from "@/shared/article-check/types";
+import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
+import type { WebsiteAuditAiStart } from "@/types/schemas/websiteAuditVisibility";
 
 // Shared vocabulary for the website audit: the start tool's input and the
 // result shapes of its estimate, start and digest reads. Result shapes are
 // plain types: the services build them from their own queries, so there is no
 // trust boundary to validate.
+
+export const WEBSITE_AUDIT_PARTS = [
+  "summary",
+  "details",
+  "visibility",
+] as const;
+
+export type RankBuckets = {
+  top3: number | null;
+  top10: number | null;
+  top50: number | null;
+};
+
+export type ContentRating = "good" | "average" | "poor";
+
+/** Real-user Core Web Vitals (75th percentile) from the Chrome UX Report. */
+export type CruxMetrics = {
+  status: "ok" | "no_data" | "error";
+  lcpMs: number | null;
+  inpMs: number | null;
+  cls: number | null;
+  fcpMs: number | null;
+  ttfbMs: number | null;
+};
 
 /** Pages crawled when the caller does not say; clamped to the plan's limit (free: 50). */
 export const WEBSITE_AUDIT_DEFAULT_PAGES = 100;
@@ -17,7 +43,7 @@ export const WEBSITE_AUDIT_DEFAULT_PAGES = 100;
 const WEBSITE_AUDIT_MAX_PAGE_URLS = 10;
 /** Seed keywords researched for keyword opportunities. */
 const WEBSITE_AUDIT_MAX_SEEDS = 3;
-/** Competitor domains passed to the AI visibility comparison. */
+/** Competitor domains saved to the project for AI answer matching. */
 const WEBSITE_AUDIT_MAX_COMPETITORS = 3;
 /** Articles fetched and run through the article checker. */
 export const WEBSITE_AUDIT_ARTICLE_SAMPLE = 5;
@@ -56,14 +82,13 @@ export const websiteAuditStartInputSchema = z.object({
     .max(WEBSITE_AUDIT_MAX_COMPETITORS)
     .optional()
     .describe(
-      `Up to ${WEBSITE_AUDIT_MAX_COMPETITORS} competitor domains to compare in AI visibility. Used only when includeAiVisibility is true.`,
+      `Up to ${WEBSITE_AUDIT_MAX_COMPETITORS} competitor domains. Saved to the project's competitors when it has none, so AI answers are checked for them; else the top search competitors are used.`,
     ),
-  // Off by default: the brand lookup is the largest single cost of the audit.
   includeAiVisibility: z
     .boolean()
-    .default(false)
+    .default(true)
     .describe(
-      "Also look up the brand's mentions in ChatGPT and Google AI Overviews. Defaults to false because it is the most expensive part of the audit and needs a paid plan; set true only when the user asks for it.",
+      "Generate up to 10 buyer prompts for the site and check them once in ChatGPT, Google AI Overviews and Google AI Mode, then run a brand analysis. Saved as a paused AI visibility tracker (no weekly checks). Defaults to true; set false to skip.",
     ),
   runLighthouse: z
     .boolean()
@@ -93,19 +118,31 @@ export type WebsiteAuditStartInput = z.infer<
 export type WebsiteAuditEstimate = {
   providerUsd: number;
   credits: number | null;
-  parts: { label: string; usd: number }[];
+  parts: { label: string; usd: number; billedAsUsed?: true }[];
   notes: string[];
 };
 
 export type WebsiteAuditStartResult = {
+  websiteAuditId: string;
   url: string;
   siteAuditId: string;
   readinessAuditId: string | null;
   maxPages: number;
   visibility: {
-    overview: {
-      organicTraffic: number | null;
-      organicKeywords: number | null;
+    overview:
+      | ({
+          organicTraffic: number | null;
+          organicKeywords: number | null;
+        } & RankBuckets)
+      | null;
+    aiOverview: {
+      citedKeywords: number | null;
+      /** At most 10. */
+      keywords: {
+        keyword: string;
+        searchVolume: number | null;
+        url: string | null;
+      }[];
     } | null;
     backlinks: {
       backlinks: number | null;
@@ -124,11 +161,13 @@ export type WebsiteAuditStartResult = {
       | null;
     /** At most 10. */
     competitors:
-      | {
+      | ({
           domain: string;
           avgPosition: number | null;
-          keywords: number | null;
-        }[]
+          sharedKeywords: number | null;
+          organicKeywords: number | null;
+          // Rank buckets are null beyond the first 5 competitors.
+        } & RankBuckets)[]
       | null;
     /** At most 15 ideas per seed. */
     opportunities:
@@ -141,14 +180,9 @@ export type WebsiteAuditStartResult = {
           }[];
         }[]
       | null;
-    aiVisibility: {
-      totalMentions: number | null;
-      perPlatform: unknown[];
-      topQueries: unknown[];
-      topPages: unknown[];
-      shareOfVoice: unknown;
-    } | null;
+    aiVisibility: WebsiteAuditAiStart | null;
   };
+  security: WebsiteSecurity | null;
   errors: { section: string; message: string }[];
 };
 
@@ -164,6 +198,7 @@ export type CwvSummary = {
 };
 
 export type WebsiteAuditDigest = {
+  websiteAuditId: string | null;
   siteAuditId: string;
   readinessAuditId: string | null;
   url: string;
@@ -187,7 +222,7 @@ export type WebsiteAuditDigest = {
     type: string;
     label: string;
     severity: string;
-    pages: number;
+    count: number;
     howToFix: string;
   }[];
   performance: {
@@ -238,5 +273,117 @@ export type WebsiteAuditDigest = {
     }[];
     commonIssues: { id: RuleId; articles: number }[];
     excludedRules: RuleId[];
+    rating: { rated: number; good: number; average: number; poor: number };
   } | null;
+  security: WebsiteSecurity | null;
+  errors: { section: string; message: string }[];
+};
+
+/** Second part of the digest: per-page and per-item detail. */
+type CwvFailing = "lcp" | "fcp" | "tbt" | "cls" | "si";
+
+export type WebsiteAuditDetails = {
+  siteAuditId: string;
+  readinessAuditId: string | null;
+  url: string;
+  state: "running" | "ready";
+  progress: string | null;
+  coreWebVitals: {
+    pagesTested: number;
+    fieldDataConfigured: boolean;
+    thresholds: {
+      lcpMs: 2500;
+      fcpMs: 1800;
+      tbtMs: 200;
+      cls: 0.1;
+      speedIndexMs: 3400;
+      performanceScore: 90;
+    };
+    origin: { mobile: CruxMetrics; desktop: CruxMetrics } | null;
+    /** At most 20. */
+    pages: {
+      url: string;
+      strategy: "mobile" | "desktop";
+      performanceScore: number | null;
+      fcpMs: number | null;
+      lcpMs: number | null;
+      tbtMs: number | null;
+      cls: number | null;
+      speedIndexMs: number | null;
+      failing: CwvFailing[];
+      field: CruxMetrics | null;
+    }[];
+  } | null;
+  images: {
+    pagesChecked: number;
+    imagesWithSavings: number;
+    totalSavingsBytes: number;
+    /** At most 15. */
+    items: {
+      url: string;
+      pageUrl: string;
+      totalBytes: number | null;
+      savingsBytes: number;
+      check:
+        | "uses-optimized-images"
+        | "modern-image-formats"
+        | "uses-responsive-images"
+        | "offscreen-images"
+        | "image-delivery-insight";
+      fix: string;
+    }[];
+  } | null;
+  contentPages: {
+    rated: number;
+    good: number;
+    average: number;
+    poor: number;
+    /** At most 40: poor, average, good; fewest words first. */
+    items: {
+      url: string;
+      words: number;
+      questions: number | null;
+      contentLinks: number | null;
+      rating: ContentRating;
+      /** From the failing content rule. */
+      fix: string | null;
+    }[];
+  } | null;
+  /** Element labels are node label, else snippet, cut to 120 characters. */
+  accessibility: {
+    pagesChecked: number;
+    contrast: {
+      count: number;
+      /** At most 15. */
+      items: {
+        pageUrl: string;
+        element: string;
+        ratio: number | null;
+        required: number | null;
+        selector: string | null;
+        fix: string;
+      }[];
+    };
+    imagesWithoutAlt: {
+      count: number;
+      /** At most 20. */
+      items: { pageUrl: string; src: string; fix: string }[];
+    };
+    unnamedControls: {
+      count: number;
+      /** At most 10. */
+      items: {
+        pageUrl: string;
+        kind: "link" | "button";
+        element: string;
+        selector: string | null;
+        fix: string;
+      }[];
+    };
+  } | null;
+  /** At most 3 pages per type of the summary's issues. */
+  issueExamples: {
+    type: string;
+    examplePages: { pageUrl: string; detail: string | null }[];
+  }[];
 };

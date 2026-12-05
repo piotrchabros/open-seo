@@ -51,15 +51,15 @@ async function seedAudit(status: string) {
   await testDb.client.executeMultiple(`
     INSERT INTO audits (id, project_id, started_by_user_id, start_url, status, config, pages_crawled, pages_total)
       VALUES ('audit', 'project', 'user', 'https://example.com/', '${status}', '{"maxPages":100,"lighthouseStrategy":"auto"}', 8, 8);
-    INSERT INTO audit_pages (id, audit_id, url, status_code, word_count, h2_count, crawl_depth, is_indexable, has_structured_data) VALUES
-      ('home', 'audit', 'https://example.com/', 200, 300, 0, 0, 1, 1),
-      ('listing', 'audit', 'https://example.com/blog/', 200, 200, 0, 1, 1, 1),
-      ('post', 'audit', 'https://example.com/blog/first-post', 200, 900, 3, 2, 1, 0),
-      ('long', 'audit', 'https://example.com/services/guide', 200, 700, 2, 1, 1, 0),
-      ('hidden', 'audit', 'https://example.com/blog/hidden', 200, 900, 3, 2, 0, 0),
-      ('moved', 'audit', 'https://example.com/old', 301, 0, 0, 1, 1, 0),
-      ('gone', 'audit', 'https://example.com/gone', 404, 0, 0, 1, 1, 0),
-      ('down', 'audit', 'https://example.com/down', NULL, 0, 0, 1, 1, 0);
+    INSERT INTO audit_pages (id, audit_id, url, status_code, word_count, h2_count, crawl_depth, is_indexable, has_structured_data, question_count, content_link_count) VALUES
+      ('home', 'audit', 'https://example.com/', 200, 300, 0, 0, 1, 1, NULL, NULL),
+      ('listing', 'audit', 'https://example.com/blog/', 200, 200, 0, 1, 1, 1, NULL, NULL),
+      ('post', 'audit', 'https://example.com/blog/first-post', 200, 900, 3, 2, 1, 0, 2, 3),
+      ('long', 'audit', 'https://example.com/services/guide', 200, 700, 2, 1, 1, 0, NULL, NULL),
+      ('hidden', 'audit', 'https://example.com/blog/hidden', 200, 900, 3, 2, 0, 0, NULL, NULL),
+      ('moved', 'audit', 'https://example.com/old', 301, 0, 0, 1, 1, 0, NULL, NULL),
+      ('gone', 'audit', 'https://example.com/gone', 404, 0, 0, 1, 1, 0, NULL, NULL),
+      ('down', 'audit', 'https://example.com/down', NULL, 0, 0, 1, 1, 0, NULL, NULL);
     INSERT INTO audit_issues (id, audit_id, page_id, page_url, issue_type, severity) VALUES
       ('i1', 'audit', 'gone', 'https://example.com/gone', 'missing-title', 'critical');
     INSERT INTO audit_lighthouse_results (id, audit_id, page_id, strategy, performance_score, lcp_ms, cls) VALUES
@@ -112,7 +112,7 @@ describe("getDigest", () => {
       structuredData: { pages: 2, of: 5 },
     });
     expect(digest.issues).toMatchObject([
-      { type: "missing-title", severity: "critical", pages: 1 },
+      { type: "missing-title", severity: "critical", count: 1 },
     ]);
     expect(digest.performance).toMatchObject({
       pagesTested: 2,
@@ -130,6 +130,8 @@ describe("getDigest", () => {
       ]),
     );
     expect(content?.checked).toHaveLength(2);
+    // Only the post has the words, question headings and body links of a good page.
+    expect(content?.rating).toEqual({ rated: 4, good: 1, average: 2, poor: 1 });
     for (const article of content?.checked ?? []) {
       const failing = article.failing.map((rule) => rule.id);
       expect(

@@ -54,6 +54,10 @@ vi.mock("@/server/features/content/services/contentRecommendations", () => ({
 vi.mock("@/server/features/growth-actions/services/CitedPageService", () => ({
   CitedPageService: { refreshCitedPagesAfterAiRun: mocks.citedPages },
 }));
+vi.mock(
+  "@/server/features/website-audit/services/websiteAuditFollowUp",
+  () => ({ startWebsiteAuditBrandAnalysis: vi.fn() }),
+);
 vi.mock("./pgStep", () => ({
   pgStep: (
     _step: unknown,

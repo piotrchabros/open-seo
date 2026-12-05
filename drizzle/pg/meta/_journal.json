@@ -603,6 +603,20 @@
       "when": 1796438280650,
       "tag": "0085_complex_skaar",
       "breakpoints": true
+    },
+    {
+      "idx": 86,
+      "version": "7",
+      "when": 1796477352278,
+      "tag": "0086_gray_the_leader",
+      "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "7",
+      "when": 1796478958166,
+      "tag": "0087_pale_dazzler",
+      "breakpoints": true
     }
   ]
 }

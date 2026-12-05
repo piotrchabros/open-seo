@@ -125,8 +125,8 @@ import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { checkArticleTool } from "@/server/mcp/tools/content-check-tools";
 import {
+  buildStartWebsiteAuditTool,
   getWebsiteAuditTool,
-  startWebsiteAuditTool,
 } from "@/server/mcp/tools/website-audit-tools";
 import {
   getReportTool,
@@ -395,7 +395,7 @@ export function buildSamMcpTools(
     get_audit_issues: adaptTool(getAuditIssuesTool),
     get_audit_pages: adaptTool(getAuditPagesTool),
     get_audit_lighthouse: adaptTool(getAuditLighthouseTool),
-    start_website_audit: adaptTool(startWebsiteAuditTool),
+    start_website_audit: adaptTool(buildStartWebsiteAuditTool("sam")),
     get_website_audit: adaptTool(getWebsiteAuditTool),
     list_reports: adaptTool(listReportsTool),
     // The HTML would fill the context; the Markdown is the report's source.

@@ -26,6 +26,10 @@ const HEADING_LEVELS: Record<string, number> = {
   h6: 6,
 };
 const MAX_ANCHOR_CHARS = 200;
+/** Site chrome: links inside these are navigation, not links in the content. */
+const CHROME_TAGS = new Set(["nav", "header", "footer", "aside"]);
+/** Elements whose text, when it ends with "?", is a question the page answers. */
+const QUESTION_TAGS = new Set(["h2", "h3", "h4", "h5", "h6", "summary", "dt"]);
 /**
  * Per-page caps on the extracted collections. Crawler-trap and mega-menu
  * pages can carry thousands of links/images per page, and crawled pages sit
@@ -113,6 +117,7 @@ interface OpenAnchor {
   href: string;
   rel: string;
   text: string[];
+  inContent: boolean;
 }
 
 /**
@@ -155,6 +160,10 @@ export function analyzeHtml(
   const images: Array<{ src: string | null; alt: string | null }> = [];
   const linksByTarget = new Map<string, PageLink>();
   let openAnchor: OpenAnchor | null = null;
+  let chromeDepth = 0;
+
+  let questionCount = 0;
+  let openQuestion: { tag: string; text: string[] } | null = null;
 
   // Visible text: prefer text inside an explicit <body>; when the document
   // never opens one (fragments), fall back to all non-head text. Both
@@ -202,11 +211,16 @@ export function analyzeHtml(
 
   const closeAnchor = () => {
     if (!openAnchor) return;
-    const { href, rel, text } = openAnchor;
+    const { href, rel, text, inContent } = openAnchor;
     openAnchor = null;
-    if (linksByTarget.size >= MAX_EXTRACTED_LINKS) return;
     const resolved = normalizeUrl(href, pageUrl);
-    if (!resolved || linksByTarget.has(resolved)) return;
+    if (!resolved) return;
+    const existing = linksByTarget.get(resolved);
+    if (existing) {
+      existing.inContent ||= inContent;
+      return;
+    }
+    if (linksByTarget.size >= MAX_EXTRACTED_LINKS) return;
     const anchor = text
       .join("")
       .replace(/\s+/g, " ")
@@ -217,6 +231,7 @@ export function analyzeHtml(
       anchor: anchor || null,
       isInternal: isSameOrigin(resolved, pageUrl),
       isNofollow: rel.split(/\s+/).includes("nofollow"),
+      inContent,
     });
   };
 
@@ -231,6 +246,10 @@ export function analyzeHtml(
         if (BLOCK_TAGS.has(name)) addVisibleText(blockBreak);
         if (headDepth === 0 && suppressDepth === 0) {
           hasAppRoot ||= APP_ROOT_IDS.has(attribs["id"]) || name === "app-root";
+        }
+        if (CHROME_TAGS.has(name)) chromeDepth += 1;
+        if (QUESTION_TAGS.has(name) && openQuestion === null) {
+          openQuestion = { tag: name, text: [] };
         }
         switch (name) {
           case "title":
@@ -283,6 +302,7 @@ export function analyzeHtml(
                 href,
                 rel: attribs["rel"]?.toLowerCase() ?? "",
                 text: [],
+                inContent: chromeDepth === 0,
               };
             }
             break;
@@ -306,6 +326,7 @@ export function analyzeHtml(
           return;
         }
         if (openH1) openH1.push(text);
+        if (openQuestion) openQuestion.text.push(text);
         if (openAnchor) openAnchor.text.push(text);
         addVisibleText(
           options.keepBlockBreaks ? text.replace(/\s+/g, " ") : text,
@@ -333,6 +354,13 @@ export function analyzeHtml(
         if (name === "head" && headDepth > 0) headDepth -= 1;
         if (name === "body" && bodyDepth > 0) bodyDepth -= 1;
         if (name === "a") closeAnchor();
+        if (CHROME_TAGS.has(name) && chromeDepth > 0) chromeDepth -= 1;
+        if (openQuestion?.tag === name) {
+          if (openQuestion.text.join("").trim().endsWith("?")) {
+            questionCount += 1;
+          }
+          openQuestion = null;
+        }
         if (name === "h1" && openH1) {
           h1s.push(openH1.join("").trim());
           openH1 = null;
@@ -369,6 +397,7 @@ export function analyzeHtml(
     h1s,
     headingOrder,
     wordCount,
+    questionCount,
     bodyText,
     javascriptShell:
       hasAppRoot &&
