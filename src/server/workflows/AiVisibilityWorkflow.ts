@@ -29,6 +29,7 @@ import {
 } from "@/server/features/ai-visibility/services/aiMentionAssessment";
 import { refreshRecommendationsAfterAiRun } from "@/server/features/content/services/contentRecommendations";
 import { CitedPageService } from "@/server/features/growth-actions/services/CitedPageService";
+import { startWebsiteAuditBrandAnalysis } from "@/server/features/website-audit/services/websiteAuditFollowUp";
 import { runAiResearchSetup } from "@/server/features/ai-visibility/services/aiResearchKeywords";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AI_TRACKING_HOLD_TTL_MS } from "@/server/lib/dataforseo";
@@ -285,6 +286,18 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     await pgStep(step, "content-recommendations", FREE_STEP, () =>
       refreshRecommendationsAfterAiRun(runId),
     );
+    // A website audit's planned brand analysis, approved with the audit; a
+    // no-op for any other run. Starting it claims an allowance and checks
+    // credits, so it runs once, and it never fails the run.
+    try {
+      await pgStep(step, "website-audit-brand-analysis", SINGLE_ATTEMPT, () =>
+        startWebsiteAuditBrandAnalysis(runId, customer),
+      );
+    } catch (error) {
+      console.warn(
+        `[ai-visibility] ${runId} website-audit-brand-analysis: ${describeError(error)}`,
+      );
+    }
     const lateStart = pending.length;
     const lateUntil = event.timestamp.getTime() + LATE_READS_FOR_MS;
     for (let round = 1; pending.length > 0; round++) {

@@ -16,7 +16,8 @@ import { projects } from "./app.schema";
 // `html` is a text column rather than an R2 object: the service caps it at
 // REPORT_MAX_HTML_BYTES, well under D1's 2 MB per-row limit, and a single store
 // keeps deletion to the projects cascade. Never `SELECT *` here — list reads
-// take metadata columns only, and only getReportHtml touches `html`.
+// take metadata columns only, and only the document reads touch `html` or
+// `markdown`.
 export const reports = sqliteTable(
   "reports",
   {
@@ -29,6 +30,11 @@ export const reports = sqliteTable(
     // instead of the document.
     summary: text("summary").notNull(),
     html: text("html").notNull(),
+    // The Markdown source when the report was saved as Markdown (the AI Agent's
+    // save_report); `html` then holds the server's rendering of it. Null for a
+    // report saved as HTML, and cleared when an HTML save replaces a Markdown
+    // one, so the download never serves a source the document no longer shows.
+    markdown: text("markdown"),
     // Agent-supplied slug of the skill that produced the report ("seo-audit").
     skill: text("skill"),
     // The report template the agent followed, when it followed one. No FK: a

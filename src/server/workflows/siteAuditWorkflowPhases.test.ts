@@ -219,7 +219,7 @@ async function runPhasesAfterCrawl(hasUnreadShells: boolean) {
   });
   const finalize = vi
     .fn()
-    .mockResolvedValue({ brokenLinks: [], orphanPages: [] });
+    .mockResolvedValue({ brokenLinks: [], redirectLinks: [], orphanPages: [] });
   // Only these two scratchpad methods are reached after mocked discovery/crawl.
   // oxlint-disable-next-line typescript-eslint/no-unsafe-type-assertion
   vi.mocked(getAuditScratchpad).mockReturnValue({

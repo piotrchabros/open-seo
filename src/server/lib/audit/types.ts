@@ -59,6 +59,8 @@ export interface PageLink {
   anchor: string | null;
   isInternal: boolean;
   isNofollow: boolean;
+  /** True if any link to this target sits outside nav/header/footer/aside. */
+  inContent: boolean;
 }
 
 /** Data extracted from a single page's HTML. */
@@ -83,6 +85,8 @@ export interface PageAnalysis {
 
   // Content
   wordCount: number;
+  /** h2–h6, <summary> and <dt> whose text ends with "?". */
+  questionCount: number;
   bodyText: string;
   /** Conservative signal of an app shell, not proof of missing content. */
   javascriptShell?: boolean;
@@ -147,6 +151,8 @@ export interface CrawledPageResult {
   h6Count: number;
   headingOrder: number[];
   wordCount: number;
+  /** null when no HTML was analyzed. */
+  questionCount: number | null;
   contentHash: string | null;
   /**
    * True when an HTML document was fetched and analyzed. Gates the content

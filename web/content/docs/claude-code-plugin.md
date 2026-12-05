@@ -16,7 +16,7 @@ The connector doesn't include the SEO skills. To get them, install the OpenSEO p
 | Claude Cowork                                 | [Install the plugin](#install-in-claude-cowork)                             |
 | Self-hosted, or the connector isn't available | [Add a custom connector](#custom-connector)                                 |
 
-The OpenSEO plugin bundles OpenSEO MCP and all twelve SEO Agent Skills into one install. This is the preferred way to set up OpenSEO in Claude Code and in Claude Cowork.
+The OpenSEO plugin bundles OpenSEO MCP and all thirteen SEO Agent Skills into one install. This is the preferred way to set up OpenSEO in Claude Code and in Claude Cowork.
 
 ## Install in Claude Code
 
@@ -29,11 +29,12 @@ Run these two commands in Claude Code:
 
 If the install summary says `Run /reload-plugins to activate.`, run that command.
 
-Claude Code connects OpenSEO MCP at `https://app.openseo.so/mcp` and enables twelve skills:
+Claude Code connects OpenSEO MCP at `https://app.openseo.so/mcp` and enables thirteen skills:
 
 - SEO Project Setup
 - SEO Coach
 - SEO Audit
+- Prospect Audit
 - AI Visibility Audit
 - AI Prompt Research
 - Keyword Research

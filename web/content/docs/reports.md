@@ -9,7 +9,7 @@ A report is one HTML page that your agent writes when it finishes a workflow, su
 
 Open **Reports** in the project sidebar, under AI Tools. It lists the 100 most recent reports, with who made each one (for example "Ben · Claude Code"), the skill or template it followed, and when it was last updated.
 
-There's no button to write a report in the app. Your agent creates reports with the `save_report` tool, usually at the end of a skill such as [SEO Audit](/docs/skills/seo-audit). To get one, ask for a workflow ("audit badseo.dev") or ask the agent to save its findings as a report. The [AI Agent](/docs/actions#ai-agent), the chat inside OpenSEO, answers in chat and doesn't save reports.
+There's no button to write a report in the app. Your agent creates reports with the `save_report` tool, usually at the end of a skill such as [SEO Audit](/docs/skills/seo-audit). To get one, ask for a workflow ("audit badseo.dev") or ask the agent to save its findings as a report. The [AI Agent](/docs/actions#ai-agent), the chat inside OpenSEO, can also save a report, list your reports and read them back. It writes its reports in Markdown, and they appear in the same list. A report written from a [website audit](/docs/site-audits#website-audit-report) is linked to the stored audit, so your agent can find the data behind it later.
 
 Open a report to read it. The buttons above the report open it full screen (leave with **Exit** or Esc) or in its own tab.
 
@@ -26,6 +26,10 @@ Anyone with the link can read the report without an OpenSEO account. The link al
 To stop sharing, turn **Public link** off. People who already have the page open can keep loading it for up to a minute. Turning it on again makes a new link, so the old one stays dead. Deleting a report also turns off its link.
 
 Your agent can do the same: ask it to "make this report public and give me the link", or to make it private again.
+
+## Download as Markdown
+
+A report the AI Agent saved is stored as Markdown. Open it and select **Download Markdown** to get the source as a `.md` file, or add `.md` to a shared link (`/r/<id>.md`). Your agent can read the Markdown too when it asks for it.
 
 ## Export to PDF
 

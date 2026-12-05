@@ -290,6 +290,7 @@ function emptyPageResult(input: {
     h6Count: 0,
     headingOrder: [],
     wordCount: 0,
+    questionCount: null,
     contentHash: null,
     isHtml: false,
     htmlBytes: input.htmlBytes ?? 0,

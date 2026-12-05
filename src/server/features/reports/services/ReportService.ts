@@ -1,4 +1,5 @@
 import { ReportRepository } from "@/server/features/reports/repositories/ReportRepository";
+import { renderMarkdownReport } from "@/server/features/reports/services/markdownReport";
 import { sharesEnabled } from "@/server/features/reports/shareAccess";
 import { AppError } from "@/server/lib/errors";
 import { captureServerEvent } from "@/server/lib/posthog";
@@ -8,6 +9,7 @@ import { mintShareToken } from "@/shared/report-share";
 import {
   REPORT_MAX_BYTES_PER_ORG,
   REPORT_MAX_HTML_BYTES,
+  REPORT_MAX_MARKDOWN_CHARS,
   REPORT_MAX_PER_PROJECT,
   REPORT_MAX_SUMMARY_CHARS,
   REPORT_MAX_TITLE_CHARS,
@@ -38,7 +40,6 @@ type SaveReportParams = {
   reportId?: string;
   title: string;
   summary: string;
-  html: string;
   skill?: string;
   /** Validated against the project by the caller, not here. */
   templateId?: string;
@@ -46,7 +47,12 @@ type SaveReportParams = {
   createdBy: string;
   /** From the authenticated context, and nowhere else. */
   createdByUserId: string;
-};
+} & (
+  | { html: string; markdown?: undefined }
+  // Rendered to HTML here and stored with its source, so the report can be
+  // downloaded as the Markdown it was written in.
+  | { markdown: string; html?: undefined }
+);
 
 /**
  * Create-or-update in one call. Everything is validated before anything is
@@ -59,7 +65,8 @@ async function saveReport(params: SaveReportParams): Promise<{
   created: boolean;
   htmlBytes: number;
 }> {
-  const { projectId, title, summary, html } = params;
+  const { projectId, title, summary } = params;
+  const markdown = params.markdown ?? null;
 
   if (title.length > REPORT_MAX_TITLE_CHARS) {
     throw new AppError(
@@ -73,6 +80,18 @@ async function saveReport(params: SaveReportParams): Promise<{
       `Summary is ${formatCount(summary.length)} characters; the limit is ${formatCount(REPORT_MAX_SUMMARY_CHARS)}. Shorten it and save again.`,
     );
   }
+  if (markdown !== null && markdown.length > REPORT_MAX_MARKDOWN_CHARS) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      `Markdown is ${formatCount(markdown.length)} characters; the limit is ${formatCount(REPORT_MAX_MARKDOWN_CHARS)}. Shorten it and save again.`,
+    );
+  }
+  // Rendered before the checks below, which then hold the rendering to the
+  // same size and shape bar as a document an agent wrote by hand.
+  const html =
+    params.markdown === undefined
+      ? params.html
+      : renderMarkdownReport({ title, markdown: params.markdown });
   // UTF-8 bytes, not code units: a `.length` check understates multi-byte
   // content and is what actually reaches the column and the worker's heap.
   const sizeBytes = htmlBytes(html);
@@ -152,6 +171,9 @@ async function saveReport(params: SaveReportParams): Promise<{
       title,
       summary,
       html,
+      // Always written, so an HTML save over a Markdown report clears the
+      // source rather than leaving a download that no longer matches.
+      markdown,
       // An update that omits the slug keeps the stored one: `skill` is
       // optional on save_report, and clearing it would drop the report out of
       // the list's Type column for no reason the caller asked for.
@@ -175,6 +197,7 @@ async function saveReport(params: SaveReportParams): Promise<{
     title,
     summary,
     html,
+    markdown,
     skill: params.skill ?? null,
     templateId: params.templateId ?? null,
     createdBy: params.createdBy,

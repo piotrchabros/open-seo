@@ -33,6 +33,8 @@ services:
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
       - OPENROUTER_BASE_URL=${OPENROUTER_BASE_URL:-}
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
+      # Optional: real-user Core Web Vitals (Chrome UX Report) in website audits.
+      - CRUX_API_KEY=${CRUX_API_KEY:-}
       - VITE_SHOW_DEVTOOLS=false
     ports:
       - "127.0.0.1:${PORT:-3001}:${PORT:-3001}"

@@ -25,6 +25,7 @@ import {
   FRONTIER_CLAIM_SQL,
   FRONTIER_DISCOVER_SQL,
   ORPHAN_PAGES_SQL,
+  REDIRECT_LINKS_SQL,
   SCRATCHPAD_SCHEMA_SQL,
 } from "@/server/features/audit/scratchpad-sql";
 
@@ -80,7 +81,8 @@ interface RecordBatchInput {
   discovered: Array<{ url: string; depth: number | null }>;
 }
 
-interface BrokenLinkRow {
+/** One link to a crawled target with an error or redirect status. */
+interface LinkTargetRow {
   sourcePageId: string;
   sourceUrl: string;
   targetUrl: string;
@@ -92,7 +94,8 @@ interface OrphanPageRow {
   url: string;
 }
 
-const BROKEN_LINK_ISSUE_CAP = 2_000;
+/** Row cap for each link issue type (broken, redirecting). */
+const LINK_ISSUE_CAP = 2_000;
 const CLEANUP_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 /**
  * Stop storing link targets once the database reaches this size. The link
@@ -240,30 +243,22 @@ export class AuditScratchpad extends DurableObject {
   }
 
   /**
-   * The two finalize checks that need link edges, as local SQL. Mirrors the
+   * The finalize checks that need link edges, as local SQL. Mirrors the
    * former Postgres implementations in multipage.ts exactly.
    */
   async runFinalizeChecks(input: {
     startUrl: string;
     crawlCompleted: boolean;
-  }): Promise<{ brokenLinks: BrokenLinkRow[]; orphanPages: OrphanPageRow[] }> {
-    // Only flag targets we actually crawled and saw fail — never inferred
-    // from absence. Blocked targets (WAF challenges) are excluded: a 403
-    // from bot protection is not evidence of a broken link.
-    const brokenLinks = this.ctx.storage.sql
-      .exec<{
-        source_page_id: string;
-        source_url: string;
-        target_url: string;
-        target_status: number;
-      }>(BROKEN_LINKS_SQL, BROKEN_LINK_ISSUE_CAP)
-      .toArray()
-      .map((row) => ({
-        sourcePageId: row.source_page_id,
-        sourceUrl: row.source_url,
-        targetUrl: row.target_url,
-        targetStatus: row.target_status,
-      }));
+  }): Promise<{
+    brokenLinks: LinkTargetRow[];
+    redirectLinks: LinkTargetRow[];
+    orphanPages: OrphanPageRow[];
+  }> {
+    // Only flag targets we actually crawled and saw fail or redirect —
+    // never inferred from absence. Blocked targets (WAF challenges) are
+    // excluded: a 403 from bot protection is not evidence of a broken link.
+    const brokenLinks = this.selectLinkTargets(BROKEN_LINKS_SQL);
+    const redirectLinks = this.selectLinkTargets(REDIRECT_LINKS_SQL);
 
     // A live 2xx page is an orphan when no OTHER crawled page links to it
     // and nothing redirects to it. Only meaningful on a completed crawl with
@@ -282,7 +277,7 @@ export class AuditScratchpad extends DurableObject {
             .map((row) => ({ pageId: row.page_id, url: row.url }))
         : [];
 
-    return { brokenLinks, orphanPages };
+    return { brokenLinks, redirectLinks, orphanPages };
   }
 
   /** Wipe all state (success path, or explicit audit deletion). */
@@ -311,6 +306,23 @@ export class AuditScratchpad extends DurableObject {
     if (existing === null) {
       await this.ctx.storage.setAlarm(Date.now() + CLEANUP_AFTER_MS);
     }
+  }
+
+  private selectLinkTargets(query: string): LinkTargetRow[] {
+    return this.ctx.storage.sql
+      .exec<{
+        source_page_id: string;
+        source_url: string;
+        target_url: string;
+        target_status: number;
+      }>(query, LINK_ISSUE_CAP)
+      .toArray()
+      .map((row) => ({
+        sourcePageId: row.source_page_id,
+        sourceUrl: row.source_url,
+        targetUrl: row.target_url,
+        targetStatus: row.target_status,
+      }));
   }
 
   private selectClaimed(query: string, ...params: number[]): ClaimedUrl[] {

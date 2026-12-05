@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ExternalLink,
   FileDown,
+  FileText,
   Globe,
   Lock,
   Maximize2,
@@ -226,13 +227,23 @@ function ReportDetailPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {canShare ? (
-                  <>
-                    <DropdownMenuItem onClick={exportPdf}>
-                      <FileDown />
-                      Export
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
+                  <DropdownMenuItem onClick={exportPdf}>
+                    <FileDown />
+                    Export
+                  </DropdownMenuItem>
+                ) : null}
+                {/* Only a report saved as Markdown has a source to download;
+                    the route serves it as an attachment. */}
+                {report.hasMarkdown ? (
+                  <DropdownMenuItem
+                    render={<a href={`/r/${report.id}.md`} download />}
+                  >
+                    <FileText />
+                    Download Markdown
+                  </DropdownMenuItem>
+                ) : null}
+                {canShare || report.hasMarkdown ? (
+                  <DropdownMenuSeparator />
                 ) : null}
                 <DropdownMenuItem
                   variant="destructive"

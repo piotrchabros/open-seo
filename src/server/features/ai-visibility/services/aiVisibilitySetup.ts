@@ -6,10 +6,14 @@ import type { SaveAiTrackerInput } from "@/types/schemas/ai-visibility";
 import { projectPatch } from "./aiVisibilityMutation";
 import { getTracker } from "./aiVisibilityState";
 
-/** Creates or edits tracking. A new tracker starts weekly, first check a week out. */
+/**
+ * Creates or edits tracking. A new tracker starts weekly, first check a week
+ * out, unless `startPaused` saves it paused (internal callers only).
+ */
 export async function saveTracker(
   input: SaveAiTrackerInput,
   customer: BillingCustomerContext,
+  options: { startPaused?: boolean } = {},
 ) {
   const { projectId, ...patch } = input;
   const current = await repo.getConfiguration(projectId);
@@ -17,6 +21,7 @@ export async function saveTracker(
     projectId,
     patch,
     current,
+    options,
   );
   await PromptClassificationRepository.saveConfigurationWithOverrides(
     rows,

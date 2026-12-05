@@ -35,7 +35,7 @@ const ALLOWANCE = "brand_analysis";
 const DEFAULT_WINDOW_DAYS = 28;
 // Mirrors the job: one explanation per gap topic, capped, plus the audit.
 const MAX_TOPICS = 25;
-const CREDITS_PER_CALL = 15;
+export const BRAND_ANALYSIS_CREDITS_PER_CALL = 15;
 
 type WindowInput = { from?: string; to?: string };
 
@@ -64,7 +64,7 @@ async function estimateWindow(projectId: string, input: WindowInput) {
     window.end,
   );
   const calls = Math.min(topics, MAX_TOPICS) + 1;
-  const credits = calls * CREDITS_PER_CALL;
+  const credits = calls * BRAND_ANALYSIS_CREDITS_PER_CALL;
   const result: BrandAnalysisEstimate = {
     from: window.from,
     to: window.to,

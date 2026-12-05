@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { handleReportRequest, NOT_FOUND_BODY } from "@/routes/r/$reportId";
+import { handleReportMarkdownRequest } from "@/routes/r/{$reportId}[.]md";
 import { PRINT_SCRIPT, REPORT_CSP, reportCsp } from "@/shared/report-sandbox";
 
 const mocks = vi.hoisted(() => ({
@@ -8,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   getArchivedProjectForOrganization: vi.fn(),
   getReportProjectId: vi.fn(),
   getReportHtml: vi.fn(),
+  getReportMarkdown: vi.fn(),
 }));
 
 vi.mock("cloudflare:workers", () => ({ env: { AUTH_MODE: "hosted" } }));
@@ -24,6 +26,7 @@ vi.mock("@/server/features/reports/repositories/ReportRepository", () => ({
   ReportRepository: {
     getReportProjectId: mocks.getReportProjectId,
     getReportHtml: mocks.getReportHtml,
+    getReportMarkdown: mocks.getReportMarkdown,
   },
 }));
 
@@ -43,6 +46,10 @@ beforeEach(() => {
   mocks.getProjectForOrganization.mockResolvedValue({ id: "project-1" });
   mocks.getArchivedProjectForOrganization.mockResolvedValue(null);
   mocks.getReportHtml.mockResolvedValue(HTML);
+  mocks.getReportMarkdown.mockResolvedValue({
+    title: "Audyt strony: łódź.pl",
+    markdown: "# Audyt",
+  });
 });
 
 describe("handleReportRequest", () => {
@@ -168,5 +175,36 @@ describe("handleReportRequest", () => {
     await expect(handleReportRequest("report-1", request())).rejects.toThrow(
       "AUTH_CONFIG_MISSING",
     );
+  });
+});
+
+const mdRequest = () => new Request("https://app.example.com/r/report-1.md");
+
+describe("handleReportMarkdownRequest", () => {
+  it("serves the Markdown source as an attachment", async () => {
+    const response = await handleReportMarkdownRequest("report-1", mdRequest());
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("# Audyt");
+    expect(Object.fromEntries(response.headers)).toEqual({
+      "content-type": "text/markdown; charset=utf-8",
+      "content-disposition": 'attachment; filename="audyt-strony-lodz-pl.md"',
+      "cache-control": "private, no-store",
+      "x-content-type-options": "nosniff",
+    });
+    expect(mocks.getReportMarkdown).toHaveBeenCalledWith(
+      "project-1",
+      "report-1",
+    );
+  });
+
+  it("answers the viewer's 404 for another organization's report", async () => {
+    mocks.getProjectForOrganization.mockResolvedValue(null);
+
+    const response = await handleReportMarkdownRequest("report-1", mdRequest());
+
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe(NOT_FOUND_BODY);
+    expect(mocks.getReportMarkdown).not.toHaveBeenCalled();
   });
 });

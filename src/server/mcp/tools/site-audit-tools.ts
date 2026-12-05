@@ -128,6 +128,27 @@ async function describeRefusedAudit(audit: AuditRow) {
   return `${refused} Waiting or a crawler-access signature does not change this. Start it again with renderJavaScript: true, which loads pages in a browser: run_site_audit with ${rerunArgs.join(", ")}.${cost}`;
 }
 
+/**
+ * Expected start refusals become readable answers instead of protocol errors:
+ * no audit started, so there is no auditId to report. Null means rethrow.
+ */
+export function siteAuditRefusalText(
+  error: unknown,
+  renderJavaScript: boolean,
+): string | null {
+  if (!(error instanceof AppError)) return null;
+  if (error.code === "AUDIT_CAPACITY_REACHED") {
+    return "Audit capacity reached for this account. list_site_audits shows a project's audits, and delete_site_audit frees capacity, but deleting permanently removes an audit's results and needs an owner or admin. Confirm with the user which audit to delete, then try again.";
+  }
+  if (error.code === "AUDIT_ALREADY_RUNNING") {
+    return "This account is at its limit of concurrently running audits. Poll get_audit_status until one finishes, then try again.";
+  }
+  // startAudit refuses only rendering with FORBIDDEN; its message says why and
+  // what to do instead.
+  if (error.code === "FORBIDDEN" && renderJavaScript) return error.message;
+  return null;
+}
+
 // ─── run_site_audit ──────────────────────────────────────────────────────────
 
 const runInputSchema = {
@@ -213,18 +234,10 @@ export const runSiteAuditTool = {
     } catch (error) {
       // Expected refusals become readable answers instead of protocol errors:
       // no audit started, so there is no auditId to report.
-      const refusalText =
-        error instanceof AppError && error.code === "AUDIT_CAPACITY_REACHED"
-          ? "Audit capacity reached for this account. list_site_audits shows a project's audits, and delete_site_audit frees capacity, but deleting permanently removes an audit's results and needs an owner or admin. Confirm with the user which audit to delete, then try again."
-          : error instanceof AppError && error.code === "AUDIT_ALREADY_RUNNING"
-            ? "This account is at its limit of concurrently running audits. Poll get_audit_status until one finishes, then try again."
-            : // startAudit refuses only rendering with FORBIDDEN; its message
-              // says why and what to do instead.
-              error instanceof AppError &&
-                error.code === "FORBIDDEN" &&
-                args.renderJavaScript
-              ? error.message
-              : null;
+      const refusalText = siteAuditRefusalText(
+        error,
+        args.renderJavaScript ?? false,
+      );
       if (refusalText) {
         return mcpResponse({
           text: refusalText,

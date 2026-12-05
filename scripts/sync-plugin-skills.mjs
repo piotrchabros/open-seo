@@ -20,6 +20,7 @@ const skills = [
   "keyword-research",
   "link-prospecting",
   "local-seo",
+  "prospect-audit",
   "seo-audit",
   "seo-coach",
   "seo-project-setup",

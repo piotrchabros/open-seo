@@ -9,7 +9,7 @@ Accepted. Shipped in PR #615, on top of reports (`specs/0012-dynamic-reports.md`
 - A template is a reusable brief for a kind of report: who it is for, which sections it has and in what order, how it sounds, how it signs off, and an accent color. It is instructions, not a document; the agent still writes the HTML from the `seo-report` starter.
 - Templates belong to a project, up to 10 each. The Templates page, reached from Reports, holds the table, the form and delete.
 - Agents see a project's templates in project context and follow one when the user names it or asks for the kind of report it describes. A plain skill run keeps the skill's own format.
-- Two free MCP tools, `list_report_templates` and `save_report_template` (create or update); SAM, the in-app agent, does not get them. `save_report` accepts an optional template id, and the reports list shows the template name as the report's type.
+- Two free MCP tools, `list_report_templates` and `save_report_template` (create or update). SAM, the in-app agent, can read templates through the project context but does not get the template tools. `save_report` accepts an optional template id, and the reports list shows the template name as the report's type.
 
 ## How it works
 

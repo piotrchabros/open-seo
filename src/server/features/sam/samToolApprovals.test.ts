@@ -15,7 +15,13 @@ const { testDb } = await vi.hoisted(async () => {
   return { testDb: await createTestDb() };
 });
 vi.mock("cloudflare:workers", () => ({
-  env: { DATABASE_PROVIDER: "d1", AUTH_MODE: "local_noauth" },
+  env: {
+    DATABASE_PROVIDER: "d1",
+    AUTH_MODE: "local_noauth",
+    // Lets the website audit's estimate include its AI visibility part.
+    DATAFORSEO_API_KEY: "key",
+    OPENROUTER_API_KEY: "key",
+  },
   waitUntil: () => {},
 }));
 vi.mock("@/db", () => ({ db: testDb.db }));
@@ -85,6 +91,29 @@ describe("describeToolApproval", () => {
       "The estimate changed. Review the new cost before starting.",
     );
     expect((await run(10_000)).blocked).toBeNull();
+  });
+
+  it("prices a website audit as the sum of its fixed parts and blocks it over the cap", async () => {
+    const run = (maxCostUsd: number) =>
+      describeCall("start_website_audit", { maxCostUsd });
+    const estimate = await run(1_000);
+    const parts = estimate.items.filter((item) => item.includes(": $"));
+
+    expect(estimate.effect).toContain(
+      "checks 5 prompts once in ChatGPT, Google AI Overviews, Google AI Mode",
+    );
+    expect(parts.some((item) => item.startsWith("AI answers:"))).toBe(true);
+    expect(
+      estimate.items.filter((item) => item.endsWith(", billed as used")),
+    ).toHaveLength(2);
+    expect(estimate.costUsd).toBeCloseTo(
+      parts.reduce((sum, item) => sum + Number(item.split(": $")[1]), 0),
+      3,
+    );
+    expect(estimate.blocked).toBeNull();
+    expect((await run(0)).blocked).toBe(
+      "The estimate changed. Review the new cost before starting.",
+    );
   });
 
   it("ignores a projectId in the input", async () => {

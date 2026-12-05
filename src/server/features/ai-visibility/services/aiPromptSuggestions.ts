@@ -166,9 +166,14 @@ async function checkAiOverviews(
   return checks;
 }
 
+/**
+ * `checkOverviews: false` skips the live AI Overview check of each draft, for
+ * callers that check the saved prompts themselves.
+ */
 export async function generateAiPrompts(
   input: GenerateAiPromptsInput,
   customer: BillingCustomerContext,
+  options: { checkOverviews?: boolean } = {},
 ) {
   const project = await ProjectRepository.getProjectForOrganization(
     input.projectId,
@@ -289,17 +294,17 @@ export async function generateAiPrompts(
           "VALIDATION_ERROR",
           "No new prompts were generated. Try a different topic.",
         );
-      const overviewChecks = aiEnginesWithoutLocation(
-        ["google_ai_overview"],
-        input.locationCode,
-      ).length
-        ? fresh.map(() => null)
-        : await checkAiOverviews(
-            fresh.map((prompt) => prompt.text),
-            input,
-            aiBrands(project, competitors),
-            customer,
-          );
+      const overviewChecks =
+        options.checkOverviews === false ||
+        aiEnginesWithoutLocation(["google_ai_overview"], input.locationCode)
+          .length
+          ? fresh.map(() => null)
+          : await checkAiOverviews(
+              fresh.map((prompt) => prompt.text),
+              input,
+              aiBrands(project, competitors),
+              customer,
+            );
       return {
         topic: seed || (sameTopic(generatedName) ?? generatedName),
         kept: fresh,

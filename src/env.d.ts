@@ -136,6 +136,8 @@ declare namespace Cloudflare {
     OPENROUTER_BASE_URL?: string;
     // Optional OpenRouter model slug override (defaults in openrouter.ts).
     OPENROUTER_MODEL?: string;
+    // Optional Chrome UX Report API key: real-user data in website audits.
+    CRUX_API_KEY?: string;
   }
 }
 

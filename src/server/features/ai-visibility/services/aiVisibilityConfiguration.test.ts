@@ -47,6 +47,18 @@ describe("AI configuration projection", () => {
     expect(rows.prompts.map((p) => p.topic)).toEqual(["Buying", "General"]);
   });
 
+  it("saves a new tracker paused with no check scheduled when asked to start paused", () => {
+    const { rows } = projectAiConfiguration({
+      previous: null,
+      patch: { prompts: [{ text: "Which analytics tool?" }] },
+      projectId: "project",
+      projectMarket: { locationCode: 2100, languageCode: "bg" },
+      now: "2026-09-05T12:00:00.000Z",
+      startPaused: true,
+    });
+    expect(rows.tracker).toMatchObject({ enabled: false, nextCheckAt: null });
+  });
+
   it("keeps answers on their exact text: new wording archives the prompt and adds a new one", () => {
     const before = saved();
     const [edited] = before.prompts;

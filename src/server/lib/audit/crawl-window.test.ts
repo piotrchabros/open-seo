@@ -31,6 +31,7 @@ function page(
     h6Count: 0,
     headingOrder: [],
     wordCount: 0,
+    questionCount: 0,
     contentHash: null,
     isHtml: true,
     htmlBytes,

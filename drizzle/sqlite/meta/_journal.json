@@ -750,6 +750,27 @@
       "when": 1796336848923,
       "tag": "0106_jittery_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "6",
+      "when": 1796438276296,
+      "tag": "0107_sleepy_lord_hawal",
+      "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "6",
+      "when": 1796477347269,
+      "tag": "0108_mature_colonel_america",
+      "breakpoints": true
+    },
+    {
+      "idx": 109,
+      "version": "6",
+      "when": 1796478954023,
+      "tag": "0109_military_tyger_tiger",
+      "breakpoints": true
     }
   ]
 }

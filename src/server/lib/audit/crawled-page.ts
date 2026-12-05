@@ -90,6 +90,7 @@ export async function buildCrawledPage(input: {
     h6Count: headingCount(6),
     headingOrder: analysis.headingOrder,
     wordCount: analysis.wordCount,
+    questionCount: analysis.questionCount,
     contentHash:
       analysis.bodyText && !javascriptShell
         ? await sha256Hex(analysis.bodyText)

@@ -1,4 +1,14 @@
-import { and, count, desc, eq, isNotNull, isNull, ne, sum } from "drizzle-orm";
+import {
+  and,
+  count,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+  sum,
+} from "drizzle-orm";
 import { db } from "@/db";
 import { projects, reports } from "@/db/schema";
 import type { ReportMetadata } from "@/types/schemas/reports";
@@ -7,7 +17,8 @@ import type { ReportMetadata } from "@/types/schemas/reports";
 // `id`: callers authorize the projectId they were given, not the child row, so
 // a guessed id from another project must not resolve.
 //
-// `html` is never selected here except by getReportHtml — a list read that
+// `html` and `markdown` are never selected here except by the document reads
+// (getReportHtml, getReportWithHtml, getReportMarkdown) — a list read that
 // pulled documents would put megabytes on the app worker's heap.
 
 const metadataColumns = {
@@ -20,6 +31,9 @@ const metadataColumns = {
   createdBy: reports.createdBy,
   createdByUserId: reports.createdByUserId,
   sizeBytes: reports.sizeBytes,
+  // A null test, not the column: the flag costs no document bytes. SQLite
+  // answers 0/1 and Postgres a boolean, so map both to a boolean.
+  hasMarkdown: sql<boolean>`${reports.markdown} is not null`.mapWith(Boolean),
   shareToken: reports.shareToken,
   sharedAt: reports.sharedAt,
   createdAt: reports.createdAt,
@@ -81,6 +95,21 @@ async function getReportHtml(
   return row?.html ?? null;
 }
 
+// The Markdown download's read. Null both for a missing row and for a report
+// saved as HTML, which has no source to download; the title names the file.
+async function getReportMarkdown(
+  projectId: string,
+  reportId: string,
+): Promise<{ title: string; markdown: string } | null> {
+  const [row] = await db
+    .select({ title: reports.title, markdown: reports.markdown })
+    .from(reports)
+    .where(and(eq(reports.id, reportId), eq(reports.projectId, projectId)))
+    .limit(1);
+  if (!row || row.markdown === null) return null;
+  return { title: row.title, markdown: row.markdown };
+}
+
 // Metadata and document in one read, for get_report's includeHtml path — the
 // only caller that needs both, and the only reason to select `html` alongside
 // the metadata columns.
@@ -138,6 +167,7 @@ async function insertReport(params: {
   title: string;
   summary: string;
   html: string;
+  markdown?: string | null;
   skill: string | null;
   templateId: string | null;
   createdBy: string;
@@ -152,13 +182,15 @@ async function insertReport(params: {
 
 // Content only: `created_by` and `created_by_user_id` are stamped at create and
 // never re-stamped, so "created by" keeps meaning what it says after an agent
-// replaces the body.
+// replaces the body. `markdown` is always written: an HTML save passes null so
+// a stale source never outlives the document it rendered.
 async function updateReportContent(params: {
   reportId: string;
   projectId: string;
   title: string;
   summary: string;
   html: string;
+  markdown: string | null;
   skill: string | null;
   templateId: string | null;
   sizeBytes: number;
@@ -169,6 +201,7 @@ async function updateReportContent(params: {
       title: params.title,
       summary: params.summary,
       html: params.html,
+      markdown: params.markdown,
       skill: params.skill,
       templateId: params.templateId,
       sizeBytes: params.sizeBytes,
@@ -284,6 +317,7 @@ export const ReportRepository = {
   getReportProjectId,
   getReportHtml,
   getReportWithHtml,
+  getReportMarkdown,
   getSharedReportByToken,
   setShareToken,
   findReportByTitle,

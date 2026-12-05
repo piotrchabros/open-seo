@@ -21,6 +21,7 @@ export async function projectPatch(
   projectId: string,
   patch: AiTrackerPatch,
   previous: ConfigurationRows | null,
+  options: { startPaused?: boolean } = {},
 ) {
   const project = await repo.getProject(projectId);
   if (!project)
@@ -42,5 +43,6 @@ export async function projectPatch(
     },
     patch,
     now: new Date().toISOString(),
+    startPaused: options.startPaused,
   });
 }

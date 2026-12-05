@@ -71,6 +71,10 @@ import { getActionImpactTool } from "@/server/mcp/tools/growth-impact-tools";
 import { runActionStepTool } from "@/server/mcp/tools/run-action-step-tool";
 import { checkArticleTool } from "@/server/mcp/tools/content-check-tools";
 import {
+  getWebsiteAuditTool,
+  startWebsiteAuditTool,
+} from "@/server/mcp/tools/website-audit-tools";
+import {
   generateArticleTool,
   getContentItemTool,
   getContentRecommendationsTool,
@@ -163,11 +167,11 @@ import {
   listBusinessCategoriesTool,
 } from "@/server/mcp/tools/local-seo-tools";
 import {
-  deleteReportTool,
   getReportTool,
   listReportsTool,
   saveReportTool,
 } from "@/server/mcp/tools/report-tools";
+import { deleteReportTool } from "@/server/mcp/tools/report-delete-tools";
 import { setReportSharingTool } from "@/server/mcp/tools/report-sharing-tools";
 import {
   deleteReportTemplateTool,
@@ -457,6 +461,8 @@ export function registerOpenSeoTools(
   register(runGrowthAnalysisTool);
   register(getGrowthAnalysisTool);
   register(checkArticleTool);
+  register(startWebsiteAuditTool);
+  register(getWebsiteAuditTool);
 }
 
 export function createOpenSeoMcpServer(
