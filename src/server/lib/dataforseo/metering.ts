@@ -116,8 +116,9 @@ export async function meterDataforseoCall<T>(
   creditFeature: CreditFeature,
 ): Promise<T> {
   // Cap how many single calls run at once per request (request-slots.ts), so
-  // a settle always has a connection. Batches skip the cap: the live ones run
+  // a settle always has a connection. Batches skip the cap: live batches run
   // only in Workflows, and the batch a request makes posts quick tasks.
+  // Live answers a request makes (trackingLive) go through here, one at a time.
   const [result] = await meterDataforseoCalls(
     customer,
     [() => inDataforseoSlot(execute)],

@@ -339,6 +339,13 @@ export function createDataforseoClient(customer: BillingCustomerContext) {
         /** One per task whose answer arrived. */
         costs: number[];
       }) => settleAiTrackingHold(customer, input),
+      // One live answer in a request, under the per-request slot cap.
+      trackingLive: meter(
+        customer,
+        fetchAiTrackingLiveAnswer,
+        dataforseoPricing.aiSearch.trackingLive,
+        "ai_prompt_responses",
+      ),
       // A manual run's live answers share one credit hold and one settle (see
       // meterDataforseoCalls). Resolves per call, in order.
       trackingLiveBatch: (
