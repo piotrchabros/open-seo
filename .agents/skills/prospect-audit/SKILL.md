@@ -46,13 +46,18 @@ With `map_links` and `read_pages`, read the home page, the main navigation and t
 - `competitors`: up to 3 competitor domains, needed only if AI visibility is included;
 - whether the site needs a browser to render (an empty page without JavaScript); set `renderJavaScript` only then, it costs extra per page.
 
-### 3. Estimate and state it
+### 3. Estimate
 
-Call `start_website_audit` without `maxCostUsd`, with the inputs from step 2. Tell the user the total in credits and the main parts of the breakdown in one or two lines. Offer AI visibility only if the user wants it: say it is the most expensive part and needs a paid plan, and re-estimate with `includeAiVisibility: true` if they accept.
+Call `start_website_audit` without `maxCostUsd`, with the inputs from step 2. The estimate is free and starts nothing; it is not an approval. Include AI visibility only when the user asked for it (it is the most expensive part and needs a paid plan); otherwise mention in one line that it can be added.
 
 ### 4. One approval
 
-Call `start_website_audit` again with the same inputs and `maxCostUsd` set to the estimate's `providerUsd`. That is the only paid call. If it is refused because the cost rose, estimate again and state the new price; do not raise the cap yourself. If the site refused the crawler, report the reason and stop.
+Call `start_website_audit` again with the same inputs and `maxCostUsd` set to the estimate's `providerUsd`. That is the only paid call.
+
+- In the AI Agent, make this call in the same turn as the estimate, without asking in text first: the call itself shows the user an approval card with the cost breakdown, and the audit starts only when they press Approve. Never tell the user to approve a card you have not called.
+- Over MCP, state the total and the main parts of the breakdown in one or two lines and wait for the user's yes before this call.
+
+ If it is refused because the cost rose, estimate again and state the new price; do not raise the cap yourself. If the site refused the crawler, report the reason and stop.
 
 Keep the whole start result: the organic visibility, competitors, keyword opportunities, AI visibility and `errors` exist only there, not in the digest.
 
