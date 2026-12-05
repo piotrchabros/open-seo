@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import Papa from "papaparse";
 import { Plus, Loader2, Sparkles } from "lucide-react";
@@ -8,7 +8,9 @@ import { toast } from "sonner";
 import { Button } from "@/client/components/ui/button";
 import { Field, FieldLabel } from "@/client/components/ui/field";
 import { Input } from "@/client/components/ui/input";
+import type { AiPromptBasis } from "@/shared/ai-research-source";
 import type { AiTrackerState } from "@/shared/ai-visibility";
+import { formatCompactNumber } from "@/client/features/keywords/utils";
 import {
   MAX_PROMPTS_PER_ADDITION,
   type TrackerDraft,
@@ -33,6 +35,9 @@ export function TrackerPromptFields({
   const topicPrompts = state.prompts.filter(
     (prompt) => !prompt.archived && prompt.topic === group.name,
   );
+  const [basisByPrompt, setBasisByPrompt] = useState<
+    Record<string, AiPromptBasis>
+  >({});
   const generate = useMutation({
     mutationFn: () =>
       generateAiVisibilityPrompts({
@@ -52,6 +57,12 @@ export function TrackerPromptFields({
         0,
         MAX_PROMPTS_PER_ADDITION - entered.length,
       );
+      setBasisByPrompt((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          suggestions.basedOn.map((basis) => [basis.prompt.trim(), basis]),
+        ),
+      }));
       onChange({
         ...value,
         topic: { name: suggestions.topic, prompts: [...entered, ...accepted] },
@@ -109,38 +120,48 @@ export function TrackerPromptFields({
           </Button>
         </div>
         <div className="space-y-2">
-          {group.prompts.map((text, index) => (
-            <Input
-              key={index}
-              id={`${promptsId}-${index}`}
-              aria-label={`Prompt ${index + 1}`}
-              placeholder={`Prompt ${index + 1}`}
-              value={text}
-              onChange={(event) =>
-                update({
-                  prompts: group.prompts.map((prompt, position) =>
-                    position === index ? event.target.value : prompt,
-                  ),
-                })
-              }
-              onPaste={(event) => {
-                const pasted = event.clipboardData.getData("text/plain");
-                if (!/[\r\n\t]/.test(pasted)) return;
-                event.preventDefault();
-                const cells = pasted.includes("\t")
-                  ? Papa.parse<string[]>(pasted, {
-                      delimiter: "\t",
-                      skipEmptyLines: true,
-                    }).data.flat()
-                  : pasted.split(/\r\n|\n|\r/);
-                const prompts = cells
-                  .map((prompt) => prompt.trim())
-                  .filter(Boolean);
-                if (prompts.length) insertPrompts(index, prompts);
-              }}
-              data-ph-mask
-            />
-          ))}
+          {group.prompts.map((text, index) => {
+            const basis = basisByPrompt[text.trim()];
+            return (
+              <div key={index} className="space-y-1">
+                <Input
+                  id={`${promptsId}-${index}`}
+                  aria-label={`Prompt ${index + 1}`}
+                  placeholder={`Prompt ${index + 1}`}
+                  value={text}
+                  onChange={(event) =>
+                    update({
+                      prompts: group.prompts.map((prompt, position) =>
+                        position === index ? event.target.value : prompt,
+                      ),
+                    })
+                  }
+                  onPaste={(event) => {
+                    const pasted = event.clipboardData.getData("text/plain");
+                    if (!/[\r\n\t]/.test(pasted)) return;
+                    event.preventDefault();
+                    const cells = pasted.includes("\t")
+                      ? Papa.parse<string[]>(pasted, {
+                          delimiter: "\t",
+                          skipEmptyLines: true,
+                        }).data.flat()
+                      : pasted.split(/\r\n|\n|\r/);
+                    const prompts = cells
+                      .map((prompt) => prompt.trim())
+                      .filter(Boolean);
+                    if (prompts.length) insertPrompts(index, prompts);
+                  }}
+                  data-ph-mask
+                />
+                {basis && (
+                  <p className="text-xs text-muted-foreground">
+                    Based on “{basis.keyword}” ·{" "}
+                    {formatCompactNumber(basis.searchVolume)} Google searches/mo
+                  </p>
+                )}
+              </div>
+            );
+          })}
         </div>
         <Button
           type="button"

@@ -195,6 +195,7 @@ export async function fetchKeywordSuggestions(input: {
   includeClickstreamData?: boolean;
   ignoreSynonyms?: boolean;
   filters?: unknown[];
+  orderBy?: string[];
 }): Promise<DataforseoApiResponse<LabsKeywordDataItem[]>> {
   const response = await dataforseoPost<KeywordSuggestionsTask>(
     "/v3/dataforseo_labs/google/keyword_suggestions/live",
@@ -212,6 +213,7 @@ export async function fetchKeywordSuggestions(input: {
         ignore_synonyms: input.ignoreSynonyms ?? false,
         exact_match: false,
         filters: input.filters,
+        order_by: input.orderBy,
       },
     ],
   );

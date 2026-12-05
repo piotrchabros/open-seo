@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_RESEARCH_SOURCES } from "@/shared/ai-research-source";
 
 // A researched keyword can become a tracker topic, whose names allow 100.
 const aiKeywordSchema = z.string().trim().min(1).max(100);
@@ -7,6 +8,12 @@ export const researchAiPromptsSchema = z.object({
   keyword: aiKeywordSchema.describe(
     "A short head term such as a tracker topic name. Exact multi-word phrases return few prompts.",
   ),
+  source: z
+    .enum(AI_RESEARCH_SOURCES)
+    .optional()
+    .describe(
+      "Where prompts come from: chat_gpt (US English only) or google (Google AI Overviews, the tracker's country and language). Defaults to the tracker's market.",
+    ),
 });
 export type ResearchAiPromptsInput = z.infer<typeof researchAiPromptsSchema>;
 export const MAX_AI_RESEARCH_KEYWORDS = 100;

@@ -4,6 +4,7 @@ import {
   aiPromptSuggestionsSchema,
 } from "@/types/schemas/aiPromptSuggestions";
 import { researchAiPromptsSchema } from "@/types/schemas/aiPromptResearch";
+import { aiResearchSourceLabel } from "@/shared/ai-research-source";
 import {
   aiProjectSchema,
   saveAiTrackerSchema,
@@ -48,7 +49,7 @@ export const generateAiVisibilityPromptsTool = defineAiTool({
   readOnly: false,
   openWorld: true,
   description:
-    "Generate editable topic and prompt suggestions for AI tracking from the project's shared context. Supply topic to add prompts to a saved topic or to name a new one, or omit it for a new topic the model names. Saved prompts and excludePrompts drafts are left out. Costs credits for one model call. Nothing is saved or collected: review the suggestions, then save them through save_ai_visibility_tracker with the returned topic. For questions people already ask about a keyword, use research_ai_visibility_prompts.",
+    "Generate editable topic and prompt suggestions for AI tracking from the project's shared context. Supply topic to add prompts to a saved topic or to name a new one, or omit it for a new topic the model names. Saved prompts and excludePrompts drafts are left out. When Google keyword data exists for the tracker's market, prompts are grounded in it (one small keyword-data call, cached 7 days) and basedOn gives each prompt's source keyword and monthly Google search volume. Costs credits for one model call. Nothing is saved or collected: review the suggestions, then save them through save_ai_visibility_tracker with the returned topic. For questions people already ask about a keyword, use research_ai_visibility_prompts.",
   execute: (s, a, b) => s.generatePrompts(a, b),
   summarize: (d) =>
     `Generated ${d.prompts.length} prompt suggestions for ${d.topic}. Review and edit before saving.`,
@@ -90,10 +91,10 @@ export const researchAiVisibilityPromptsTool = defineAiTool({
   openWorld: true,
   path: "research",
   description:
-    "Find questions people ask about a keyword, with ChatGPT's answer to each, the sources it cited, and whether the project's domain is cited or its brand mentioned. US English data only. The questions come from a database built mostly from Google \"People also ask\" questions; they are not logged ChatGPT prompts, and nobody can see real ChatGPT prompt volume. A model keeps only the questions that use the keyword in the business's sense, so niche keywords may return few prompts. The most common questions come first. Costs credits for one prompt search and one relevance check per keyword, cached for 24 hours. Requires a paid plan on hosted OpenSEO. Nothing is saved or collected: save picked prompts with source prompt_research through save_ai_visibility_tracker. For new prompt ideas written from project context, use generate_ai_visibility_prompts.",
+    "Find questions people ask about a keyword, with ChatGPT's answer to each, the sources it cited, and whether the project's domain is cited or its brand mentioned. Set source: chat_gpt is US English only; google uses the tracker's country and language (Google AI Overviews); the default follows the tracker market. The questions come from a database built mostly from Google \"People also ask\" questions; they are not logged ChatGPT prompts, and nobody can see real ChatGPT prompt volume. A model keeps only the questions that use the keyword in the business's sense, so niche keywords may return few prompts. The most common questions come first. Costs credits for one prompt search and one relevance check per keyword, cached for 24 hours. Requires a paid plan on hosted OpenSEO. Nothing is saved or collected: save picked prompts with source prompt_research through save_ai_visibility_tracker. For new prompt ideas written from project context, use generate_ai_visibility_prompts.",
   execute: (s, a, b) => s.researchPrompts(a, b),
   summarize: (d) =>
-    `Found ${d.prompts.length} relevant prompts for "${d.keyword}".`,
+    `Found ${d.prompts.length} relevant prompts for "${d.keyword}" from ${aiResearchSourceLabel(d.source, d)}.`,
 });
 
 export const getAiVisibilityTrackerTool = defineAiTool({

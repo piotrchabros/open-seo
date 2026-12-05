@@ -8,7 +8,11 @@ import {
 } from "@/client/components/table/TableBulkActionBar";
 import { researchAiVisibilityPrompts } from "@/serverFunctions/ai-visibility";
 import { normalizeAiSuggestion } from "@/shared/ai-prompt-suggestions";
-import type { AiTrackerState } from "@/shared/ai-visibility";
+import {
+  aiResearchSourceLabel,
+  type AiResearchSource,
+} from "@/shared/ai-research-source";
+import { aiMarketLabel, type AiTrackerState } from "@/shared/ai-visibility";
 import { PromptResearchTable } from "./PromptResearchTable";
 import { TopicField } from "./TopicField";
 import { TrackerPatchReview } from "./TrackerPatchReview";
@@ -18,10 +22,12 @@ export function PromptResearchKeyword({
   projectId,
   state,
   keyword,
+  source,
 }: {
   projectId: string;
   state: AiTrackerState;
   keyword: string;
+  source: AiResearchSource;
 }) {
   const queryClient = useQueryClient();
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
@@ -36,11 +42,12 @@ export function PromptResearchKeyword({
     queryKey: [
       ...aiVisibilityKey(projectId),
       "research",
+      source,
       keyword,
       state.prompts.filter((prompt) => !prompt.archived).map(({ id }) => id),
     ],
     queryFn: () =>
-      researchAiVisibilityPrompts({ data: { projectId, keyword } }),
+      researchAiVisibilityPrompts({ data: { projectId, keyword, source } }),
     retry: false,
     staleTime: 60 * 60 * 1000,
     refetchOnWindowFocus: false,
@@ -60,6 +67,11 @@ export function PromptResearchKeyword({
         ) ?? keyword,
     });
   const topic = change?.topic.trim();
+  // The market the results cover: the server's, once loaded, else the tracker's.
+  const market = research.data ?? state.tracker;
+  const sourceLabel = market
+    ? aiResearchSourceLabel(source, market)
+    : undefined;
   return (
     <>
       <TableBulkActionBar
@@ -93,11 +105,16 @@ export function PromptResearchKeyword({
         }
         empty={{
           title: `No prompts found for “${keyword}”`,
-          description: "Try a shorter, broader term.",
+          description:
+            source === "google"
+              ? `Google AI Overviews${market ? ` (${aiMarketLabel(market)})` : ""} had none. Try a shorter, broader term, or switch to ChatGPT (US, English).`
+              : `ChatGPT data covers US English only. Try a shorter English term, or switch to Google AI Overviews${state.tracker ? ` (${aiMarketLabel(state.tracker)})` : ""}.`,
         }}
         toolbar={
           <div className="border-b px-4 py-3 border-border">
-            <h2 className="font-medium">Prompts about “{keyword}”</h2>
+            <h2 className="font-medium">
+              Prompts about “{keyword}”{sourceLabel ? ` · ${sourceLabel}` : ""}
+            </h2>
           </div>
         }
       />

@@ -40,5 +40,16 @@ export const generateAiPromptsSchema = z.object({
 export const aiPromptSuggestionsSchema = z.looseObject({
   topic: z.string(),
   prompts: z.array(z.string()).min(1).max(5),
+  basedOn: z
+    .array(
+      z.looseObject({
+        prompt: z.string(),
+        keyword: z.string(),
+        searchVolume: z.number(),
+      }),
+    )
+    .describe(
+      "The Google keyword and monthly search volume behind each prompt it was drawn from. Empty when no keyword data was available.",
+    ),
 });
 export type GenerateAiPromptsInput = z.infer<typeof generateAiPromptsSchema>;
