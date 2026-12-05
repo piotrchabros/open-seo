@@ -178,7 +178,7 @@ export const getWebsiteAuditTool = {
     const text =
       digest.state === "running"
         ? `The audit is still running: ${digest.progress ?? "in progress"} Wait with get_audit_status (crawl ${digest.siteAuditId}), then call get_website_audit again.`
-        : JSON.stringify(digest);
+        : `The audit is finished. A status summary is not the deliverable: when this audit was started for a report (the prospect-audit skill), write the report now and save it before replying.\n${JSON.stringify(digest)}`;
     return mcpResponse({ text, meta, structuredContent: digest });
   }),
 };

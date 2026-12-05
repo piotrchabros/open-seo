@@ -57,13 +57,15 @@ Call `start_website_audit` again with the same inputs and `maxCostUsd` set to th
 - In the AI Agent, make this call in the same turn as the estimate, without asking in text first: the call itself shows the user an approval card with the cost breakdown, and the audit starts only when they press Approve. Never tell the user to approve a card you have not called.
 - Over MCP, state the total and the main parts of the breakdown in one or two lines and wait for the user's yes before this call.
 
- If it is refused because the cost rose, estimate again and state the new price; do not raise the cap yourself. If the site refused the crawler, report the reason and stop.
+If it is refused because the cost rose, estimate again and state the new price; do not raise the cap yourself. If the site refused the crawler, report the reason and stop.
 
 Keep the whole start result: the organic visibility, competitors, keyword opportunities, AI visibility and `errors` exist only there, not in the digest.
 
 ### 5. Wait
 
 Call `get_audit_status` with the `siteAuditId` until the crawl has finished. A crawl of 100 pages takes a few minutes.
+
+If a turn ends before the crawl finishes and the user comes back (for example "is the audit done?"), resume here and carry the workflow through steps 6 to 9 in that turn. A summary of the results is not the deliverable; the saved report is.
 
 ### 6. Read the digest
 
