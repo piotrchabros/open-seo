@@ -23,6 +23,24 @@ if (!STARTER_STYLE) {
 // would print as a run-on paragraph at the top of the report.
 const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
+// The starter CSS is sized for the template's layout: a padded header holding
+// a display title above a narrow column. A Markdown report has no header, so
+// its first heading sat on the panel's top edge at display size. These rules
+// give it the template's top spacing and a document-sized type scale.
+const MARKDOWN_STYLE = `<style>
+body{font-size:16px;line-height:1.6}
+.shell{max-width:860px;padding-top:40px}
+article h1{font-size:clamp(28px,4vw,36px);line-height:1.15;letter-spacing:-.025em;margin:0 0 24px}
+article h2{font-size:24px;margin:48px 0 16px}
+article h3{font-size:18px;margin:32px 0 12px}
+article p{margin:0 0 18px}
+ul,ol{margin:0 0 18px}li{margin:0 0 8px}
+table{font-size:14px}
+blockquote{margin:0 0 24px;padding:4px 0 4px 20px;border-left:3px solid var(--accent);color:var(--fg)}
+blockquote p:last-child{margin-bottom:0}
+hr{border:0;border-top:1px solid var(--rule-2);margin:40px 0}
+</style>`;
+
 const escapeHtml = (value: string) =>
   value
     .replaceAll("&", "&amp;")
@@ -44,7 +62,8 @@ export function renderMarkdownReport(params: {
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(params.title)}</title>
-${STARTER_STYLE}</head>
+${STARTER_STYLE}
+${MARKDOWN_STYLE}</head>
 <body><div class="shell"><article>
 ${body}</article></div></body></html>`;
 }
