@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_RESEARCH_SOURCES } from "@/shared/ai-research-source";
 import { aiEngineSchema as engine } from "@/types/schemas/ai-visibility";
 import { optionalMetaOutputSchema } from "@/server/mcp/output-schemas";
 
@@ -273,6 +274,9 @@ export function aiToolOutput<T extends z.ZodType>(data: T) {
 }
 export const aiPromptResearchOutput = z.looseObject({
   keyword: text,
+  source: z.enum(AI_RESEARCH_SOURCES),
+  locationCode: z.number(),
+  languageCode: text,
   prompts: z.array(
     z.looseObject({
       text,

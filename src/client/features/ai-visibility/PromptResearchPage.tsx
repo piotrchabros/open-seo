@@ -4,6 +4,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ChevronRight, Telescope } from "lucide-react";
 import { EmptyState } from "@/client/components/EmptyState";
 import { BackLink, PageHeader } from "@/client/components/PageHeader";
+import { SegmentedToggle } from "@/client/components/SegmentedToggle";
 import { SearchCard, SearchInput } from "@/client/components/SearchCard";
 import {
   SkeletonPageContent,
@@ -18,6 +19,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/client/components/ui/table";
+import {
+  AI_RESEARCH_SOURCES,
+  aiResearchSourceLabel,
+  defaultAiResearchSource,
+  type AiResearchSource,
+} from "@/shared/ai-research-source";
+import { DEFAULT_LOCATION_CODE } from "@/shared/keyword-locations";
 import { EditResearchKeywordsButton } from "./EditResearchKeywords";
 import { PromptResearchKeyword } from "./PromptResearchKeyword";
 import {
@@ -29,9 +37,11 @@ import {
 export function PromptResearchPage({
   projectId,
   keyword,
+  source,
 }: {
   projectId: string;
   keyword: string | undefined;
+  source: AiResearchSource | undefined;
 }) {
   const trackerQuery = useAiVisibilityTracker(projectId);
   const state = trackerQuery.data;
@@ -45,6 +55,12 @@ export function PromptResearchPage({
         }}
       />
     );
+  // A configured tracker always has a market; the fallback satisfies the type.
+  const market = state?.tracker ?? {
+    locationCode: DEFAULT_LOCATION_CODE,
+    languageCode: "en",
+  };
+  const effectiveSource = source ?? defaultAiResearchSource(market);
   return (
     <div className="space-y-4">
       <PageHeader
@@ -86,16 +102,19 @@ export function PromptResearchPage({
             key={`search:${keyword ?? ""}`}
             projectId={projectId}
             keyword={keyword}
+            source={effectiveSource}
+            market={market}
           />
           {keyword ? (
             <PromptResearchKeyword
-              key={keyword}
+              key={`${effectiveSource}:${keyword}`}
               projectId={projectId}
               state={state}
               keyword={keyword}
+              source={effectiveSource}
             />
           ) : (
-            <KeywordList projectId={projectId} />
+            <KeywordList projectId={projectId} source={source} />
           )}
         </>
       )}
@@ -103,7 +122,13 @@ export function PromptResearchPage({
   );
 }
 
-function KeywordList({ projectId }: { projectId: string }) {
+function KeywordList({
+  projectId,
+  source,
+}: {
+  projectId: string;
+  source: AiResearchSource | undefined;
+}) {
   const navigate = useNavigate();
   const query = useQuery(aiResearchKeywordsQueryOptions(projectId));
   return (
@@ -157,7 +182,7 @@ function KeywordList({ projectId }: { projectId: string }) {
                   void navigate({
                     to: "/p/$projectId/ai-visibility/research",
                     params: { projectId },
-                    search: { q: keyword },
+                    search: { q: keyword, source },
                   })
                 }
               >
@@ -165,7 +190,7 @@ function KeywordList({ projectId }: { projectId: string }) {
                   <Link
                     to="/p/$projectId/ai-visibility/research"
                     params={{ projectId }}
-                    search={{ q: keyword }}
+                    search={{ q: keyword, source }}
                     className="font-medium hover:underline"
                     // The row navigates too; this keeps new-tab clicks to one tab.
                     onClick={(event) => event.stopPropagation()}
@@ -188,9 +213,13 @@ function KeywordList({ projectId }: { projectId: string }) {
 function KeywordSearch({
   projectId,
   keyword,
+  source,
+  market,
 }: {
   projectId: string;
   keyword: string | undefined;
+  source: AiResearchSource;
+  market: { locationCode: number; languageCode: string };
 }) {
   const navigate = useNavigate();
   const [draft, setDraft] = useState(keyword ?? "");
@@ -206,18 +235,36 @@ function KeywordSearch({
         void navigate({
           to: "/p/$projectId/ai-visibility/research",
           params: { projectId },
-          search: { q: draft.trim() },
+          search: { q: draft.trim(), source },
         });
       }}
       error={error}
       errorId="ai-keyword-research-error"
       secondRow={
-        <p
-          id="ai-keyword-research-cost"
-          className="text-xs text-muted-foreground"
-        >
-          About $0.25 in credits per keyword.
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <SegmentedToggle
+            showLabels
+            value={source}
+            onChange={(next) =>
+              void navigate({
+                to: "/p/$projectId/ai-visibility/research",
+                params: { projectId },
+                search: (prev) => ({ ...prev, source: next }),
+              })
+            }
+            items={AI_RESEARCH_SOURCES.map((value) => ({
+              value,
+              icon: null,
+              label: aiResearchSourceLabel(value, market),
+            }))}
+          />
+          <p
+            id="ai-keyword-research-cost"
+            className="text-xs text-muted-foreground"
+          >
+            About $0.25 in credits per keyword.
+          </p>
+        </div>
       }
     >
       <SearchInput

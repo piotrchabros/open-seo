@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import Papa from "papaparse";
 import { Plus, Loader2, Sparkles } from "lucide-react";
@@ -8,7 +8,10 @@ import { toast } from "sonner";
 import { Button } from "@/client/components/ui/button";
 import { Field, FieldLabel } from "@/client/components/ui/field";
 import { Input } from "@/client/components/ui/input";
-import type { AiTrackerState } from "@/shared/ai-visibility";
+import type { AiPromptBasis } from "@/shared/ai-research-source";
+import { aiNoAnswerLabel, type AiTrackerState } from "@/shared/ai-visibility";
+import type { AiPromptScore } from "@/shared/ai-prompt-opportunity";
+import { formatCompactNumber } from "@/client/features/keywords/utils";
 import {
   MAX_PROMPTS_PER_ADDITION,
   type TrackerDraft,
@@ -33,6 +36,12 @@ export function TrackerPromptFields({
   const topicPrompts = state.prompts.filter(
     (prompt) => !prompt.archived && prompt.topic === group.name,
   );
+  const [basisByPrompt, setBasisByPrompt] = useState<
+    Record<string, AiPromptBasis>
+  >({});
+  const [scoreByPrompt, setScoreByPrompt] = useState<
+    Record<string, AiPromptScore>
+  >({});
   const generate = useMutation({
     mutationFn: () =>
       generateAiVisibilityPrompts({
@@ -52,6 +61,18 @@ export function TrackerPromptFields({
         0,
         MAX_PROMPTS_PER_ADDITION - entered.length,
       );
+      setBasisByPrompt((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          suggestions.basedOn.map((basis) => [basis.prompt.trim(), basis]),
+        ),
+      }));
+      setScoreByPrompt((current) => ({
+        ...current,
+        ...Object.fromEntries(
+          suggestions.scores.map((score) => [score.prompt.trim(), score]),
+        ),
+      }));
       onChange({
         ...value,
         topic: { name: suggestions.topic, prompts: [...entered, ...accepted] },
@@ -60,6 +81,31 @@ export function TrackerPromptFields({
   });
   const update = (change: Partial<typeof group>) =>
     onChange({ ...value, topic: { ...group, ...change } });
+  const insightLine = (text: string) => {
+    const basis = basisByPrompt[text.trim()];
+    const score = scoreByPrompt[text.trim()];
+    const volume = basis
+      ? `${formatCompactNumber(basis.searchVolume)} Google searches/mo (“${basis.keyword}”)`
+      : null;
+    if (!score) return volume && `Based on ${volume}`;
+    if (score.score === null || score.overviewShown === null)
+      return ["AI Overview not checked", volume].filter(Boolean).join(" · ");
+    const parts = [`Opportunity ${score.score}`];
+    if (!score.overviewShown) {
+      parts.push(aiNoAnswerLabel("google_ai_overview"));
+    } else {
+      parts.push("AI Overview shown");
+      const competitors = score.competitorsMentioned ?? 0;
+      parts.push(
+        `${competitors} competitor${competitors === 1 ? "" : "s"} mentioned, ${score.competitorsCited ?? 0} cited`,
+      );
+      parts.push(
+        `You: ${score.ownCited ? "cited" : score.ownMentioned ? "mentioned" : "absent"}`,
+      );
+    }
+    if (volume) parts.push(volume);
+    return parts.join(" · ");
+  };
   const insertPrompts = (index: number, prompts: string[]) => {
     const after = group.prompts.slice(index + 1).filter((text) => text.trim());
     const accepted = prompts.slice(
@@ -109,38 +155,45 @@ export function TrackerPromptFields({
           </Button>
         </div>
         <div className="space-y-2">
-          {group.prompts.map((text, index) => (
-            <Input
-              key={index}
-              id={`${promptsId}-${index}`}
-              aria-label={`Prompt ${index + 1}`}
-              placeholder={`Prompt ${index + 1}`}
-              value={text}
-              onChange={(event) =>
-                update({
-                  prompts: group.prompts.map((prompt, position) =>
-                    position === index ? event.target.value : prompt,
-                  ),
-                })
-              }
-              onPaste={(event) => {
-                const pasted = event.clipboardData.getData("text/plain");
-                if (!/[\r\n\t]/.test(pasted)) return;
-                event.preventDefault();
-                const cells = pasted.includes("\t")
-                  ? Papa.parse<string[]>(pasted, {
-                      delimiter: "\t",
-                      skipEmptyLines: true,
-                    }).data.flat()
-                  : pasted.split(/\r\n|\n|\r/);
-                const prompts = cells
-                  .map((prompt) => prompt.trim())
-                  .filter(Boolean);
-                if (prompts.length) insertPrompts(index, prompts);
-              }}
-              data-ph-mask
-            />
-          ))}
+          {group.prompts.map((text, index) => {
+            const line = insightLine(text);
+            return (
+              <div key={index} className="space-y-1">
+                <Input
+                  id={`${promptsId}-${index}`}
+                  aria-label={`Prompt ${index + 1}`}
+                  placeholder={`Prompt ${index + 1}`}
+                  value={text}
+                  onChange={(event) =>
+                    update({
+                      prompts: group.prompts.map((prompt, position) =>
+                        position === index ? event.target.value : prompt,
+                      ),
+                    })
+                  }
+                  onPaste={(event) => {
+                    const pasted = event.clipboardData.getData("text/plain");
+                    if (!/[\r\n\t]/.test(pasted)) return;
+                    event.preventDefault();
+                    const cells = pasted.includes("\t")
+                      ? Papa.parse<string[]>(pasted, {
+                          delimiter: "\t",
+                          skipEmptyLines: true,
+                        }).data.flat()
+                      : pasted.split(/\r\n|\n|\r/);
+                    const prompts = cells
+                      .map((prompt) => prompt.trim())
+                      .filter(Boolean);
+                    if (prompts.length) insertPrompts(index, prompts);
+                  }}
+                  data-ph-mask
+                />
+                {line && (
+                  <p className="text-xs text-muted-foreground">{line}</p>
+                )}
+              </div>
+            );
+          })}
         </div>
         <Button
           type="button"

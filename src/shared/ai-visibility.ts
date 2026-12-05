@@ -1,3 +1,4 @@
+import type { AiResearchSource } from "@/shared/ai-research-source";
 import {
   getIsoCountryCode,
   LOCATION_OPTIONS,
@@ -172,6 +173,9 @@ export interface AiResearchedPrompt {
 }
 export interface AiPromptResearchResult {
   keyword: string;
+  source: AiResearchSource;
+  locationCode: number;
+  languageCode: string;
   /** Most common questions first. */
   prompts: AiResearchedPrompt[];
 }

@@ -40,5 +40,31 @@ export const generateAiPromptsSchema = z.object({
 export const aiPromptSuggestionsSchema = z.looseObject({
   topic: z.string(),
   prompts: z.array(z.string()).min(1).max(5),
+  basedOn: z
+    .array(
+      z.looseObject({
+        prompt: z.string(),
+        keyword: z.string(),
+        searchVolume: z.number(),
+      }),
+    )
+    .describe(
+      "The Google keyword and monthly search volume behind each prompt it was drawn from. Empty when no keyword data was available.",
+    ),
+  scores: z
+    .array(
+      z.looseObject({
+        prompt: z.string(),
+        score: z.number().nullable(),
+        overviewShown: z.boolean().nullable(),
+        ownMentioned: z.boolean().nullable(),
+        ownCited: z.boolean().nullable(),
+        competitorsMentioned: z.number().nullable(),
+        competitorsCited: z.number().nullable(),
+      }),
+    )
+    .describe(
+      "Opportunity per prompt from a live Google AI Overviews check in the tracker's market, in the same order as prompts (best first). score 0-100: AI Overview shown 40, Google volume up to 30, competitors mentioned or cited up to 20, your brand absent 10 (5 if only mentioned). No overview scores 0-10. All fields are null when the check failed or timed out.",
+    ),
 });
 export type GenerateAiPromptsInput = z.infer<typeof generateAiPromptsSchema>;

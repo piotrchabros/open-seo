@@ -128,10 +128,9 @@ describe("researchAiPrompts", () => {
     );
   });
 
-  it("reads US English ChatGPT prompts, keeps the ones the model finds on topic, merges near-duplicates, and flags the project", async () => {
+  it("defaults to US English ChatGPT prompts for a US English tracker or none, keeps the ones the model finds on topic, merges near-duplicates, and flags the project", async () => {
     const result = await researchAiPrompts(input, customer);
 
-    // ChatGPT data exists only in US English, whatever the tracker market.
     expect(mentionsSearch).toHaveBeenCalledWith(
       expect.objectContaining({
         platform: "chat_gpt",
@@ -139,6 +138,7 @@ describe("researchAiPrompts", () => {
         languageCode: "en",
       }),
     );
+    expect(result.source).toBe("chat_gpt");
     expect(result.prompts).toMatchObject([
       {
         text: "What is the most accurate SEO tool in 2026?",
@@ -153,6 +153,29 @@ describe("researchAiPrompts", () => {
       expect.objectContaining({ projectId: "project" }),
       [expect.objectContaining({ provider: "openrouter", costUsd: 0.003 })],
     );
+  });
+
+  it("reads Google AI Overviews in the tracker market when it is not US English", async () => {
+    getTracker.mockResolvedValue({
+      brands: [],
+      prompts: [],
+      tracker: { locationCode: 2616, languageCode: "pl" },
+    });
+
+    const result = await researchAiPrompts(input, customer);
+
+    expect(mentionsSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        platform: "google",
+        locationCode: 2616,
+        languageCode: "pl",
+      }),
+    );
+    expect(result).toMatchObject({
+      source: "google",
+      locationCode: 2616,
+      languageCode: "pl",
+    });
   });
 
   it("refuses research when hosted credits are used up before buying any data", async () => {
