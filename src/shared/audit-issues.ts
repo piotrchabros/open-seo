@@ -274,6 +274,13 @@ export const AUDIT_ISSUE_TYPES = {
     howToFix:
       "If this page should rank on its own, set its canonical to itself. Otherwise no action is needed.",
   },
+  "internal-link-to-redirect": {
+    severity: "info",
+    title: "Internal link to a redirect",
+    explanation:
+      "This page links to an internal URL that redirects (3xx). Every visit and crawl through the link takes an extra hop, which adds latency and spends crawl budget.",
+    howToFix: "Point the link at the final URL the redirect leads to.",
+  },
   "deep-page": {
     severity: "info",
     title: "Page is deep in the site structure",

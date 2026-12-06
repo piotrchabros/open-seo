@@ -16,7 +16,8 @@ import { projects } from "./app.schema";
 // `html` is a text column rather than an R2 object: the service caps it at
 // REPORT_MAX_HTML_BYTES, well under D1's 2 MB per-row limit, and a single store
 // keeps deletion to the projects cascade. Never `SELECT *` here — list reads
-// take metadata columns only, and only getReportHtml touches `html`.
+// take metadata columns only, and only the document reads touch `html` or
+// `markdown`.
 export const reports = sqliteTable(
   "reports",
   {
@@ -29,6 +30,11 @@ export const reports = sqliteTable(
     // instead of the document.
     summary: text("summary").notNull(),
     html: text("html").notNull(),
+    // The Markdown source when the report was saved as Markdown (the AI Agent's
+    // save_report); `html` then holds the server's rendering of it. Null for a
+    // report saved as HTML, and cleared when an HTML save replaces a Markdown
+    // one, so the download never serves a source the document no longer shows.
+    markdown: text("markdown"),
     // Agent-supplied slug of the skill that produced the report ("seo-audit").
     skill: text("skill"),
     // The report template the agent followed, when it followed one. No FK: a
@@ -81,5 +87,46 @@ export const reports = sqliteTable(
     // it. Unique so a mint collision fails loudly instead of pointing one link
     // at two reports; nulls do not collide on either dialect.
     uniqueIndex("reports_share_token_idx").on(table.shareToken),
+  ],
+);
+
+// One row per successful send of a report to the CRM. The CRM upserts by
+// (target, report), so repeated sends update one CRM document and `version`
+// carries the CRM's counter. Enumerated text columns are validated in the app.
+export const reportCrmDeliveries = sqliteTable(
+  "report_crm_deliveries",
+  {
+    // Doubles as the delivery id and the CRM Idempotency-Key.
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    reportId: text("report_id")
+      .notNull()
+      .references(() => reports.id, { onDelete: "cascade" }),
+    // "report_page" | "ai_agent"
+    via: text("via").notNull(),
+    targetUrl: text("target_url").notNull(),
+    // "deal" | "lead" | "contact" | "account"
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    crmDocumentId: text("crm_document_id").notNull(),
+    crmUrl: text("crm_url").notNull(),
+    version: integer("version").notNull(),
+    // "pending" | "ready" | "failed"
+    pdfStatus: text("pdf_status").notNull(),
+    pdfUrl: text("pdf_url"),
+    // No FK, mirroring reports.created_by_user_id (GDPR re-attribution).
+    createdByUserId: text("created_by_user_id").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  },
+  (table) => [
+    index("report_crm_deliveries_report_idx").on(
+      table.projectId,
+      table.reportId,
+      table.createdAt,
+    ),
   ],
 );

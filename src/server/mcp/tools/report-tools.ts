@@ -1,11 +1,14 @@
 import { omit } from "remeda";
 import { z } from "zod";
+import { ReportRepository } from "@/server/features/reports/repositories/ReportRepository";
 import { ReportService } from "@/server/features/reports/services/ReportService";
 import { ReportTemplateService } from "@/server/features/reports/services/ReportTemplateService";
+import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
+import { AppError } from "@/server/lib/errors";
 import { captureServerEvent } from "@/server/lib/posthog";
 import { runAfterResponse } from "@/server/lib/background";
 import { DEFAULT_CLIENT_LABEL } from "@/server/mcp/client-label";
-import { buildProjectMeta } from "@/server/mcp/context";
+import { buildProjectMeta, type ToolAuthContext } from "@/server/mcp/context";
 import { mcpResponse, truncatePreview } from "@/server/mcp/formatters";
 import {
   looseObjectOutputSchema,
@@ -31,6 +34,9 @@ import {
 
 const reportPath = (projectId: string, reportId: string) =>
   `/p/${projectId}/reports/${reportId}`;
+
+export const markdownUrl = (baseUrl: string, reportId: string) =>
+  buildDashboardUrl(baseUrl, `/r/${reportId}.md`);
 
 // Small reports are real (a one-page summary is a few hundred bytes), and
 // rounding those to "0 KB" reads like a failed save.
@@ -59,7 +65,7 @@ const metaLine = (
 
 // ---------------------------------------------------------------- save_report
 
-const saveInputSchema = {
+export const saveInputSchema = {
   projectId: projectIdSchema,
   title: z
     .string()
@@ -100,9 +106,16 @@ const saveInputSchema = {
     .describe(
       "The id of the report template you followed, from list_report_templates or the project context. Pass it only when you actually followed that template; it is what the report list and the report page show instead of the skill slug.",
     ),
+  websiteAuditId: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "The website audit this report presents, from start_website_audit. Links the report to the stored audit.",
+    ),
 } as const;
 
-const saveOutputSchema = z.looseObject({
+export const saveOutputSchema = z.looseObject({
   reportId: z.string(),
   title: z.string(),
   created: z.boolean(),
@@ -137,55 +150,83 @@ export const saveReportTool = {
           args.templateId,
         );
       }
-      const saved = await ReportService.saveReport({
-        projectId: args.projectId,
-        organizationId: context.auth.organizationId,
-        reportId: args.reportId,
-        title: args.title,
-        summary: args.summary,
-        html: args.html,
-        skill: args.skill,
-        templateId: args.templateId,
-        // Never taken from the model: the label the transport derived from the
-        // request.
-        createdBy: context.auth.clientLabel ?? DEFAULT_CLIENT_LABEL,
-        createdByUserId: context.auth.userId,
-      });
-
-      const path = reportPath(args.projectId, saved.reportId);
-      const url = buildDashboardUrl(context.baseUrl, path);
-
-      await runAfterResponse(
-        captureServerEvent({
-          distinctId: context.auth.userId,
-          event: "report:saved",
-          organizationId: context.auth.organizationId,
-          properties: {
-            project_id: args.projectId,
-            skill: args.skill,
-            used_template: Boolean(args.templateId),
-            size_bytes: saved.htmlBytes,
-            client: context.auth.clientLabel,
-            is_update: !saved.created,
-            source: "mcp",
-          },
-        }),
-      );
-
-      return mcpResponse({
-        text: `${saved.created ? "Saved" : "Replaced"} report "${saved.title}" (${size(saved.htmlBytes)}). Open it at ${url}. Reply with this link, a one-line verdict, and the single top action — do not paste the report into chat.`,
-        meta: buildProjectMeta(context, args.projectId, path),
-        structuredContent: {
-          reportId: saved.reportId,
-          title: saved.title,
-          created: saved.created,
-          htmlBytes: saved.htmlBytes,
-          url,
-        },
-      });
+      return saveAndRespond(args, context);
     },
   ),
 };
+
+// Shared by both save tools: the save, the analytics event and the reply.
+// Distributes over the html/markdown union: a plain Omit would merge the two
+// branches into one object with both fields optional.
+type SaveArgs = Parameters<typeof ReportService.saveReport>[0] extends infer P
+  ? P extends unknown
+    ? Omit<P, "organizationId" | "createdBy" | "createdByUserId">
+    : never
+  : never;
+
+export async function saveAndRespond(
+  { websiteAuditId, ...args }: SaveArgs & { websiteAuditId?: string },
+  context: {
+    auth: Pick<ToolAuthContext, "organizationId" | "userId" | "clientLabel">;
+    baseUrl: string;
+  },
+) {
+  // Checked before the save, so an id from another project saves nothing.
+  if (
+    websiteAuditId &&
+    !(await WebsiteAuditRepository.get(args.projectId, websiteAuditId))
+  )
+    throw new AppError("NOT_FOUND", "No website audit found in this project.");
+  const saved = await ReportService.saveReport({
+    ...args,
+    organizationId: context.auth.organizationId,
+    // Never taken from the model: the label the transport derived from the
+    // request.
+    createdBy: context.auth.clientLabel ?? DEFAULT_CLIENT_LABEL,
+    createdByUserId: context.auth.userId,
+  });
+
+  if (websiteAuditId)
+    await WebsiteAuditRepository.linkReport(
+      args.projectId,
+      websiteAuditId,
+      saved.reportId,
+    );
+  const path = reportPath(args.projectId, saved.reportId);
+  const url = buildDashboardUrl(context.baseUrl, path);
+
+  await runAfterResponse(
+    captureServerEvent({
+      distinctId: context.auth.userId,
+      event: "report:saved",
+      organizationId: context.auth.organizationId,
+      properties: {
+        project_id: args.projectId,
+        skill: args.skill,
+        used_template: Boolean(args.templateId),
+        size_bytes: saved.htmlBytes,
+        client: context.auth.clientLabel,
+        is_update: !saved.created,
+        source: "mcp",
+      },
+    }),
+  );
+
+  return mcpResponse({
+    text: `${saved.created ? "Saved" : "Replaced"} report "${saved.title}" (${size(saved.htmlBytes)}). Open it at ${url}. Reply with this link, a one-line verdict, and the single top action — do not paste the report into chat.`,
+    meta: buildProjectMeta(context, args.projectId, path),
+    structuredContent: {
+      reportId: saved.reportId,
+      title: saved.title,
+      created: saved.created,
+      htmlBytes: saved.htmlBytes,
+      url,
+      ...(args.markdown === undefined
+        ? {}
+        : { markdownUrl: markdownUrl(context.baseUrl, saved.reportId) }),
+    },
+  });
+}
 
 // --------------------------------------------------------------- list_reports
 
@@ -297,6 +338,12 @@ const getInputSchema = {
     .describe(
       "Include the full HTML document. Leave it off unless you need to edit a specific passage: an 80 KB report is roughly 20,000 tokens, and a larger one is truncated by many clients. When you do fetch it, compare new TextEncoder().encode(html).length against the returned htmlBytes — if it is smaller your client truncated the read, so send the user to the app instead of saving the short version back over the good report.",
     ),
+  includeMarkdown: z
+    .boolean()
+    .optional()
+    .describe(
+      "Include the report's Markdown source, for reports saved as Markdown. Returns markdown and markdownUrl; both are absent when the report was saved as HTML.",
+    ),
 } as const;
 
 const getOutputSchema = z.looseObject({
@@ -305,6 +352,8 @@ const getOutputSchema = z.looseObject({
   report: z.looseObject({
     shareUrl: z.string().nullable(),
     html: z.string().optional(),
+    markdown: z.string().optional(),
+    markdownUrl: z.string().optional(),
   }),
   ...optionalMetaOutputSchema,
 });
@@ -337,6 +386,14 @@ export const getReportTool = {
             html: null,
           };
 
+      const markdown = args.includeMarkdown
+        ? await ReportRepository.getReportMarkdown(
+            args.projectId,
+            args.reportId,
+          )
+        : null;
+      const mdUrl = markdownUrl(context.baseUrl, report.id);
+
       const path = reportPath(args.projectId, report.id);
       const url = buildDashboardUrl(context.baseUrl, path);
       const shareUrl = await reportShareUrl(report, context.baseUrl);
@@ -361,6 +418,7 @@ export const getReportTool = {
                 html,
               ]
             : []),
+          ...(markdown ? ["", `Markdown (${mdUrl}):`, markdown.markdown] : []),
         ].join("\n"),
         meta: buildProjectMeta(context, args.projectId, path),
         structuredContent: {
@@ -370,47 +428,11 @@ export const getReportTool = {
             url,
             shareUrl,
             ...(html ? { html } : {}),
+            ...(markdown
+              ? { markdown: markdown.markdown, markdownUrl: mdUrl }
+              : {}),
           },
         },
-      });
-    },
-  ),
-};
-
-const deleteInputSchema = {
-  projectId: projectIdSchema,
-  reportId: getInputSchema.reportId,
-} as const;
-
-export const deleteReportTool = {
-  name: "delete_report",
-  config: {
-    title: "Delete report",
-    description:
-      "Permanently delete one saved report and make its shared link unavailable. Site audits, templates, and project context are kept. Uses no credits. Call list_reports to find the exact reportId.",
-    inputSchema: deleteInputSchema,
-    outputSchema: z.looseObject({
-      reportId: z.string(),
-      deleted: z.literal(true),
-      ...optionalMetaOutputSchema,
-    }),
-    annotations: {
-      readOnlyHint: false,
-      openWorldHint: true,
-      destructiveHint: true,
-    },
-  },
-  handler: withMcpProjectAuth(
-    async (args: z.infer<z.ZodObject<typeof deleteInputSchema>>, context) => {
-      await ReportService.deleteReport(args.projectId, args.reportId);
-      return mcpResponse({
-        text: `Deleted report ${args.reportId}.`,
-        meta: buildProjectMeta(
-          context,
-          args.projectId,
-          `/p/${args.projectId}/reports`,
-        ),
-        structuredContent: { reportId: args.reportId, deleted: true as const },
       });
     },
   ),

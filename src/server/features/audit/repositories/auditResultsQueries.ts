@@ -265,3 +265,89 @@ export async function listAuditIssues(
       .offset((params.page - 1) * params.pageSize)
   );
 }
+
+const okPage = (auditId: string) =>
+  and(
+    eq(auditPages.auditId, auditId),
+    gte(auditPages.statusCode, 200),
+    lt(auditPages.statusCode, 300),
+  );
+
+/** Pages per HTTP status class; a null status means no response at all. */
+export function countPagesByStatusClass(auditId: string) {
+  const statusClass = sql<
+    "ok" | "redirect" | "clientError" | "serverError" | "unreachable"
+  >`case
+    when ${auditPages.statusCode} is null then 'unreachable'
+    when ${auditPages.statusCode} < 300 then 'ok'
+    when ${auditPages.statusCode} < 400 then 'redirect'
+    when ${auditPages.statusCode} < 500 then 'clientError'
+    else 'serverError' end`;
+  return db
+    .select({ statusClass, count: count() })
+    .from(auditPages)
+    .where(eq(auditPages.auditId, auditId))
+    .groupBy(statusClass);
+}
+
+/** 2xx pages, and how many of them carry structured data. */
+export async function countStructuredDataPages(auditId: string) {
+  const [okRows, structuredRows] = await Promise.all([
+    db.select({ total: count() }).from(auditPages).where(okPage(auditId)),
+    db
+      .select({ total: count() })
+      .from(auditPages)
+      .where(and(okPage(auditId), eq(auditPages.hasStructuredData, true))),
+  ]);
+  return {
+    withStructuredData: structuredRows[0]?.total ?? 0,
+    okPages: okRows[0]?.total ?? 0,
+  };
+}
+
+// The website audit rates at most this many pages' content.
+const CONTENT_PAGES_LIMIT = 2_000;
+
+/**
+ * 2xx indexable pages, with the fields the article classifier, the content
+ * rating and the content-structure check read. At most 2,000.
+ */
+export function listArticleCandidatePages(auditId: string) {
+  return db
+    .select({
+      url: auditPages.url,
+      title: auditPages.title,
+      metaDescription: auditPages.metaDescription,
+      wordCount: auditPages.wordCount,
+      h1Count: auditPages.h1Count,
+      h2Count: auditPages.h2Count,
+      h3Count: auditPages.h3Count,
+      h1Text: auditPages.h1Text,
+      hasFaqSection: auditPages.hasFaqSection,
+      hasFaqSchema: auditPages.hasFaqSchema,
+      crawlDepth: auditPages.crawlDepth,
+      statusCode: auditPages.statusCode,
+      isIndexable: auditPages.isIndexable,
+      internalLinkCount: auditPages.internalLinkCount,
+      contentLinkCount: auditPages.contentLinkCount,
+      questionCount: auditPages.questionCount,
+    })
+    .from(auditPages)
+    .where(and(okPage(auditId), eq(auditPages.isIndexable, true)))
+    .orderBy(asc(auditPages.url))
+    .limit(CONTENT_PAGES_LIMIT);
+}
+
+/** Images without an alt attribute across the audit's 2xx pages. */
+export async function sumImagesMissingAlt(auditId: string): Promise<number> {
+  const [row] = await db
+    .select({
+      total:
+        sql<number>`coalesce(sum(${auditPages.imagesMissingAlt}), 0)`.mapWith(
+          Number,
+        ),
+    })
+    .from(auditPages)
+    .where(okPage(auditId));
+  return row?.total ?? 0;
+}

@@ -25,6 +25,7 @@ The OpenSEO plugins for Claude, ChatGPT and Codex include the skills. Connectors
 ## Audit workflows
 
 - [SEO Audit](/docs/skills/seo-audit): audit a site and understand its important problems, worthwhile improvements, and likely effects on traffic and the business.
+- [Prospect Audit](/docs/skills/prospect-audit): audit a potential client's whole website in one approved run and get a Polish report with a proposed scope of work.
 
 ## Research workflows
 

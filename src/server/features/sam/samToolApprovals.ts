@@ -27,15 +27,14 @@ import {
   dismissSchemaRecommendationTool,
   markSchemaDeployedTool,
 } from "@/server/mcp/tools/schema-markup-tools";
-import { estimateRenderingCredits } from "@/shared/audit-rendering";
 import { creditsForProviderUsd } from "@/shared/billing";
 import type { GrowthActionPatch } from "@/types/schemas/growthActions";
 import type { SamToolApproval } from "@/types/schemas/samApprovals";
 import { SCHEMA_OPEN_STAGES } from "@/types/schemas/schemaMarkup";
 import {
-  creditCost,
   FREE,
   parseInput,
+  renderingCost,
   type ApprovalArgs,
 } from "./samApprovalCosts";
 import {
@@ -54,18 +53,14 @@ import {
   describeRankKeywords,
   describeRankTracker,
 } from "./samRankApprovals";
+import {
+  describeReportReplace,
+  describeCrmSend,
+  describeWebsiteAudit,
+} from "./samReportApprovals";
 
 // A page check also reads the home page.
 const PAGE_CHECK_RENDERS = 2;
-
-/** Each page is held and charged by itself, at most at the high estimate. */
-async function renderingCost(pages: number) {
-  const hosted = await isHostedServerAuthMode();
-  return {
-    ...creditCost(pages * estimateRenderingCredits(1).high, hosted),
-    costNote: "Only pages that need JavaScript rendering cost anything.",
-  };
-}
 
 /** What one tool call waiting for the user's approval does and costs. */
 export async function describeToolApproval(
@@ -114,6 +109,12 @@ export async function describeToolApproval(
       return describeTitlePolish(args);
     case "create_recommendation_from_gap":
       return describeGapRecommendation(args);
+    case "start_website_audit":
+      return describeWebsiteAudit(args);
+    case "save_report":
+      return describeReportReplace(args);
+    case "send_report_to_crm":
+      return describeCrmSend(args);
   }
 }
 

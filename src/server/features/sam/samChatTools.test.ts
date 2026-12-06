@@ -55,7 +55,9 @@ function buildTool(outputs: unknown[]) {
 
 const callOptions = { toolCallId: "t", messages: [] };
 
-const buildTools = () =>
+const buildTools = (
+  options: { crmOrigin?: string } = { crmOrigin: "https://crm.example.com" },
+) =>
   buildSamMcpTools(
     {
       userId: "user",
@@ -67,6 +69,8 @@ const buildTools = () =>
       scopes: [],
     },
     { id: "project", domain: "example.com" },
+    undefined,
+    options,
   );
 
 afterEach(() => {
@@ -219,6 +223,9 @@ const FREE = [
   "map_links",
   "read_pages",
   "get_content_topics",
+  "get_website_audit",
+  "list_reports",
+  "get_report",
 ];
 
 // Paid per call, small enough to run without asking.
@@ -266,6 +273,9 @@ const APPROVAL = [
   "load_source_domain_metrics",
   "create_recommendation_from_gap",
   "suggest_article_titles",
+  "start_website_audit",
+  "save_report",
+  "send_report_to_crm",
 ];
 
 describe("approval", () => {
@@ -288,15 +298,21 @@ describe("approval", () => {
   it("asks for the approval tools and no other", async () => {
     const asking = [];
     for (const name of Object.keys(buildTools())) {
-      if (await asks(name, { maxCostUsd: 1, polish: true })) asking.push(name);
+      if (await asks(name, { maxCostUsd: 1, polish: true, reportId: "r" }))
+        asking.push(name);
     }
     expect(new Set(asking)).toEqual(new Set(APPROVAL));
+  });
+
+  it("leaves out send_report_to_crm when no CRM is configured", () => {
+    expect(buildTools({})).not.toHaveProperty("send_report_to_crm");
   });
 
   it.each([
     "run_growth_analysis",
     "load_source_domain_metrics",
     "suggest_article_titles",
+    "start_website_audit",
   ])("lets %s estimate without asking", async (name) => {
     expect(await asks(name, {})).toBe(false);
   });

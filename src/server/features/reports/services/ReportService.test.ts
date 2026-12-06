@@ -36,7 +36,9 @@ vi.mock("@/server/lib/runtime-env", () => ({
 const html = "<!doctype html><html><body>Hi</body></html>";
 
 const save = (
-  overrides: Partial<Parameters<typeof ReportService.saveReport>[0]> = {},
+  overrides: Partial<
+    Parameters<typeof ReportService.saveReport>[0] & { html: string }
+  > = {},
 ) =>
   ReportService.saveReport({
     projectId: "project_1",
@@ -91,6 +93,7 @@ describe("saveReport", () => {
       title: "New title",
       summary: "One clear verdict.",
       html,
+      markdown: null,
       skill: "seo-audit",
       sizeBytes: html.length,
     });

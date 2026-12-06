@@ -52,10 +52,24 @@ export async function startGrowthJob(
     kind: params.kind,
     createdAt: new Date().toISOString(),
   });
+  // A caller may pass its whole request context as the customer; only the
+  // billing fields can cross into the workflow, the rest does not serialize.
+  const payload: GrowthJobPayload =
+    "customer" in params
+      ? {
+          ...params,
+          customer: {
+            organizationId: params.customer.organizationId,
+            userId: params.customer.userId,
+            userEmail: params.customer.userEmail,
+            projectId: params.customer.projectId,
+          },
+        }
+      : params;
   try {
     await startWorkflow(
       env.GROWTH_JOB_WORKFLOW,
-      { id: params.subjectId, params },
+      { id: params.subjectId, params: payload },
       `growth job ${params.kind}`,
     );
   } catch (error) {

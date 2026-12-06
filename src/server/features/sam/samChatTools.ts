@@ -125,6 +125,16 @@ import { whoamiTool } from "@/server/mcp/tools/whoami";
 import { explorePromptTool } from "@/server/mcp/tools/explore-prompt";
 import { checkArticleTool } from "@/server/mcp/tools/content-check-tools";
 import {
+  buildStartWebsiteAuditTool,
+  getWebsiteAuditTool,
+} from "@/server/mcp/tools/website-audit-tools";
+import {
+  getReportTool,
+  listReportsTool,
+} from "@/server/mcp/tools/report-tools";
+import { saveMarkdownReportTool } from "@/server/mcp/tools/report-markdown-tools";
+import { sendReportToCrmTool } from "@/server/mcp/tools/report-crm-tools";
+import {
   adaptMcpTool,
   type McpToolDefinition,
 } from "@/server/features/sam/samMcpToolAdapter";
@@ -227,6 +237,8 @@ export function buildSamMcpTools(
   authContext: ToolAuthContext,
   project: { id: string; domain: string | null },
   turnId?: string,
+  // Set only when the CRM integration is configured; without it the tool is absent.
+  crm: { crmOrigin?: string } = {},
 ): ToolSet {
   const projectId = project.id;
   const toolContext: ToolContext = {
@@ -386,6 +398,20 @@ export function buildSamMcpTools(
     get_audit_issues: adaptTool(getAuditIssuesTool),
     get_audit_pages: adaptTool(getAuditPagesTool),
     get_audit_lighthouse: adaptTool(getAuditLighthouseTool),
+    start_website_audit: adaptTool(buildStartWebsiteAuditTool("sam")),
+    get_website_audit: adaptTool(getWebsiteAuditTool),
+    list_reports: adaptTool(listReportsTool),
+    // The HTML would fill the context; the Markdown is the report's source.
+    get_report: adaptTool(getReportTool, { bound: { includeHtml: false } }),
+    // Markdown only: the server renders the HTML.
+    save_report: adaptTool(saveMarkdownReportTool),
+    ...(crm.crmOrigin
+      ? {
+          send_report_to_crm: adaptTool(sendReportToCrmTool, {
+            note: `CRM links start with ${crm.crmOrigin}/.`,
+          }),
+        }
+      : {}),
     run_ai_readiness_audit: adaptTool(runAiReadinessAuditTool),
     get_ai_readiness_audit: adaptTool(getAiReadinessAuditTool),
     check_schema_markup: adaptTool(checkSchemaMarkupTool),

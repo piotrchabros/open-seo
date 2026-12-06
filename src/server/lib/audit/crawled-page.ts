@@ -1,6 +1,7 @@
 import { sha256Hex } from "@/server/lib/audit/ids";
 import type { CrawledPageResult } from "@/server/lib/audit/types";
 import { normalizeUrl } from "@/server/lib/audit/url-utils";
+import { extractJsonLdNodes } from "@/server/lib/schema-org/extract";
 
 /** Parse `Link: <url>; rel="canonical"` response headers. */
 export function parseLinkHeaderCanonical(
@@ -59,6 +60,9 @@ export async function buildCrawledPage(input: {
   const isIndexable = !robotsDirectives.includes("noindex");
   const headingCount = (level: number) =>
     analysis.headingOrder.filter((h) => h === level).length;
+  const firstH1 = analysis.h1s
+    .map((h) => h.replace(/\s+/g, " ").trim())
+    .find((h) => h.length > 0);
 
   // Parser strings can be V8 slices backed by the entire HTML body. Detach
   // the finished result before persistence queues retain it: otherwise a
@@ -90,6 +94,7 @@ export async function buildCrawledPage(input: {
     h6Count: headingCount(6),
     headingOrder: analysis.headingOrder,
     wordCount: analysis.wordCount,
+    questionCount: analysis.questionCount,
     contentHash:
       analysis.bodyText && !javascriptShell
         ? await sha256Hex(analysis.bodyText)
@@ -105,6 +110,11 @@ export async function buildCrawledPage(input: {
     images: analysis.images,
     links: analysis.links,
     hasStructuredData: analysis.hasStructuredData,
+    h1Text: firstH1 ? firstH1.slice(0, 200) : null,
+    hasFaqSection: analysis.hasFaqSection,
+    hasFaqSchema: extractJsonLdNodes(analysis.jsonLdScripts).nodes.some((n) =>
+      n.types.includes("FAQPage"),
+    ),
     hreflangTags: analysis.hreflangTags,
     isIndexable,
     responseTimeMs,

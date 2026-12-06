@@ -11,6 +11,7 @@ import {
   FRONTIER_CLAIM_SQL,
   FRONTIER_DISCOVER_SQL,
   ORPHAN_PAGES_SQL,
+  REDIRECT_LINKS_SQL,
   SCRATCHPAD_SCHEMA_SQL,
 } from "@/server/features/audit/scratchpad-sql";
 
@@ -126,6 +127,27 @@ describe("broken internal links", () => {
       "https://site.test/gone-0",
       "https://site.test/gone-1",
     ]);
+  });
+});
+
+describe("internal links to redirects", () => {
+  it("reports a link to a crawled 301 page as a redirect link, not a broken one", () => {
+    addPage("p1", START);
+    addPage("p2", "https://site.test/old", {
+      status: 301,
+      redirectUrl: "https://site.test/new",
+    });
+    addLinks("p1", START, ["https://site.test/old"]);
+
+    expect(db.prepare(REDIRECT_LINKS_SQL).all(100)).toEqual([
+      {
+        source_page_id: "p1",
+        source_url: START,
+        target_url: "https://site.test/old",
+        target_status: 301,
+      },
+    ]);
+    expect(brokenLinks()).toEqual([]);
   });
 });
 

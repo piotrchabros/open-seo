@@ -12,6 +12,7 @@ const HEALTHY_LINK: PageLink = {
   anchor: "Catalog",
   isInternal: true,
   isNofollow: false,
+  inContent: true,
 };
 
 function makePage(overrides: Partial<CrawledPageResult>): CrawledPageResult {
@@ -39,6 +40,7 @@ function makePage(overrides: Partial<CrawledPageResult>): CrawledPageResult {
     h6Count: 0,
     headingOrder: [1, 2, 3],
     wordCount: 500,
+    questionCount: 0,
     contentHash: "abc123",
     isHtml: true,
     htmlBytes: 10_000,
@@ -48,6 +50,9 @@ function makePage(overrides: Partial<CrawledPageResult>): CrawledPageResult {
     images: [],
     links: [HEALTHY_LINK],
     hasStructuredData: false,
+    h1Text: null,
+    hasFaqSection: false,
+    hasFaqSchema: false,
     hreflangTags: [],
     isIndexable: true,
     responseTimeMs: 200,
@@ -152,6 +157,27 @@ describe("runPageReporters", () => {
         (issue) => issue.issueType === "meta-description-too-short",
       )?.details,
     ).toEqual({ length: 69, min: 70, description: "x".repeat(69) });
+  });
+
+  it("lists the absolute srcs of images without alt, skipping data URIs", () => {
+    expect(
+      runPageReporters(
+        makePage({
+          imagesTotal: 4,
+          imagesMissingAlt: 3,
+          images: [
+            { src: "/img/a.png", alt: null },
+            { src: "data:image/png;base64,AAAA", alt: null },
+            { src: "/img/b.png", alt: "B" },
+            { src: "https://cdn.example.com/c.png", alt: null },
+          ],
+        }),
+      ).find((issue) => issue.issueType === "images-missing-alt")?.details,
+    ).toEqual({
+      imagesMissingAlt: 3,
+      imagesTotal: 4,
+      srcs: ["https://example.com/img/a.png", "https://cdn.example.com/c.png"],
+    });
   });
 
   // The same empty shell: a PDF gets no content checks, an HTML page all of them.

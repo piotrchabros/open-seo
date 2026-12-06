@@ -27,6 +27,9 @@ export const SAM_APPROVAL_TOOLS = [
   "load_source_domain_metrics",
   "create_recommendation_from_gap",
   "suggest_article_titles",
+  "start_website_audit",
+  "save_report",
+  "send_report_to_crm",
 ] as const;
 
 export const samToolApprovalSchema = z.object({

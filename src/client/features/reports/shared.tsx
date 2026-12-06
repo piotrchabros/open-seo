@@ -39,6 +39,9 @@ export const reportsQueryKey = (projectId: string) =>
 export const reportQueryKey = (projectId: string, reportId: string) =>
   ["report", projectId, reportId] as const;
 
+export const reportCrmStatusQueryKey = (projectId: string, reportId: string) =>
+  ["report-crm-status", projectId, reportId] as const;
+
 export const reportTemplatesQueryKey = (projectId: string) =>
   ["report-templates", projectId] as const;
 

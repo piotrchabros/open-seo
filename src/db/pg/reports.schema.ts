@@ -24,6 +24,7 @@ export const reports = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull(),
     html: text("html").notNull(),
+    markdown: text("markdown"),
     skill: text("skill"),
     templateId: text("template_id"),
     createdBy: text("created_by").notNull(),
@@ -42,5 +43,37 @@ export const reports = pgTable(
       table.sizeBytes,
     ),
     uniqueIndex("reports_share_token_idx").on(table.shareToken),
+  ],
+);
+
+// Postgres mirror of report_crm_deliveries. Column notes: see ../reports.schema.ts.
+export const reportCrmDeliveries = pgTable(
+  "report_crm_deliveries",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    reportId: text("report_id")
+      .notNull()
+      .references(() => reports.id, { onDelete: "cascade" }),
+    via: text("via").notNull(),
+    targetUrl: text("target_url").notNull(),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    crmDocumentId: text("crm_document_id").notNull(),
+    crmUrl: text("crm_url").notNull(),
+    version: integer("version").notNull(),
+    pdfStatus: text("pdf_status").notNull(),
+    pdfUrl: text("pdf_url"),
+    createdByUserId: text("created_by_user_id").notNull(),
+    createdAt: text("created_at").notNull().default(isoNow),
+  },
+  (table) => [
+    index("report_crm_deliveries_report_idx").on(
+      table.projectId,
+      table.reportId,
+      table.createdAt,
+    ),
   ],
 );

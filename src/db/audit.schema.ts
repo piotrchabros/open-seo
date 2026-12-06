@@ -91,16 +91,28 @@ export const auditPages = sqliteTable(
     h6Count: integer("h6_count").notNull().default(0),
     // Content
     wordCount: integer("word_count").notNull().default(0),
+    // null = the audit predates the column, or no HTML was analyzed
+    questionCount: integer("question_count"),
     // Images
     imagesTotal: integer("images_total").notNull().default(0),
     imagesMissingAlt: integer("images_missing_alt").notNull().default(0),
     // Links
     internalLinkCount: integer("internal_link_count").notNull().default(0),
     externalLinkCount: integer("external_link_count").notNull().default(0),
+    // Unique internal targets linked outside nav/header/footer/aside; null as above
+    contentLinkCount: integer("content_link_count"),
     // Structured data
     hasStructuredData: integer("has_structured_data", { mode: "boolean" })
       .notNull()
       .default(false),
+    // First non-empty H1, at most 200 chars; null = the audit predates the
+    // column, no HTML was analyzed, or the page has no H1
+    h1Text: text("h1_text"),
+    // FAQ heading or question summary/dt blocks; null = the audit predates the
+    // column, or no HTML was analyzed
+    hasFaqSection: integer("has_faq_section", { mode: "boolean" }),
+    // FAQPage JSON-LD; null as above
+    hasFaqSchema: integer("has_faq_schema", { mode: "boolean" }),
     // Indexability
     isIndexable: integer("is_indexable", { mode: "boolean" })
       .notNull()

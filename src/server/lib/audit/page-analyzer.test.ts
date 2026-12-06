@@ -13,7 +13,10 @@ import type { PageAnalysis, PageLink } from "@/server/lib/audit/types";
  * The previous cheerio implementation (minus passthrough fields), plus
  * separators around block elements so minified markup keeps word boundaries.
  */
-function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
+function analyzeHtmlWithCheerio(
+  html: string,
+  pageUrl: string,
+): Omit<PageAnalysis, "hasFaqSection"> {
   const $ = cheerio.load(html);
 
   const title = $("title").first().text().trim();
@@ -71,7 +74,12 @@ function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
     if (/^(javascript:|mailto:|tel:|#)/.test(href)) return;
     const resolved = normalizeUrl(href, pageUrl);
     if (!resolved) return;
-    if (linksByTarget.has(resolved)) return;
+    const inContent = $(el).closest("nav, header, footer, aside").length === 0;
+    const existing = linksByTarget.get(resolved);
+    if (existing) {
+      existing.inContent ||= inContent;
+      return;
+    }
     const anchor = $(el).text().replace(/\s+/g, " ").trim().slice(0, 200);
     const rel = $(el).attr("rel")?.toLowerCase() ?? "";
     linksByTarget.set(resolved, {
@@ -79,8 +87,13 @@ function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
       anchor: anchor || null,
       isInternal: isSameOrigin(resolved, pageUrl),
       isNofollow: rel.split(/\s+/).includes("nofollow"),
+      inContent,
     });
   });
+
+  const questionCount = $("h2, h3, h4, h5, h6, summary, dt").filter((_, el) =>
+    $(el).text().trim().endsWith("?"),
+  ).length;
 
   let hasStructuredData = false;
   const jsonLdScripts = $('script[type="application/ld+json"]')
@@ -114,6 +127,7 @@ function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
     h1s,
     headingOrder,
     wordCount,
+    questionCount,
     bodyText,
     images,
     links: Array.from(linksByTarget.values()),
@@ -128,7 +142,12 @@ const PAGE_URL = "https://example.com/blog/post";
 function expectParity(html: string) {
   const streamed = analyzeHtml(html, PAGE_URL, 200, 0);
   const reference = analyzeHtmlWithCheerio(html, PAGE_URL);
-  const { javascriptShell: _javascriptShell, ...existingAnalysis } = streamed;
+  // Signals added after the DOM implementation was replaced.
+  const {
+    javascriptShell: _javascriptShell,
+    hasFaqSection: _hasFaqSection,
+    ...existingAnalysis
+  } = streamed;
   expect(existingAnalysis).toEqual(reference);
 }
 
@@ -222,6 +241,66 @@ describe("analyzeHtml parity with the DOM reference", () => {
       </p>
       <ul><li>four</li><li>five</li></ul>
     </body>`);
+  });
+});
+
+describe("analyzeHtml content signals", () => {
+  it("counts question headings and tells content links from site chrome", () => {
+    const analysis = analyzeHtml(
+      `<html><body>
+        <nav><a href="/menu">Menu</a><a href="/both">Both</a></nav>
+        <main>
+          <h2>What does it cost?</h2>
+          <h2>Pricing</h2>
+          <details><summary>Is there a trial? </summary></details>
+          <dl><dt>How fast is it?</dt><dd>Fast.</dd></dl>
+          <a href="/article">Article</a>
+          <a href="/both">Both again</a>
+        </main>
+        <footer><a href="/legal">Legal</a></footer>
+      </body></html>`,
+      PAGE_URL,
+      200,
+      0,
+    );
+    expect(analysis.questionCount).toBe(3);
+    expect(
+      Object.fromEntries(
+        analysis.links.map((link) => [
+          new URL(link.targetUrl).pathname,
+          link.inContent,
+        ]),
+      ),
+    ).toEqual({
+      "/menu": false,
+      "/both": true,
+      "/article": true,
+      "/legal": false,
+    });
+  });
+});
+
+describe("analyzeHtml FAQ section", () => {
+  it.each([
+    [
+      "an FAQ heading in the content",
+      "<main><h2>Najczęściej zadawane pytania</h2><p>Tekst.</p></main>",
+      true,
+    ],
+    [
+      "two question summary blocks",
+      "<details><summary>Is there a trial?</summary></details><details><summary>How fast is it?</summary></details>",
+      true,
+    ],
+    [
+      "an FAQ heading only in the footer",
+      "<main><h2>Pricing</h2></main><footer><h3>FAQ</h3></footer>",
+      false,
+    ],
+  ])("detects %s", (_label, body, expected) => {
+    expect(
+      analyzeHtml(`<body>${body}</body>`, PAGE_URL, 200, 0).hasFaqSection,
+    ).toBe(expected);
   });
 });
 

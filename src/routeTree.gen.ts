@@ -36,6 +36,7 @@ import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiPrivacyRegionRouteImport } from './routes/api/privacy-region'
 import { Route as ApiSignUpStatusRouteImport } from './routes/api/sign-up-status'
 import { Route as RReportIdRouteImport } from './routes/r/$reportId'
+import { Route as RChar123reportIdChar125DotmdRouteImport } from './routes/r/{$reportId}[.]md'
 import { Route as StripeProjectsLoginRouteImport } from './routes/stripe-projects.login'
 import { Route as AppBillingFixPaymentRouteImport } from './routes/_app/billing_.fix-payment'
 import { Route as AppHelpDataforseoApiKeyRouteImport } from './routes/_app/help/dataforseo-api-key'
@@ -238,6 +239,12 @@ const RReportIdRoute = RReportIdRouteImport.update({
   path: '/r/$reportId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RChar123reportIdChar125DotmdRoute =
+  RChar123reportIdChar125DotmdRouteImport.update({
+    id: '/r/{$reportId}.md',
+    path: '/r/{$reportId}.md',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const StripeProjectsLoginRoute = StripeProjectsLoginRouteImport.update({
   id: '/stripe-projects/login',
   path: '/stripe-projects/login',
@@ -621,6 +628,7 @@ export interface FileRoutesByFullPath {
   '/api/privacy-region': typeof ApiPrivacyRegionRoute
   '/api/sign-up-status': typeof ApiSignUpStatusRoute
   '/r/$reportId': typeof RReportIdRoute
+  '/r/{$reportId}.md': typeof RChar123reportIdChar125DotmdRoute
   '/stripe-projects/login': typeof StripeProjectsLoginRoute
   '/p/$projectId': typeof AppPProjectIdRouteRouteWithChildren
   '/billing/fix-payment': typeof AppBillingFixPaymentRoute
@@ -712,6 +720,7 @@ export interface FileRoutesByTo {
   '/api/privacy-region': typeof ApiPrivacyRegionRoute
   '/api/sign-up-status': typeof ApiSignUpStatusRoute
   '/r/$reportId': typeof RReportIdRoute
+  '/r/{$reportId}.md': typeof RChar123reportIdChar125DotmdRoute
   '/stripe-projects/login': typeof StripeProjectsLoginRoute
   '/billing/fix-payment': typeof AppBillingFixPaymentRoute
   '/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
@@ -801,6 +810,7 @@ export interface FileRoutesById {
   '/api/privacy-region': typeof ApiPrivacyRegionRoute
   '/api/sign-up-status': typeof ApiSignUpStatusRoute
   '/r/$reportId': typeof RReportIdRoute
+  '/r/{$reportId}.md': typeof RChar123reportIdChar125DotmdRoute
   '/stripe-projects/login': typeof StripeProjectsLoginRoute
   '/_app/': typeof AppIndexRoute
   '/_app/p/$projectId': typeof AppPProjectIdRouteRouteWithChildren
@@ -896,6 +906,7 @@ export interface FileRouteTypes {
     | '/api/privacy-region'
     | '/api/sign-up-status'
     | '/r/$reportId'
+    | '/r/{$reportId}.md'
     | '/stripe-projects/login'
     | '/p/$projectId'
     | '/billing/fix-payment'
@@ -987,6 +998,7 @@ export interface FileRouteTypes {
     | '/api/privacy-region'
     | '/api/sign-up-status'
     | '/r/$reportId'
+    | '/r/{$reportId}.md'
     | '/stripe-projects/login'
     | '/billing/fix-payment'
     | '/help/dataforseo-api-key'
@@ -1075,6 +1087,7 @@ export interface FileRouteTypes {
     | '/api/privacy-region'
     | '/api/sign-up-status'
     | '/r/$reportId'
+    | '/r/{$reportId}.md'
     | '/stripe-projects/login'
     | '/_app/'
     | '/_app/p/$projectId'
@@ -1162,6 +1175,7 @@ export interface RootRouteChildren {
   ApiPrivacyRegionRoute: typeof ApiPrivacyRegionRoute
   ApiSignUpStatusRoute: typeof ApiSignUpStatusRoute
   RReportIdRoute: typeof RReportIdRoute
+  RChar123reportIdChar125DotmdRoute: typeof RChar123reportIdChar125DotmdRoute
   StripeProjectsLoginRoute: typeof StripeProjectsLoginRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiAutumnSplatRoute: typeof ApiAutumnSplatRoute
@@ -1367,6 +1381,13 @@ declare module '@tanstack/react-router' {
       path: '/r/$reportId'
       fullPath: '/r/$reportId'
       preLoaderRoute: typeof RReportIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/r/{$reportId}.md': {
+      id: '/r/{$reportId}.md'
+      path: '/r/{$reportId}.md'
+      fullPath: '/r/{$reportId}.md'
+      preLoaderRoute: typeof RChar123reportIdChar125DotmdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stripe-projects/login': {
@@ -2084,6 +2105,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPrivacyRegionRoute: ApiPrivacyRegionRoute,
   ApiSignUpStatusRoute: ApiSignUpStatusRoute,
   RReportIdRoute: RReportIdRoute,
+  RChar123reportIdChar125DotmdRoute: RChar123reportIdChar125DotmdRoute,
   StripeProjectsLoginRoute: StripeProjectsLoginRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiAutumnSplatRoute: ApiAutumnSplatRoute,

@@ -109,6 +109,8 @@ export function projectAiConfiguration(input: {
   projectMarket: { locationCode: number; languageCode: string };
   patch: AiTrackerPatch;
   now: string;
+  /** Saves a new tracker paused, with no check scheduled. */
+  startPaused?: boolean;
 }): {
   rows: ConfigurationRows;
   created: number;
@@ -125,11 +127,11 @@ export function projectAiConfiguration(input: {
           projectId: input.projectId,
           // New tracking runs weekly. The first check is a week out, so
           // creating a tracker never charges on its own.
-          enabled: true,
+          enabled: !input.startPaused,
           ...engineColumns(["chatgpt", "gemini"]),
           ...input.projectMarket,
           scheduleInterval: "weekly",
-          nextCheckAt: firstWeeklyCheckAt(),
+          nextCheckAt: input.startPaused ? null : firstWeeklyCheckAt(),
           lastSkipReason: null,
           trackAds: false,
           assessMentions: true,

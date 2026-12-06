@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { removeSavedKeywordsTool } from "./remove-saved-keywords";
-import { deleteReportTool } from "./report-tools";
+import { deleteReportTool } from "./report-delete-tools";
 import { deleteReportTemplateTool } from "./report-template-tools";
 import { deleteSiteAuditTool } from "./site-audit-cleanup-tools";
 import { makeToolContext } from "./tool-test-support";

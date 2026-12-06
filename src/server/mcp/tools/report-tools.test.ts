@@ -5,6 +5,7 @@ import {
   type ReportMetadata,
 } from "@/types/schemas/reports";
 import { getReportTool, listReportsTool, saveReportTool } from "./report-tools";
+import { saveMarkdownReportTool } from "./report-markdown-tools";
 import { setReportSharingTool } from "./report-sharing-tools";
 import { makeToolContext, textContent } from "./tool-test-support";
 
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   listReports: vi.fn(),
   getReport: vi.fn(),
   getReportWithHtml: vi.fn(),
+  getReportMarkdown: vi.fn(),
   findReportByTitle: vi.fn(),
   countReports: vi.fn(),
   sumReportBytesForOrganization: vi.fn(),
@@ -65,6 +67,7 @@ const storedReport = (
   createdBy: "Claude Code",
   createdByUserId: "user_123",
   sizeBytes: 15_517,
+  hasMarkdown: false,
   shareToken: null,
   sharedAt: null,
   createdAt: "2026-09-01T10:00:00.000Z",
@@ -178,6 +181,39 @@ describe("list_reports", () => {
     expect(text).toContain(`${"x".repeat(300)}…`);
     expect(text).not.toContain("x".repeat(301));
     expect(text).toContain("1 reports.");
+  });
+});
+
+describe("save_report (Markdown)", () => {
+  it("stores the Markdown and answers with its download URL; get_report reads it back on request", async () => {
+    const markdown = "# Audit\n\nTitles are the problem.";
+    const result = await saveMarkdownReportTool.handler(
+      {
+        projectId,
+        title: "badseo.dev SEO audit, Sep 2026",
+        summary: "Verdict: titles are the problem.",
+        markdown,
+      },
+      toolContext,
+    );
+    const saved = result.structuredContent;
+    expect(mocks.insertReport).toHaveBeenCalledWith(
+      expect.objectContaining({ markdown }),
+    );
+    expect(saved.markdownUrl).toBe(
+      `https://open-seo.test/r/${saved.reportId}.md`,
+    );
+
+    mocks.getReport.mockResolvedValue(storedReport({ hasMarkdown: true }));
+    mocks.getReportMarkdown.mockResolvedValue({ title: "T", markdown });
+    const read = await getReportTool.handler(
+      { projectId, reportId, includeMarkdown: true },
+      toolContext,
+    );
+    expect(read.structuredContent.report.markdown).toBe(markdown);
+    expect(read.structuredContent.report.markdownUrl).toBe(
+      `https://open-seo.test/r/${reportId}.md`,
+    );
   });
 });
 

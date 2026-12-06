@@ -52,9 +52,9 @@ export function toModelOutput(result: CallToolResult): {
 
 const approvalTools: ReadonlySet<string> = new Set(SAM_APPROVAL_TOOLS);
 
-// These tools are free unless one argument says to spend, so only the call
-// that spends needs the user's approval. Without maxCostUsd the first two only
-// return a free estimate.
+// These tools are free unless one argument says to spend or overwrite, so
+// only that call needs the user's approval. Without maxCostUsd the
+// maxCostUsd tools only return a free estimate.
 const conditionalApprovals: Partial<
   Record<string, (input: Record<string, unknown>) => boolean>
 > = {
@@ -62,6 +62,9 @@ const conditionalApprovals: Partial<
   load_source_domain_metrics: (input) => input.maxCostUsd !== undefined,
   // Only polishing pays: rule titles are free.
   suggest_article_titles: (input) => input.polish === true,
+  start_website_audit: (input) => input.maxCostUsd !== undefined,
+  // Only replacing an existing report overwrites; a new one is private.
+  save_report: (input) => input.reportId !== undefined,
 };
 
 // Adapt one OpenSEO tool into an AI SDK tool. The shared handler receives the

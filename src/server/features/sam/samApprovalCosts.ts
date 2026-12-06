@@ -1,5 +1,7 @@
 import { z, type ZodRawShape } from "zod";
 import { AppError } from "@/server/lib/errors";
+import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import { estimateRenderingCredits } from "@/shared/audit-rendering";
 import {
   AUTUMN_SEO_DATA_CREDITS_PER_USD,
   autumnSeoDataCreditsToUsd,
@@ -73,6 +75,15 @@ export const creditCost = (credits: number, hosted: boolean): Cost => ({
 });
 
 /** Says what the call's own ceiling allows when that is more than the cost. */
+/** Each page is held and charged by itself, at most at the high estimate. */
+export async function renderingCost(pages: number) {
+  const hosted = await isHostedServerAuthMode();
+  return {
+    ...creditCost(pages * estimateRenderingCredits(1).high, hosted),
+    costNote: "Only pages that need JavaScript rendering cost anything.",
+  };
+}
+
 export const capNote = (cap: string) =>
   `Up to ${cap}: it does not start if the cost rises above that.`;
 

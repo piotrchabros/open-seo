@@ -59,6 +59,8 @@ export interface PageLink {
   anchor: string | null;
   isInternal: boolean;
   isNofollow: boolean;
+  /** True if any link to this target sits outside nav/header/footer/aside. */
+  inContent: boolean;
 }
 
 /** Data extracted from a single page's HTML. */
@@ -83,6 +85,8 @@ export interface PageAnalysis {
 
   // Content
   wordCount: number;
+  /** h2–h6, <summary> and <dt> whose text ends with "?". */
+  questionCount: number;
   bodyText: string;
   /** Conservative signal of an app shell, not proof of missing content. */
   javascriptShell?: boolean;
@@ -96,6 +100,9 @@ export interface PageAnalysis {
   // Structured data
   hasStructuredData: boolean;
   jsonLdScripts: string[];
+
+  /** An FAQ heading outside nav/header/footer/aside, or two or more question <summary>/<dt> blocks. */
+  hasFaqSection: boolean;
 
   // Hreflang
   hreflangTags: string[];
@@ -147,6 +154,8 @@ export interface CrawledPageResult {
   h6Count: number;
   headingOrder: number[];
   wordCount: number;
+  /** null when no HTML was analyzed. */
+  questionCount: number | null;
   contentHash: string | null;
   /**
    * True when an HTML document was fetched and analyzed. Gates the content
@@ -173,6 +182,12 @@ export interface CrawledPageResult {
   images: Array<{ src: string | null; alt: string | null }>;
   links: PageLink[];
   hasStructuredData: boolean;
+  /** First non-empty H1, whitespace collapsed, at most 200 chars; null without HTML or without an H1. */
+  h1Text: string | null;
+  /** null when no HTML was analyzed. */
+  hasFaqSection: boolean | null;
+  /** FAQPage JSON-LD on the page; null when no HTML was analyzed. */
+  hasFaqSchema: boolean | null;
   hreflangTags: string[];
   isIndexable: boolean;
   responseTimeMs: number;

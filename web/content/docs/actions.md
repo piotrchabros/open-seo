@@ -189,11 +189,12 @@ If an analysis finished after your last chat, the AI Agent offers to discuss it 
 
 ### Approve or decline
 
-The chat shows a card before it adds or changes an action, dismisses a schema recommendation, runs an action's next step, or starts or schedules a larger check such as a site audit, rank check, AI visibility check or brand analysis. The card says what will happen and what it costs. Nothing runs until you select **Approve**. **Decline** cancels the request.
+The chat shows a card before it adds or changes an action, dismisses a schema recommendation, runs an action's next step, or starts or schedules a larger check such as a site audit, website audit, rank check, AI visibility check or brand analysis. The card says what will happen and what it costs. Nothing runs until you select **Approve**. **Decline** cancels the request.
 
 - OpenSEO works out the effect and cost on the card. The model doesn't write them.
 - Some work has no estimate up front. The card then explains how it is billed.
 - One approval covers the one request on the card. If that request turns on a schedule, its checks repeat and cost until you pause them.
+- A [website audit](/docs/site-audits#website-audit-report) has one card for everything it collects, including its one-time AI visibility check and the brand analysis that follows. After it saves the report, the chat offers to add the top priorities as actions. It adds them only if you say yes, and each has its own card.
 - You can't send a message while a card waits.
 - If an approved request is cut off, check whether it ran before you ask again.
 
@@ -201,7 +202,7 @@ Some things run without a card. Lookups such as keyword data, search results, ba
 
 ### What it can't do
 
-It can't save or share [reports](/docs/reports), write or optimize articles, build content topics, or read the content plan or Impact. Use those pages, or [connect your own assistant](/docs/mcp).
+It can save [reports](/docs/reports) in Markdown but can't share them. It can't write or optimize articles, build content topics, or read the content plan or Impact. Use those pages, or [connect your own assistant](/docs/mcp).
 
 ### Cost and history
 

@@ -24,8 +24,7 @@ export type ToolAuthContext = {
   // Which client made the call ("Claude Code", "Codex", "API key", …), for
   // display only — a self-reported hint, never an identity. Reports stamp it
   // into `created_by`; nothing authorizes, filters or bills on it. Always set
-  // on the MCP path; absent on hand-built contexts (SAM), which name
-  // themselves at the tool instead.
+  // on the MCP path; SAM sets "AI Agent".
   clientLabel?: string;
   // Set only for a guest account that nobody has claimed yet
   // (src/server/auth/guest-accounts.ts). Tools read it as "this is a guest";

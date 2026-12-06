@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ExternalLink,
   FileDown,
+  FileText,
   Globe,
   Lock,
   Maximize2,
   Minimize2,
   MoreHorizontal,
+  Send,
   Trash2,
 } from "lucide-react";
 import { z } from "zod";
@@ -23,10 +25,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/client/components/ui/dropdown-menu";
+import { SafeExternalLink } from "@/client/components/SafeExternalLink";
+import { SendToCrmDialog } from "@/client/features/reports/SendToCrmDialog";
 import { ReportViewer } from "@/client/features/reports/ReportViewer";
 import {
   DeleteReportModal,
   formatCreatedBy,
+  reportCrmStatusQueryKey,
   reportQueryKey,
   ShareReportModal,
   useDeleteReport,
@@ -35,7 +40,7 @@ import { formatRelativeTime } from "@/client/lib/relative-time";
 import { usesBetterAuthClient } from "@/lib/auth-mode";
 import { getErrorCode } from "@/client/lib/error-messages";
 import { captureClientEvent } from "@/client/lib/posthog";
-import { getReport } from "@/serverFunctions/reports";
+import { getReport, getReportCrmStatus } from "@/serverFunctions/reports";
 import { pageHead } from "@/client/lib/pageHead";
 
 // Expand lives in the URL, not in state, so a refresh (or a link someone
@@ -55,6 +60,7 @@ function ReportDetailPage() {
   const navigate = useNavigate({ from: Route.fullPath });
   const [showDelete, setShowDelete] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [showCrm, setShowCrm] = useState(false);
   const openedRef = useRef<string | null>(null);
   const reportQuery = useQuery({
     queryKey: reportQueryKey(projectId, reportId),
@@ -65,6 +71,11 @@ function ReportDetailPage() {
     // A deleted report is a NOT_FOUND, not a flake; retrying it only delays the
     // not-found copy by several seconds.
     retry: false,
+  });
+  const crmQuery = useQuery({
+    queryKey: reportCrmStatusQueryKey(projectId, reportId),
+    queryFn: () => getReportCrmStatus({ data: { projectId, reportId } }),
+    staleTime: 0,
   });
   const deleteMutation = useDeleteReport(projectId, () => {
     setShowDelete(false);
@@ -149,6 +160,11 @@ function ReportDetailPage() {
     window.open(`/r/${report.id}?print=1`, "_blank", "noopener");
   };
 
+  const crm = crmQuery.data;
+  const lastDelivery = crm?.lastDelivery ?? null;
+  const canSendToCrm =
+    Boolean(crm?.enabled && crm.crmOrigin) && report.hasMarkdown;
+
   if (full) {
     return (
       <FullScreenReport
@@ -212,6 +228,12 @@ function ReportDetailPage() {
                 Export
               </Button>
             )}
+            {canSendToCrm ? (
+              <Button variant="outline" onClick={() => setShowCrm(true)}>
+                <Send data-icon="inline-start" />
+                Send to CRM
+              </Button>
+            ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -226,13 +248,23 @@ function ReportDetailPage() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 {canShare ? (
-                  <>
-                    <DropdownMenuItem onClick={exportPdf}>
-                      <FileDown />
-                      Export
-                    </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
+                  <DropdownMenuItem onClick={exportPdf}>
+                    <FileDown />
+                    Export
+                  </DropdownMenuItem>
+                ) : null}
+                {/* Only a report saved as Markdown has a source to download;
+                    the route serves it as an attachment. */}
+                {report.hasMarkdown ? (
+                  <DropdownMenuItem
+                    render={<a href={`/r/${report.id}.md`} download />}
+                  >
+                    <FileText />
+                    Download Markdown
+                  </DropdownMenuItem>
+                ) : null}
+                {canShare || report.hasMarkdown ? (
+                  <DropdownMenuSeparator />
                 ) : null}
                 <DropdownMenuItem
                   variant="destructive"
@@ -247,6 +279,17 @@ function ReportDetailPage() {
         }
       />
       {reportQuery.isError ? <QueryError {...loadError} /> : null}
+      {lastDelivery ? (
+        <p className="text-sm text-muted-foreground">
+          Sent to CRM{" "}
+          <SafeExternalLink
+            url={lastDelivery.crmUrl}
+            label="Open in the CRM"
+            className="inline-flex items-center gap-1 hover:underline"
+          />{" "}
+          · {new Date(lastDelivery.createdAt).toLocaleDateString()}
+        </p>
+      ) : null}
 
       <div className="relative min-h-0 flex-1">
         {/* View controls float over the top-right corner of the report frame.
@@ -285,6 +328,16 @@ function ReportDetailPage() {
 
       {showShare ? (
         <ShareReportModal report={report} onClose={() => setShowShare(false)} />
+      ) : null}
+
+      {showCrm && crm?.crmOrigin ? (
+        <SendToCrmDialog
+          projectId={projectId}
+          reportId={report.id}
+          title={report.title}
+          crmOrigin={crm.crmOrigin}
+          onClose={() => setShowCrm(false)}
+        />
       ) : null}
 
       {showDelete ? (
