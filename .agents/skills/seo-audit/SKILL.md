@@ -1,6 +1,6 @@
 ---
 name: seo-audit
-description: "Audit a website, investigate its real search opportunities, and deliver a short data-backed report on the few changes most likely to grow organic traffic that converts."
+description: "Short opportunity report: the few changes most likely to grow organic traffic that converts. Use only when the user asks for this short report; for any request to audit a website or company (audyt, pełny audyt, audyt SEO), use prospect-audit, which runs the full audit."
 ---
 
 # OpenSEO SEO Audit
@@ -9,7 +9,7 @@ description: "Audit a website, investigate its real search opportunities, and de
 
 Find the work that would most improve a site's useful organic traffic, then explain it so a non-expert can act on it. Research broadly; recommend selectively. The report leads with one to three moves that either capture meaningfully more qualified search demand or stop a real loss.
 
-Use this when asked for an SEO audit or review of a domain, especially for a shareable report. For expert-facing analysis of a competitor or market, use `competitor-analysis` or `competitive-landscape` instead.
+Use this when the user asks for a short opportunity report on a domain. A request to audit a website or company (including "audyt SEO" or "pełny audyt") goes to `prospect-audit`, which runs the full audit and stores its results. For expert-facing analysis of a competitor or market, use `competitor-analysis` or `competitive-landscape` instead.
 
 ## Inputs and project context
 

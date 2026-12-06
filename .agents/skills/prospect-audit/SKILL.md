@@ -1,6 +1,6 @@
 ---
 name: prospect-audit
-description: "Audit a prospect's whole website in one paid run (crawl, Core Web Vitals, images, content, accessibility, security, AI readiness, structured data, organic and AI visibility) and deliver a Polish sales-ready report with ranked findings and a proposed scope of work. Use when asked to audit a prospect, a potential client's site, or to prepare an audit for a sales pitch."
+description: "Full website audit in one paid run (crawl, Core Web Vitals, images, content, accessibility, security, AI readiness, structured data, organic and AI visibility) with a Polish report of ranked findings and a proposed scope of work, stored so another agent can fix the site. The default for any request to audit a website or company (\"audyt\", \"pełny audyt\", \"audyt SEO\", a new client, a prospect, an offer). Use seo-audit only when the user explicitly asks for a short \"what to do first\" report."
 ---
 
 # OpenSEO Prospect Audit
@@ -9,7 +9,7 @@ description: "Audit a prospect's whole website in one paid run (crawl, Core Web 
 
 Give an agency a complete, factual audit of a prospect's website that it can send before a sales call: what is broken, what is missing, where the site stands in search, and which workstreams would fix it. One estimate, one approval, one report.
 
-Use this for a site the user wants to win as a client. For the user's own site and a short "do this first" report, use `seo-audit` instead.
+Use this whenever the user asks to audit a website or a company, including "audyt SEO" or "pełny audyt", whether the site is a prospect or a client. Use `seo-audit` only when the user explicitly asks for a short report of the first few moves rather than a full audit.
 
 ## Project context
 
