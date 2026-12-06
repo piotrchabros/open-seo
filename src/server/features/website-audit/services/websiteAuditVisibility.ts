@@ -58,7 +58,17 @@ export async function fetchRankOverview(
   } & RankBuckets
 > {
   const [item] = await client.domain.rankOverview({ target, ...market });
-  const organic = organicMetricsSchema.safeParse(item?.metrics?.organic).data;
+  // An answered lookup with no item means the domain ranks for no keyword in
+  // the provider's index for this market: zeros, not missing data.
+  if (!item)
+    return {
+      organicTraffic: 0,
+      organicKeywords: 0,
+      top3: 0,
+      top10: 0,
+      top50: 0,
+    };
+  const organic = organicMetricsSchema.safeParse(item.metrics?.organic).data;
   const top3 = sum(organic?.pos_1, organic?.pos_2_3);
   const top10 = sum(top3, organic?.pos_4_10);
   return {
@@ -90,7 +100,8 @@ export async function fetchAiOverviewCitations(
     itemTypes: ["ai_overview_reference"],
   });
   return {
-    citedKeywords: page.totalCount,
+    // No result at all is an answered lookup with nothing cited.
+    citedKeywords: page.totalCount ?? (page.items.length ? null : 0),
     keywords: page.items.flatMap((item) => {
       const row = mapKeywordItem(item);
       return row
