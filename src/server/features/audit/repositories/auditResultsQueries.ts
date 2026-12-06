@@ -309,8 +309,8 @@ export async function countStructuredDataPages(auditId: string) {
 const CONTENT_PAGES_LIMIT = 2_000;
 
 /**
- * 2xx indexable pages, with the fields the article classifier and the content
- * rating read. At most 2,000.
+ * 2xx indexable pages, with the fields the article classifier, the content
+ * rating and the content-structure check read. At most 2,000.
  */
 export function listArticleCandidatePages(auditId: string) {
   return db
@@ -319,7 +319,12 @@ export function listArticleCandidatePages(auditId: string) {
       title: auditPages.title,
       metaDescription: auditPages.metaDescription,
       wordCount: auditPages.wordCount,
+      h1Count: auditPages.h1Count,
       h2Count: auditPages.h2Count,
+      h3Count: auditPages.h3Count,
+      h1Text: auditPages.h1Text,
+      hasFaqSection: auditPages.hasFaqSection,
+      hasFaqSchema: auditPages.hasFaqSchema,
       crawlDepth: auditPages.crawlDepth,
       statusCode: auditPages.statusCode,
       isIndexable: auditPages.isIndexable,

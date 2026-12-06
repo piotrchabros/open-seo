@@ -27,9 +27,10 @@ The project-context tools are free and shared with the app and other agents.
 - AI visibility is part of the audit by default: up to 10 buyer prompts are written for the site and checked once in ChatGPT, Google AI Overviews and Google AI Mode, and a brand analysis follows automatically. The prompts are saved as a paused tracker, so nothing repeats.
 - `get_audit_status` with the returned `siteAuditId`: waits for the crawl. Free.
 - `get_website_audit` with `websiteAuditId` and `part`: the free read of the stored audit. It never starts paid work. A part returns `state: "running"` with `progress` until its data has finished.
-  - `summary`: crawl, top issues with fixes, Core Web Vitals medians, AI readiness, structured data, the checked article sample, content-rating counts, security, and the lookups that failed (`errors`).
+  - `summary`: crawl, top issues with fixes, Core Web Vitals medians, AI readiness, structured data, the checked content sample (up to 15 service and article pages, each against one focus keyphrase), content-rating counts, content-structure counts (`content.structure`), security, and the lookups that failed (`errors`).
   - `details`: per-page Core Web Vitals (lab and real-user), heavy images, every page's content rating, accessibility lists and example pages per issue. Each finding has the page, the element or file, the measured value and a fix; thresholds are given once.
   - `visibility`: organic visibility (overview, TOP 3/10/50, AI Overview citations, backlinks, ranked keywords, competitors, keyword opportunities), the AI answers, Prompt Intelligence and Brand Analysis.
+  - `pages`: every indexable page's content structure: words, H1 count and text, H2/H3 counts, heading-level skips, question headings, FAQ section, FAQPage markup and the problems found. 100 rows per call, problems first; pass `offset: nextOffset` for more until `nextOffset` is `null`. The fixes are given once in `fixes`.
 - `list_site_audits` (MCP clients): each crawl row has a `websiteAuditId` when it was part of a website audit. Use it to find an older audit.
 - `get_audit_issues` with the `siteAuditId`: the full, paged list of pages for one issue type. Free.
 - `list_reports`, `save_report`, `get_report`. The AI Agent saves Markdown; MCP clients save HTML through the `seo-report` skill.
@@ -83,11 +84,12 @@ Call `get_audit_status` with the `siteAuditId` until the crawl has finished. A c
 
 If a turn ends before the audit finishes and the user comes back (for example "is the audit done?"), resume here and carry the workflow through steps 6 to 9 in that turn. A summary of the results is not the deliverable; the saved report is.
 
-### 6. Read all three parts
+### 6. Read all four parts
 
-Call `get_website_audit` with the `websiteAuditId` three times: `part: "summary"`, `part: "details"`, `part: "visibility"`.
+Call `get_website_audit` with the `websiteAuditId` in this order: `part: "summary"`, `part: "details"`, `part: "visibility"`, `part: "pages"`.
 
-- `state: "running"` on summary or details: wait with `get_audit_status` and call again.
+- Page through `pages` before writing: call it again with `offset: nextOffset` until `nextOffset` is `null`, so 7.5 is written from every page, not from the first 100.
+- `state: "running"` on summary, details or pages: wait with `get_audit_status` and call again.
 - `state: "running"` on visibility: the AI answers or the brand analysis are still being collected. Call it again, up to five times. If it is still running, tell the user what `progress` says and finish the report when they next ask; do not write the report from a running part.
 - In the visibility part a `null` section comes with a note (`aiVisibilityNote`, `promptIntelligenceNote`, `brandAnalysisNote`) that says why.
 
@@ -95,17 +97,22 @@ Call `get_website_audit` with the `websiteAuditId` three times: `part: "summary"
 
 Write the whole report in Polish: headings, prose, table headers and labels. Only the front-matter keys stay in English. The tools' fix hints are English; translate them.
 
-- **Every number is copied from a tool output** (the three parts or the start result). Do not round differently, recompute medians, or fill a gap with a guess. A missing value is `null` in the front matter and "brak danych" in the text, with the reason (lookup failed, not collected, not applicable).
+- **Every number is copied from a tool output** (the four parts or the start result). Do not round differently, recompute medians, or fill a gap with a guess. A missing value is `null` in the front matter and "brak danych" in the text, with the reason (lookup failed, not collected, not applicable).
 - **Not checked is not zero.**
   - A section named in `errors` says the lookup failed.
   - `accessibility.pagesChecked: 0` means contrast and unnamed controls were not checked: write "nie sprawdzano", never "brak błędów". The count of images without alt text comes from the crawl and stays valid.
   - `coreWebVitals.fieldDataConfigured: false`: real-user data was "nie sprawdzano". A metric set with `status: "no_data"`: "brak danych z prawdziwych sesji" (too little traffic in the Chrome UX Report). `status: "error"`: "brak danych (błąd odczytu)".
+  - `null` in `content.structure` counts, or in a page's `h1Text`, `faqSection` or `faqSchema`: the audit was made before these signals were collected. Write "nie sprawdzano", never 0 or "nie".
+  - `keyphrase: null` on a checked page: "brak frazy (nie dało się jej ustalić)"; the keyphrase rules were not judged for that page.
   - `security: null`: the security checks did not run. `wordpress: null`: WordPress was not detected, so 12.2 says so in one line.
-- **State the samples.** Lighthouse runs on a sample of pages (`pagesTested`, `pagesChecked`), and each check lists at most 10 items per page, so the image and accessibility lists are examples, not the full site. The content rating covers the pages counted in `rated`. The AI check is `promptCount` prompts, asked once.
+- **State the samples.** Lighthouse runs on a sample of pages (`pagesTested`, `pagesChecked`), and each check lists at most 10 items per page, so the image and accessibility lists are examples, not the full site. The content check covers the pages in `content.checked` (at most 15). The content rating covers the pages counted in `rated`, and the structure counts the pages in `content.structure.pages`. The AI check is `promptCount` prompts, asked once.
 - Never invent revenue, conversion rates, traffic gains or prices. Visibility figures are provider estimates, not measured visits; say so once in the methodology.
 - Security findings say only what public URLs show. Never write that the site is hacked or vulnerable. The certificate date comes from public Certificate Transparency logs; the server may use a different certificate.
 - Scope work as workstreams with effort S, M or L (S: up to a few days, M: one to three weeks, L: longer or ongoing). No prices and no hours.
-- Article checks: link and image rules (`excludedRules`) could not be checked from the page text and no focus keyphrase was set, so keyphrase rules do not apply. Say this under 7.2 so nobody reads a missing link score as a pass or a fail.
+- Content checks: link and image rules (`excludedRules`) could not be checked from the page text. Say this under 7.2 so nobody reads a missing link score as a pass or a fail. Each page is checked against one focus keyphrase, and `keyphrase.source` says where it came from:
+  - `ranking`: the page's top-traffic keyword from the audit's organic data. Write "fraza z rankingu, poz. X" with `keyphrase.position`.
+  - `h1` or `title`: taken from the page's H1 or title, because the audit's organic data has no ranking keyword for the page. Say this is an assumption, not the phrase the client chose.
+  - `keyphrase.inH1: null` with source `h1` means "nie dotyczy" (the phrase is the H1); with another source it means the page has no H1.
 - Keep the whole document under 35,000 characters. Cut table rows before cutting findings, and say when a table is cut.
 - Plain, calm tone. Gloss each term of art on first use (canonical, structured data, Core Web Vitals, crawl, prompt).
 
@@ -116,7 +123,7 @@ The report starts with this front matter, with exactly these keys:
 ```yaml
 ---
 openseo_report: website-audit
-schema_version: 1
+schema_version: 2
 website_audit_id: <websiteAuditId>
 site: <host>
 audited_at: <YYYY-MM-DD>
@@ -153,14 +160,24 @@ structured_data:
   howto: <pass count of the HowTo check>
 content:
   articles_detected: <content.articlesDetected>
-  articles_checked: <content.checked length>
-  seo_green: <checked articles with seo green>
-  seo_orange: <checked articles with seo orange>
-  seo_red: <checked articles with seo red>
+  pages_checked: <content.checked length>
+  keyphrase_from_ranking: <checked pages with keyphrase.source ranking>
+  seo_green: <checked pages with seo green>
+  seo_orange: <checked pages with seo orange>
+  seo_red: <checked pages with seo red>
   pages_rated: <content.rating.rated>
   pages_good: <content.rating.good>
   pages_average: <content.rating.average>
   pages_poor: <content.rating.poor>
+content_structure: # counts are null when not checked
+  pages: <content.structure.pages>
+  missing_h1: <content.structure.missingH1>
+  multiple_h1: <content.structure.multipleH1>
+  heading_skips: <content.structure.headingSkips>
+  no_subheadings: <content.structure.noSubheadings>
+  faq_sections: <content.structure.faqSections>
+  faq_schema: <content.structure.faqSchemas>
+  faq_without_schema: <content.structure.faqWithoutSchema>
 visibility:
   organic_traffic_est: <organic.overview.organicTraffic>
   organic_keywords: <organic.overview.organicKeywords>
@@ -215,7 +232,7 @@ priorities:
 ---
 ```
 
-The two percentages and `images_savings_kb` are the only computed values; counting rows (issue types per severity, articles per SEO color, findings per severity) and adding the error status counts are allowed. Everything else is copied.
+The two percentages and `images_savings_kb` are the only computed values; counting rows (issue types per severity, checked pages per SEO color or keyphrase source, findings per severity) and adding the error status counts are allowed. Everything else is copied.
 
 #### Headings
 
@@ -239,9 +256,10 @@ Then these headings, in this order, numbered exactly so:
 ## 6. Dane strukturalne (schema)
 ## 7. Treści i artykuły
 ### 7.1 Wykrycie
-### 7.2 Sprawdzone artykuły
+### 7.2 Sprawdzone strony (usługi i artykuły)
 ### 7.3 Najczęstsze problemy
 ### 7.4 Ocena treści wszystkich stron
+### 7.5 Struktura treści
 ## 8. Widoczność w wyszukiwarce i słowa kluczowe
 ### 8.1 Przegląd
 ### 8.2 Najlepsze słowa kluczowe
@@ -291,7 +309,12 @@ A finding that was not checked gets no row.
 4. **Wydajność i Core Web Vitals**: 4.1 mobile and desktop medians (performance, LCP, CLS, INP, TTFB) and pages tested. 4.2 a table `URL | Urządzenie | Wynik | FCP | LCP | TBT | CLS | SI | Prawdziwe sesje` for at most 5 URLs (the home page and the slowest), with the thresholds from `thresholds` named once and the `failing` metrics marked; "Prawdziwe sesje" is the page's real-user LCP, INP and CLS, or the not-checked wording above. Add the origin's real-user result in one line. 4.3 a table `Plik | Strona | Rozmiar | Możliwa oszczędność`, at most 10 rows, largest saving first, then the total in MB from `totalSavingsBytes` and the number of images. Say "nie mierzono" if Lighthouse did not run.
 5. **Gotowość na AI**: score, a table of the checks (pass, fail, n/a) and the fixes with their URLs.
 6. **Dane strukturalne**: coverage across crawled pages and the Organization, Breadcrumb, FAQ and HowTo results from the readiness checks.
-7. **Treści i artykuły**: 7.1 articles detected, the sections they live in, average length. 7.2 a table `URL | Słowa | SEO | Czytelność | Główne problemy` plus the caveat on excluded link and image rules and the missing keyphrase. 7.3 the most common failing rules and how many articles each affects. 7.4 the counts of good, average and poor pages, the rule in one sentence (poor: under 300 words or no links from the body text; good: at least 600 words, two question headings and three links from the body text; the rest average), then a table `URL | Słowa | Odpowiedzi na pytania | Linki w treści | Ocena`, at most 25 rows, poor first.
+7. **Treści i artykuły**:
+   - 7.1 articles detected, the sections they live in, average length.
+   - 7.2 the pages in `content.checked` (at most 15) in two tables. First `URL | Typ | Słowa | Fraza kluczowa | Źródło frazy | SEO | Czytelność`: "Typ" is usługa, artykuł or strona (`kind` service, article, page); "Źródło frazy" is "ranking (poz. X)", "H1" or "tytuł". Then `URL | Gęstość | Tytuł | H1 | Wstęp | Śródtytuły | Meta opis | Adres URL` for the keyphrase: "Gęstość" is `keyphrase.density` in %, the other columns are `inTitle`, `inH1`, `inIntroduction`, `inSubheadings`, `inMetaDescription` and `inSlug` written ✓ (green or true), ~ (orange), ✗ (red or false) and – (na or null). A page with `keyphrase: null` gets "brak frazy" in the second table. Under the tables the caveat on excluded link and image rules and on the keyphrase source.
+   - 7.3 the most common failing rules from `commonIssues`, how many pages each affects (`pages`) and its target (`target`), with rule ids translated to plain Polish.
+   - 7.4 the counts of good, average and poor pages, the rule in one sentence (poor: under 300 words or no links from the body text; good: at least 600 words, two question headings and three links from the body text; the rest average), then a table `URL | Słowa | Odpowiedzi na pytania | Linki w treści | Ocena`, at most 25 rows, poor first.
+   - 7.5 one paragraph with the counts from `content.structure`: pages without an H1, with more than one H1, with skipped heading levels, without subheadings, with question headings, with an FAQ section, with FAQPage markup, and FAQ sections without the markup. Then a table `URL | Słowa | H1 | Treść H1 | H2/H3 | Przeskoki nagłówków | Pytania | Sekcja FAQ | Schema FAQPage` from the `pages` part, at most 25 rows, pages with problems first, and the `fixes` for the problems shown, translated once under the table. A `null` value is "nie sprawdzano".
 8. **Widoczność w wyszukiwarce**: 8.1 estimated organic traffic, keywords, TOP 3, TOP 10 and TOP 50 counts, "cytowania w AI Overviews (szacunek)" with up to 10 cited keywords, backlinks, referring domains. 8.2 the top ranked keywords by traffic. 8.3 keywords in positions 4 to 20, the closest wins. 8.4 a table `Domena | Wspólne słowa kluczowe | Śr. pozycja | TOP 3 | TOP 10 | TOP 50`; rank counts exist for the first five competitors only. 8.5 the keyword ideas per seed with volume and difficulty.
 9. **Widoczność w AI**:
    - 9.1 the method in one sentence (how many prompts, written for this site, asked once on which date, in which engines), then the prompts with their topic.
@@ -307,7 +330,7 @@ A finding that was not checked gets no row.
 12. **Bezpieczeństwo**: 12.1 HTTPS active or not, the certificate's expiry date and days left, with the Certificate Transparency caveat. 12.2 the WordPress version on the site against the current one, the counts of outdated plugins and plugins closed on WordPress.org, and a table `Wtyczka | Wersja | Aktualna | Status`, at most 20 rows; a plugin "not in directory" is usually a premium plugin, not a removed one. 12.3 a table `Sprawdzenie | Wykryto` for XML-RPC, public `debug.log`, visible WordPress version and the HTTP to HTTPS redirect.
 13. **Rekomendacje według priorytetu**: the same items as `priorities`, in the same order, each with its area, action, why (the number behind it), impact and effort.
 14. **Proponowany zakres prac**: three to seven workstreams (for example technical fixes, performance and images, accessibility, security and updates, structured data, content, AI visibility). Each with what is included, which recommendations it covers, effort S/M/L, and what the client would get. When the AI check ran, propose "Monitoring widoczności w AI (co tydzień)" as its own workstream: effort S, ongoing, the same prompts checked weekly. No prices.
-15. **Metodologia i źródła danych**: audit date, market, pages crawled and crawl limit, which tools produced which sections, the samples, which lookups failed or were not checked, what the article check excludes, that visibility figures are provider estimates, and that the AI answers were checked once: the prompts are saved as a paused tracker and weekly monitoring is a separate service.
+15. **Metodologia i źródła danych**: audit date, market, pages crawled and crawl limit, which tools produced which sections, the samples, which lookups failed or were not checked, what the content check excludes and where its keyphrases come from, that visibility figures are provider estimates, and that the AI answers were checked once: the prompts are saved as a paused tracker and weekly monitoring is a separate service.
 
 ### 8. Save
 
@@ -322,5 +345,5 @@ Reply in the user's language with:
 
 - the report link (`url`) and the Markdown download link (`markdownUrl`, when saved as Markdown);
 - the verdict in one sentence and the credits the audit used;
-- the `websiteAuditId`, with one line for whoever fixes the site: `get_website_audit` with that id and `part: "details"` lists every finding with its page, element, measured value, threshold and fix, and `get_audit_issues` lists every page of one crawl issue;
+- the `websiteAuditId`, with one line for whoever fixes the site: `get_website_audit` with that id and `part: "details"` lists every finding with its page, element, measured value, threshold and fix, `part: "pages"` lists every page's heading and FAQ problems, and `get_audit_issues` lists every page of one crawl issue;
 - an offer, not an action: "Mogę dodać 5 najważniejszych priorytetów do Działań (Actions)". Only when the user says yes, call `create_action` once for each of P1 to P5, with the affected pages as targets. It is free. Do not offer it when the project is not the prospect's own project.

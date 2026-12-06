@@ -771,6 +771,13 @@
       "when": 1796478954023,
       "tag": "0109_military_tyger_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "6",
+      "when": 1796525275805,
+      "tag": "0110_tidy_mister_sinister",
+      "breakpoints": true
     }
   ]
 }

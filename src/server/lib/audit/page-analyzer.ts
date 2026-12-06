@@ -30,6 +30,9 @@ const MAX_ANCHOR_CHARS = 200;
 const CHROME_TAGS = new Set(["nav", "header", "footer", "aside"]);
 /** Elements whose text, when it ends with "?", is a question the page answers. */
 const QUESTION_TAGS = new Set(["h2", "h3", "h4", "h5", "h6", "summary", "dt"]);
+/** A heading that opens an FAQ section (English and Polish wordings). */
+const FAQ_HEADING =
+  /\bfaq\b|f\.a\.q\.?|najcz[eę][sś]ciej zadawane pytania|cz[eę]sto zadawane pytania|pytania i odpowiedzi|frequently asked questions|questions (?:and|&) answers|\bq ?& ?a\b/i;
 /**
  * Per-page caps on the extracted collections. Crawler-trap and mega-menu
  * pages can carry thousands of links/images per page, and crawled pages sit
@@ -156,6 +159,7 @@ export function analyzeHtml(
   const h1s: string[] = [];
   const headingOrder: number[] = [];
   let openH1: string[] | null = null;
+  let h1InContent = false;
 
   const images: Array<{ src: string | null; alt: string | null }> = [];
   const linksByTarget = new Map<string, PageLink>();
@@ -163,7 +167,11 @@ export function analyzeHtml(
   let chromeDepth = 0;
 
   let questionCount = 0;
-  let openQuestion: { tag: string; text: string[] } | null = null;
+  let openQuestion: { tag: string; text: string[]; inContent: boolean } | null =
+    null;
+  let faqHeading = false;
+  // Question <summary>/<dt> blocks: details/summary or dl Q&A markup.
+  let questionBlocks = 0;
 
   // Visible text: prefer text inside an explicit <body>; when the document
   // never opens one (fragments), fall back to all non-head text. Both
@@ -235,6 +243,20 @@ export function analyzeHtml(
     });
   };
 
+  const closeQuestion = () => {
+    if (!openQuestion) return;
+    const { tag, text, inContent } = openQuestion;
+    openQuestion = null;
+    const heading = text.join("").trim();
+    const isQuestion = heading.endsWith("?");
+    if (isQuestion) questionCount += 1;
+    if (tag === "summary" || tag === "dt") {
+      if (isQuestion) questionBlocks += 1;
+    } else if (inContent && FAQ_HEADING.test(heading)) {
+      faqHeading = true;
+    }
+  };
+
   const parser = new Parser(
     {
       onopentag(name, attribs) {
@@ -249,7 +271,7 @@ export function analyzeHtml(
         }
         if (CHROME_TAGS.has(name)) chromeDepth += 1;
         if (QUESTION_TAGS.has(name) && openQuestion === null) {
-          openQuestion = { tag: name, text: [] };
+          openQuestion = { tag: name, text: [], inContent: chromeDepth === 0 };
         }
         switch (name) {
           case "title":
@@ -311,7 +333,10 @@ export function analyzeHtml(
         const headingLevel = HEADING_LEVELS[name];
         if (headingLevel !== undefined) {
           headingOrder.push(headingLevel);
-          if (headingLevel === 1 && openH1 === null) openH1 = [];
+          if (headingLevel === 1 && openH1 === null) {
+            openH1 = [];
+            h1InContent = chromeDepth === 0;
+          }
         }
       },
       ontext(text) {
@@ -355,15 +380,12 @@ export function analyzeHtml(
         if (name === "body" && bodyDepth > 0) bodyDepth -= 1;
         if (name === "a") closeAnchor();
         if (CHROME_TAGS.has(name) && chromeDepth > 0) chromeDepth -= 1;
-        if (openQuestion?.tag === name) {
-          if (openQuestion.text.join("").trim().endsWith("?")) {
-            questionCount += 1;
-          }
-          openQuestion = null;
-        }
+        if (openQuestion?.tag === name) closeQuestion();
         if (name === "h1" && openH1) {
-          h1s.push(openH1.join("").trim());
+          const h1 = openH1.join("").trim();
+          h1s.push(h1);
           openH1 = null;
+          if (h1InContent && FAQ_HEADING.test(h1)) faqHeading = true;
         }
       },
     },
@@ -410,6 +432,7 @@ export function analyzeHtml(
     links: Array.from(linksByTarget.values()),
     hasStructuredData,
     jsonLdScripts,
+    hasFaqSection: faqHeading || questionBlocks >= 2,
     hreflangTags,
   };
 }

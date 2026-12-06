@@ -66,3 +66,22 @@ const CONTENT_FIXES: Record<ContentFixReason, string> = {
 export function contentFix(reason: ContentFixReason): string {
   return CONTENT_FIXES[reason];
 }
+
+/** A content-structure problem found on one page. */
+export type StructureProblem =
+  | "no_h1"
+  | "multiple_h1"
+  | "heading_skip"
+  | "no_subheadings"
+  | "faq_without_schema";
+
+export const STRUCTURE_FIXES: Record<StructureProblem, string> = {
+  no_h1: "Add one H1 that names the page's main topic.",
+  multiple_h1: "Keep one H1 and turn the other H1 headings into H2.",
+  heading_skip:
+    "Use heading levels in order (H2 under H1, H3 under H2) without skipping a level.",
+  no_subheadings:
+    "Split the text into sections with H2 headings that describe each part.",
+  faq_without_schema:
+    "Mark up the FAQ section with FAQPage structured data (JSON-LD).",
+};

@@ -105,6 +105,14 @@ export const auditPages = sqliteTable(
     hasStructuredData: integer("has_structured_data", { mode: "boolean" })
       .notNull()
       .default(false),
+    // First non-empty H1, at most 200 chars; null = the audit predates the
+    // column, no HTML was analyzed, or the page has no H1
+    h1Text: text("h1_text"),
+    // FAQ heading or question summary/dt blocks; null = the audit predates the
+    // column, or no HTML was analyzed
+    hasFaqSection: integer("has_faq_section", { mode: "boolean" }),
+    // FAQPage JSON-LD; null as above
+    hasFaqSchema: integer("has_faq_schema", { mode: "boolean" }),
     // Indexability
     isIndexable: integer("is_indexable", { mode: "boolean" })
       .notNull()

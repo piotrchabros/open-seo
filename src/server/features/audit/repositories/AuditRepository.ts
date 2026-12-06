@@ -202,6 +202,9 @@ async function insertCrawledBatch(
         ? page.links.filter((l) => l.isInternal && l.inContent).length
         : null,
       hasStructuredData: page.hasStructuredData,
+      h1Text: page.h1Text,
+      hasFaqSection: page.hasFaqSection,
+      hasFaqSchema: page.hasFaqSchema,
       isIndexable: page.isIndexable,
       fetchClass: page.fetchClass,
       crawlDepth: page.crawlDepth,

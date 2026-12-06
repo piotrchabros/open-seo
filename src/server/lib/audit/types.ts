@@ -101,6 +101,9 @@ export interface PageAnalysis {
   hasStructuredData: boolean;
   jsonLdScripts: string[];
 
+  /** An FAQ heading outside nav/header/footer/aside, or two or more question <summary>/<dt> blocks. */
+  hasFaqSection: boolean;
+
   // Hreflang
   hreflangTags: string[];
 }
@@ -179,6 +182,12 @@ export interface CrawledPageResult {
   images: Array<{ src: string | null; alt: string | null }>;
   links: PageLink[];
   hasStructuredData: boolean;
+  /** First non-empty H1, whitespace collapsed, at most 200 chars; null without HTML or without an H1. */
+  h1Text: string | null;
+  /** null when no HTML was analyzed. */
+  hasFaqSection: boolean | null;
+  /** FAQPage JSON-LD on the page; null when no HTML was analyzed. */
+  hasFaqSchema: boolean | null;
   hreflangTags: string[];
   isIndexable: boolean;
   responseTimeMs: number;

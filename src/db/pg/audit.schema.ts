@@ -108,6 +108,14 @@ export const auditPages = pgTable(
     contentLinkCount: integer("content_link_count"),
     // Structured data
     hasStructuredData: boolean("has_structured_data").notNull().default(false),
+    // First non-empty H1, at most 200 chars; null = the audit predates the
+    // column, no HTML was analyzed, or the page has no H1
+    h1Text: text("h1_text"),
+    // FAQ heading or question summary/dt blocks; null = the audit predates the
+    // column, or no HTML was analyzed
+    hasFaqSection: boolean("has_faq_section"),
+    // FAQPage JSON-LD; null as above
+    hasFaqSchema: boolean("has_faq_schema"),
     // Indexability
     isIndexable: boolean("is_indexable").notNull().default(true),
     // Indexability/canonical signals from response headers

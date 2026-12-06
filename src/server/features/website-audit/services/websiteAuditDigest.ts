@@ -1,6 +1,6 @@
 /**
  * The website audit's read side: one digest of the crawl, Lighthouse, AI
- * readiness and a checked sample of articles, sized for an agent to write a
+ * readiness and a checked sample of service and article pages, sized for an agent to write a
  * report from. Every read is scoped to the project before any page row is
  * touched.
  */
@@ -9,7 +9,6 @@ import { AuditRepository } from "@/server/features/audit/repositories/AuditRepos
 import {
   countPagesByStatusClass,
   countStructuredDataPages,
-  listArticleCandidatePages,
 } from "@/server/features/audit/repositories/auditResultsQueries";
 import { AuditResultsService } from "@/server/features/audit/services/AuditResultsService";
 import { AuditService } from "@/server/features/audit/services/AuditService";
@@ -21,29 +20,22 @@ import {
   ISSUE_SEVERITY_ORDER,
 } from "@/shared/audit-issues";
 import { AuditStatus } from "@/shared/audit-status";
-import type { RuleId } from "@/shared/article-check";
 import {
   READINESS_CHECK_LABELS,
   READINESS_CHECKS,
   type ReadinessAuditDetail,
 } from "@/types/schemas/readiness";
-import {
-  WEBSITE_AUDIT_ARTICLE_SAMPLE,
-  type CwvSummary,
-  type WebsiteAuditDigest,
+import type {
+  CwvSummary,
+  WebsiteAuditDigest,
 } from "@/types/schemas/websiteAudit";
 import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
-import {
-  checkArticleSample,
-  classifyArticlePages,
-  EXCLUDED_ARTICLE_RULES,
-} from "./articleSample";
-import { rateContentPages } from "./contentRating";
+import { summarizeContent } from "./contentSummary";
+import type { RankedKeywordRow } from "./pageKeyphrase";
 
 // Enough for the report's top-15 table without filling the agent's output cap.
 const MAX_ISSUES = 20;
 const MAX_FIXES = 12;
-const MAX_SECTIONS = 5;
 const SLOWEST_PAGES = 5;
 const severityOrder: Record<string, number> = ISSUE_SEVERITY_ORDER;
 
@@ -152,76 +144,6 @@ function summarizeReadiness(
   };
 }
 
-function sectionOf(url: string) {
-  try {
-    const first = new URL(url).pathname.split("/").filter(Boolean)[0];
-    return first ? `/${first}/` : "/";
-  } catch {
-    return "/";
-  }
-}
-
-function hostnameOf(url: string) {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return null;
-  }
-}
-
-async function summarizeContent(
-  siteAuditId: string,
-  startUrl: string,
-  language: string,
-): Promise<NonNullable<WebsiteAuditDigest["content"]>> {
-  const candidates = await listArticleCandidatePages(siteAuditId);
-  const articles = classifyArticlePages(candidates);
-  const { rated, good, average, poor } = rateContentPages(candidates);
-  const sections = new Map<string, number>();
-  for (const article of articles) {
-    const section = sectionOf(article.url);
-    sections.set(section, (sections.get(section) ?? 0) + 1);
-  }
-  // The most prominent articles first: fewest clicks from the start page.
-  const sample = sortBy(articles, (article) => article.crawlDepth ?? Infinity, [
-    (article) => article.wordCount,
-    "desc",
-  ]).slice(0, WEBSITE_AUDIT_ARTICLE_SAMPLE);
-  const checked = await checkArticleSample(
-    sample,
-    language,
-    hostnameOf(startUrl),
-  );
-
-  const issueCounts = new Map<RuleId, number>();
-  for (const article of checked) {
-    for (const rule of article.failing) {
-      issueCounts.set(rule.id, (issueCounts.get(rule.id) ?? 0) + 1);
-    }
-  }
-  return {
-    articlesDetected: articles.length,
-    sections: sortBy(
-      Array.from(sections, ([pathPrefix, pages]) => ({ pathPrefix, pages })),
-      [(section) => section.pages, "desc"],
-    ).slice(0, MAX_SECTIONS),
-    avgArticleWords:
-      articles.length > 0
-        ? Math.round(
-            articles.reduce((sum, article) => sum + article.wordCount, 0) /
-              articles.length,
-          )
-        : null,
-    checked,
-    commonIssues: sortBy(
-      Array.from(issueCounts, ([id, count]) => ({ id, articles: count })),
-      [(issue) => issue.articles, "desc"],
-    ),
-    excludedRules: EXCLUDED_ARTICLE_RULES,
-    rating: { rated, good, average, poor },
-  };
-}
-
 /** Crawl issue types, most severe and most frequent first; at most 20. */
 export function rankIssues(
   issueGroups: { issueType: string; severity: string; count: number }[],
@@ -319,6 +241,7 @@ export async function getDigest(
       websiteAuditId: string;
       security: WebsiteSecurity | null;
       errors: WebsiteAuditDigest["errors"];
+      rankedKeywords: RankedKeywordRow[];
     };
   },
 ): Promise<WebsiteAuditDigest> {
@@ -383,7 +306,12 @@ export async function getDigest(
     aiReadiness: readiness ? summarizeReadiness(readiness) : null,
     content:
       byStatus.ok > 0
-        ? await summarizeContent(siteAuditId, status.startUrl, input.language)
+        ? await summarizeContent(
+            siteAuditId,
+            status.startUrl,
+            input.language,
+            input.record?.rankedKeywords ?? [],
+          )
         : null,
   };
 }

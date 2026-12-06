@@ -13,7 +13,10 @@ import type { PageAnalysis, PageLink } from "@/server/lib/audit/types";
  * The previous cheerio implementation (minus passthrough fields), plus
  * separators around block elements so minified markup keeps word boundaries.
  */
-function analyzeHtmlWithCheerio(html: string, pageUrl: string): PageAnalysis {
+function analyzeHtmlWithCheerio(
+  html: string,
+  pageUrl: string,
+): Omit<PageAnalysis, "hasFaqSection"> {
   const $ = cheerio.load(html);
 
   const title = $("title").first().text().trim();
@@ -139,7 +142,12 @@ const PAGE_URL = "https://example.com/blog/post";
 function expectParity(html: string) {
   const streamed = analyzeHtml(html, PAGE_URL, 200, 0);
   const reference = analyzeHtmlWithCheerio(html, PAGE_URL);
-  const { javascriptShell: _javascriptShell, ...existingAnalysis } = streamed;
+  // Signals added after the DOM implementation was replaced.
+  const {
+    javascriptShell: _javascriptShell,
+    hasFaqSection: _hasFaqSection,
+    ...existingAnalysis
+  } = streamed;
   expect(existingAnalysis).toEqual(reference);
 }
 
@@ -269,6 +277,30 @@ describe("analyzeHtml content signals", () => {
       "/article": true,
       "/legal": false,
     });
+  });
+});
+
+describe("analyzeHtml FAQ section", () => {
+  it.each([
+    [
+      "an FAQ heading in the content",
+      "<main><h2>Najczęściej zadawane pytania</h2><p>Tekst.</p></main>",
+      true,
+    ],
+    [
+      "two question summary blocks",
+      "<details><summary>Is there a trial?</summary></details><details><summary>How fast is it?</summary></details>",
+      true,
+    ],
+    [
+      "an FAQ heading only in the footer",
+      "<main><h2>Pricing</h2></main><footer><h3>FAQ</h3></footer>",
+      false,
+    ],
+  ])("detects %s", (_label, body, expected) => {
+    expect(
+      analyzeHtml(`<body>${body}</body>`, PAGE_URL, 200, 0).hasFaqSection,
+    ).toBe(expected);
   });
 });
 

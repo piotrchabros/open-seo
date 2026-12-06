@@ -7,7 +7,7 @@ description: "Audit a potential client's whole website in one approved run and g
 
 The Prospect Audit Agent Skill audits a potential client's website before a sales call and writes a report you can send them.
 
-Your agent reads the site for free first, picks the pages, seed keywords, and competitors to check, and shows you the cost. After you approve it once, it crawls the site, measures Core Web Vitals, checks AI readiness and structured data, reviews a sample of articles, rates every page's content, lists accessibility and security findings, and looks up the site's organic visibility. It also writes up to 10 questions a buyer might ask and checks once whether ChatGPT, Google AI Overviews, and Google AI Mode mention the brand.
+Your agent reads the site for free first, picks the pages, seed keywords, and competitors to check, and shows you the cost. After you approve it once, it crawls the site, measures Core Web Vitals, checks AI readiness and structured data, checks up to 15 service and article pages against a focus keyphrase, rates every page's content and checks its heading structure, lists accessibility and security findings, and looks up the site's organic visibility. It also writes up to 10 questions a buyer might ask and checks once whether ChatGPT, Google AI Overviews, and Google AI Mode mention the brand.
 
 The report is written in Polish. It opens with the findings ranked from critical to low with how often each occurs, covers each area with the numbers the tools returned, ranks the fixes by priority, and proposes a scope of work as workstreams with an effort size, without prices.
 
@@ -19,7 +19,7 @@ The report is written in Polish. It opens with the findings ranked from critical
 - Show Lighthouse and Core Web Vitals results on mobile and desktop, per page, next to data from real visitors when it exists.
 - List the images that could be smaller and how much they would save.
 - Check AI readiness and structured data on the key pages.
-- Check a sample of articles for SEO and readability, and rate every crawled page's content as good, average, or poor.
+- Check up to 15 service and article pages for SEO and readability against a focus keyphrase, rate every crawled page's content as good, average, or poor, and check every page's headings, FAQ section, and FAQPage markup.
 - List contrast errors, images without alt text, and links and buttons without a name.
 - Check HTTPS and the certificate's expiry date. On a WordPress site, also check the version, outdated or closed plugins, XML-RPC, and a public debug log. These checks only read public pages.
 - Show estimated organic traffic, keywords in the top 3, 10, and 50, AI Overview citations, keywords close to the top, competitors, and keyword opportunities.
@@ -41,7 +41,7 @@ A saved report titled "Audyt strony" with 15 sections:
 4. Performance and Core Web Vitals, with results per page and the heaviest images.
 5. AI readiness.
 6. Structured data.
-7. Content and articles, with a rating for every page.
+7. Content and articles, with a rating and a heading structure check for every page.
 8. Search visibility and keywords.
 9. AI visibility: the prompts checked, mentions and citations per engine, the brand next to its competitors, cited sources, and prompts to win. Prompt Intelligence and Brand Analysis are added when they have something to show.
 10. User experience and AI-friendliness, as the agent's own assessment of the pages it read.
@@ -57,7 +57,7 @@ After saving, the agent offers to add the top five priorities to [Actions](/docs
 
 ### What the report can't tell you
 
-- The article check reads page text only, so link and image rules are not scored, and no focus keyphrase is set.
+- The content check reads page text only, so link and image rules are not scored. Each page's focus keyphrase is its top ranking keyword when the site ranks for one; otherwise it is taken from the page's main heading or title, and the report says it is an assumption.
 - Lighthouse runs on a sample of pages, so the image and accessibility lists are examples, not the whole site. Where something wasn't checked, the report says "nie sprawdzano" and doesn't count it as passing.
 - Data from real visitors comes from the Chrome UX Report. Sites with little traffic have none, and the report says so.
 - The certificate's expiry date comes from public Certificate Transparency logs. The server may be using a different certificate.

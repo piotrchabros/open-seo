@@ -1,10 +1,10 @@
 import { z } from "zod";
 import type { ReadinessCheck } from "@/types/schemas/readiness";
+import type { RuleId } from "@/shared/article-check/types";
 import type {
-  RuleColor,
-  RuleId,
-  ScoreColor,
-} from "@/shared/article-check/types";
+  CheckedContentPage,
+  ContentStructureCounts,
+} from "@/types/schemas/websiteAuditContent";
 import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
 import type { WebsiteAuditAiStart } from "@/types/schemas/websiteAuditVisibility";
 
@@ -17,6 +17,7 @@ export const WEBSITE_AUDIT_PARTS = [
   "summary",
   "details",
   "visibility",
+  "pages",
 ] as const;
 
 export type RankBuckets = {
@@ -45,8 +46,6 @@ const WEBSITE_AUDIT_MAX_PAGE_URLS = 10;
 const WEBSITE_AUDIT_MAX_SEEDS = 3;
 /** Competitor domains saved to the project for AI answer matching. */
 const WEBSITE_AUDIT_MAX_COMPETITORS = 3;
-/** Articles fetched and run through the article checker. */
-export const WEBSITE_AUDIT_ARTICLE_SAMPLE = 5;
 
 export const websiteAuditStartInputSchema = z.object({
   url: z
@@ -263,17 +262,13 @@ export type WebsiteAuditDigest = {
     /** At most 5. */
     sections: { pathPrefix: string; pages: number }[];
     avgArticleWords: number | null;
-    checked: {
-      url: string;
-      title: string | null;
-      words: number;
-      seo: ScoreColor;
-      readability: ScoreColor;
-      failing: { id: RuleId; color: RuleColor; hint: string }[];
-    }[];
-    commonIssues: { id: RuleId; articles: number }[];
+    /** At most 15 service and article pages. */
+    checked: CheckedContentPage[];
+    /** `target` is the rule's goal, given once instead of on every page. */
+    commonIssues: { id: RuleId; pages: number; target: string | null }[];
     excludedRules: RuleId[];
     rating: { rated: number; good: number; average: number; poor: number };
+    structure: ContentStructureCounts;
   } | null;
   security: WebsiteSecurity | null;
   errors: { section: string; message: string }[];

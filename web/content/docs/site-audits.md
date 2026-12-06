@@ -24,7 +24,7 @@ For a prospect or a client, your agent can run a website audit through OpenSEO's
 
 - AI readiness on up to 10 pages.
 - Organic visibility: the domain overview, keywords in the top 3, 10 and 50, backlinks, ranked keywords, search competitors and keyword ideas.
-- Article checks on up to 5 articles, and a content rating of good, average or poor for every page.
+- Content checks on up to 15 service and article pages, each against a focus keyphrase (the page's top ranking keyword, or one taken from its main heading), a structure check of every page (headings, question headings, FAQ section, FAQPage markup), and a content rating of good, average or poor for every page.
 - Core Web Vitals per page, with data from real visitors when the Chrome UX Report has it, and the images that could be smaller.
 - Accessibility findings from the Lighthouse pages: contrast errors, and links and buttons without a name. Images without alt text are counted across the whole crawl.
 - Security checks that only read public pages: HTTPS, the certificate's expiry date and, on a WordPress site, the version, outdated or closed plugins, XML-RPC and a public debug log.

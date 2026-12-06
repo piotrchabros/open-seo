@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkArticle } from "@/shared/article-check";
+import { checkArticle, headingKeyphrase } from "@/shared/article-check";
 import { baseInput } from "./fixtures/fixture";
 
 // Ten Polish keyphrases in their base form, each with five titles that use an
@@ -134,5 +134,20 @@ describe("Polish keyphrase matching", () => {
     expect(titleColor("ogród zimowy", "Przepis na sernik z rodzynkami")).toBe(
       "red",
     );
+  });
+});
+
+describe("headingKeyphrase", () => {
+  it("keeps the heading before its separator, up to the 4th content word", () => {
+    expect(
+      headingKeyphrase("Tworzenie aplikacji mobilnych | Bespokesoft", "pl"),
+    ).toBe("Tworzenie aplikacji mobilnych");
+    expect(
+      headingKeyphrase(
+        "Jak wybrać dobry hosting dla sklepu internetowego w 2026 roku?",
+        "pl",
+      ),
+    ).toBe("Jak wybrać dobry hosting dla sklepu");
+    expect(headingKeyphrase("", "pl")).toBeNull();
   });
 });

@@ -160,7 +160,15 @@ const getInputSchema = {
     .enum(WEBSITE_AUDIT_PARTS)
     .default("summary")
     .describe(
-      "summary: crawl results, top issues, Core Web Vitals medians, AI readiness, articles, security. details: per-page Core Web Vitals, images, content pages, accessibility and example pages per issue, each with a fix. visibility: organic visibility, AI answers for the generated prompts, Prompt Intelligence and Brand Analysis; state running until the AI check and brand analysis finish. Read all three for a report.",
+      "summary: crawl results, top issues, Core Web Vitals medians, AI readiness, checked service and article pages, content-structure counts, security. details: per-page Core Web Vitals, images, content pages, accessibility and example pages per issue, each with a fix. visibility: organic visibility, AI answers for the generated prompts, Prompt Intelligence and Brand Analysis; state running until the AI check and brand analysis finish. pages: every indexable page's content structure (H1 count and text, H2/H3, heading skips, question headings, FAQ section, FAQPage markup), 100 per call; pass offset=nextOffset for more. Read all four for a report.",
+    ),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "Part pages only: first row to return; use nextOffset from the previous call. Default 0.",
     ),
   siteAuditId: z
     .string()
@@ -206,6 +214,17 @@ async function readPart(
       running: `AI visibility is still being checked: ${visibility.progress ?? "in progress"} Call get_website_audit with part visibility again in a minute or two.`,
     };
   }
+  if (args.part === "pages") {
+    const pages = await WebsiteAuditService.getPages({
+      ...input,
+      offset: args.offset ?? 0,
+    });
+    return {
+      data: pages,
+      path: `/p/${args.projectId}/audit/${pages.siteAuditId}`,
+      running: `The audit is still running: ${pages.progress ?? "in progress"} Wait with get_audit_status (crawl ${pages.siteAuditId}), then call get_website_audit with part pages again.`,
+    };
+  }
   const data =
     args.part === "details"
       ? await WebsiteAuditService.getDetails(input)
@@ -219,10 +238,12 @@ async function readPart(
 
 const READY_TEXT: Record<GetArgs["part"], string> = {
   summary:
-    'Website audit summary. Also read part "details" and part "visibility". A status summary is not the deliverable: when this audit was started for a report (the prospect-audit skill), write the report now and save it with the websiteAuditId before replying.',
+    'Website audit summary. Also read part "details", part "visibility" and part "pages". A status summary is not the deliverable: when this audit was started for a report (the prospect-audit skill), write the report now and save it with the websiteAuditId before replying.',
   details: "Website audit details: per-page and per-item findings with fixes.",
   visibility:
     "Website audit visibility: organic visibility, AI answers, Prompt Intelligence and Brand Analysis. A null section has a note saying why; leave it out of the report.",
+  pages:
+    "Website audit pages: each page's content structure, problems first. Fixes are given once in fixes. When nextOffset is not null, call again with offset=nextOffset for more rows.",
 };
 
 export const getWebsiteAuditTool = {
@@ -230,13 +251,14 @@ export const getWebsiteAuditTool = {
   config: {
     title: "Get website audit",
     description:
-      "Read a stored website audit, one part at a time: summary (crawl, top issues with fixes, Lighthouse and Core Web Vitals medians, AI readiness, sampled articles, security), details (per-page findings with fixes) or visibility (organic visibility, the one-off AI answers check, Prompt Intelligence and Brand Analysis). Free: reads only what the audit stored and never starts paid work. While a part is still running it returns state running with progress and says what to wait for; call again then.",
+      "Read a stored website audit, one part at a time: summary (crawl, top issues with fixes, Lighthouse and Core Web Vitals medians, AI readiness, checked service and article pages with their focus keyphrase, content-structure counts, security), details (per-page findings with fixes), visibility (organic visibility, the one-off AI answers check, Prompt Intelligence and Brand Analysis) or pages (every page's content structure, 100 per call, paged with offset). Free: reads only what the audit stored and never starts paid work. While a part is still running it returns state running with progress and says what to wait for; call again then.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       websiteAuditId: z.string().nullable().optional(),
       siteAuditId: z.string().optional(),
       state: z.enum(["running", "ready"]),
       progress: z.string().nullable(),
+      nextOffset: z.number().nullable().optional(),
       ...optionalMetaOutputSchema,
     }),
     annotations: {

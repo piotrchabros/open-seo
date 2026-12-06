@@ -97,3 +97,25 @@ export function keyphrasesInText(
   }
   return found;
 }
+
+const HEADING_SEPARATOR = /\s[|\-–—·•]\s|:/;
+const EDGE_PUNCTUATION = /^[\p{P}\p{S}\s]+|[\p{P}\p{S}\s]+$/gu;
+const HEADING_KEYPHRASE_WORDS = 4;
+
+/** A short focus keyphrase from a heading or title: the part before the first separator, up to its 4th content word. Null when nothing is left. */
+export function headingKeyphrase(
+  text: string,
+  language: string,
+): string | null {
+  const { stopWords } = languageFor(language);
+  const kept: string[] = [];
+  let contentWords = 0;
+  for (const word of text.split(HEADING_SEPARATOR)[0].split(/\s+/)) {
+    if (contentWords >= HEADING_KEYPHRASE_WORDS) break;
+    kept.push(word);
+    const bare = word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    if (bare && !stopWords.has(bare)) contentWords++;
+  }
+  const phrase = kept.join(" ").replace(EDGE_PUNCTUATION, "");
+  return phrase || null;
+}

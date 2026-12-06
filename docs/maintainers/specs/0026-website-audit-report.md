@@ -5,8 +5,8 @@ A prospect or client audit used to be a dozen separate tool calls: crawl, speed 
 ## What a person gets
 
 - One MCP tool, `start_website_audit`, runs the whole data collection for a domain. Without a spending cap it only returns an estimate and spends nothing. With a cap (`maxCostUsd`) the call is the approval and the work starts.
-- One free MCP tool, `get_website_audit`, reads the stored audit back in three parts: `summary`, `details` and `visibility`.
-- The `prospect-audit` skill turns the three parts into a Polish report with a fixed structure and saves it with `save_report`.
+- One free MCP tool, `get_website_audit`, reads the stored audit back in four parts: `summary`, `details`, `visibility` and `pages`.
+- The `prospect-audit` skill turns the four parts into a Polish report with a fixed structure and saves it with `save_report`.
 - The AI Agent (SAM) can save, list and read reports, so the same report can be written from inside the app.
 - A report can be downloaded as Markdown.
 
@@ -40,19 +40,25 @@ The first version returned the organic data only in the start result. An agent t
 - `list_site_audits` shows the `websiteAuditId` next to each crawl that was part of a website audit. A separate listing tool was rejected: the crawl list already is the list of audits.
 - `save_report` accepts a `websiteAuditId` and links the report to the audit. The id is checked against the project before anything is saved.
 
-## Reading the audit in three parts
+## Reading the audit in four parts
 
 `get_website_audit` is free, never starts paid work, and can be called repeatedly while the audit finishes. A part that is still being collected returns a running state with its progress.
 
-- **summary**: crawl totals, the top issues with how to fix them, Lighthouse and Core Web Vitals medians, AI readiness, structured data coverage, the checked articles, content-rating counts, security, and the failed sections.
+- **summary**: crawl totals, the top issues with how to fix them, Lighthouse and Core Web Vitals medians, AI readiness, structured data coverage, the checked content sample, content-rating and content-structure counts, security, and the failed sections.
 - **details**: the long lists, described below.
 - **visibility**: the stored organic data, the AI answers, Prompt Intelligence and Brand Analysis.
+- **pages**: every indexable page's content structure, with the problems found, a hundred pages per read with an offset for the next. It is its own part because one list for every page cannot share a part with the other details under the AI Agent's tool-output limit, and a list cut to fit would hide pages without saying so.
 
 One read with everything was rejected because it is larger than the AI Agent can take from a single tool result. A separate tool per part was rejected because the parts are views of one record, and one tool with a `part` input keeps the audit a two-tool feature.
 
 Every part is capped in size. Lists are cut to their highest-value rows, such as keywords ranked by traffic, and counts are given for the whole set so the report does not present a sample as the full site.
 
-The summary detects article pages from the crawl, picks up to five, and runs the article SEO checker (see spec 0025) on their text. Checking every article was rejected: the summary would grow without bound, and five examples are enough for a report to show a pattern.
+The summary picks up to 15 pages, services and articles, and runs the article SEO checker (see spec 0025) on their text. Utility pages (contact, legal, account, tag and search pages), section listings and very short pages are left out. Pages are ranked by their organic traffic in the audit's own keyword data, then by crawl depth and length, so the pages that matter most to the business are checked first. Each page is checked against one focus keyphrase: the page's top ranking keyword when the audit's keyword data has one, otherwise a short phrase taken from its H1 or title, which the report marks as an assumption.
+
+- A keyphrase written by a model was rejected: two reads of the same audit could disagree.
+- Ranking pages by inbound internal links was rejected: the link graph is not kept after the crawl.
+- Checking every page was rejected: the summary would grow without bound and every read would fetch the whole site again.
+- Extra keyword lookups per page were rejected: a free read must not spend.
 
 ### Details an agent can fix from
 
@@ -62,6 +68,7 @@ Each finding in the details carries the page, the element or file where known, t
 - **Real-user data.** Lab results are joined with field data from the Chrome UX Report for the origin and each tested URL. This needs an optional API key. Without it the details say that field data is not configured, and the report writes "not checked" instead of implying a pass. A page with too little traffic returns "no data", which is a different answer from "not configured". PageSpeed Insights without a key was rejected: it re-runs Lighthouse on every call, which is slow, and it shares a quota with every other caller on the same network.
 - **Images.** Files that could be smaller, with their page, size and possible saving, from the Lighthouse sample. The image checks overlap (compression, modern formats, sizing), so an image is listed once with its largest saving and the total is the sum of those, not the sum of every check.
 - **Content rating for every page.** Each indexable page is rated good, average or poor from three signals: word count, headings phrased as questions, and links to other pages from the body text (links in the menu, header, footer and sidebar don't count). The signals are computed while the crawler parses the page. Fetching every page again at read time was rejected for cost, keeping all heading text for storage, and a model-written rating because the same page could get two different ratings.
+- **Content structure for every page.** H1 count, H2 and H3 counts, headings phrased as questions, an FAQ section (an FAQ heading in the body text, or question blocks such as expandable questions) and FAQPage markup, also computed while parsing. Only the text of the first H1 is kept, for the report and the keyphrase fallback. Skipped heading levels come from the crawl's own heading-order issue rather than a second copy. An audit made before these signals existed reads them as not checked, never as zero.
 - **Accessibility.** Contrast errors with the measured and required ratio, and links and buttons without an accessible name, from the Lighthouse sample. Images without alt text are counted across the whole crawl, with image addresses for the first pages. When Lighthouse did not run, the number of pages checked is zero, which the report must read as "not checked", not as "no errors".
 
 ### Links to redirecting pages

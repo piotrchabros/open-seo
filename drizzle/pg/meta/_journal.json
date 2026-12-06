@@ -617,6 +617,13 @@
       "when": 1796478958166,
       "tag": "0087_pale_dazzler",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "7",
+      "when": 1796525279628,
+      "tag": "0088_awesome_zeigeist",
+      "breakpoints": true
     }
   ]
 }

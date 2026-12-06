@@ -1,6 +1,7 @@
 import { recordToStartData } from "@/server/features/website-audit/repositories/websiteAuditRecord";
 import { getDigestDetails } from "@/server/features/website-audit/services/websiteAuditDetails";
 import { getDigest } from "@/server/features/website-audit/services/websiteAuditDigest";
+import { getPagesPart } from "@/server/features/website-audit/services/websiteAuditPages";
 import {
   estimateWebsiteAudit,
   startWebsiteAudit,
@@ -42,17 +43,27 @@ export const WebsiteAuditService = {
   async getDigest(input: ReadInput & { language: string }) {
     const { record, ...ids } = await resolveWebsiteAuditIds(input);
     if (!record) return getDigest({ ...input, ...ids });
-    const { security, errors } = recordToStartData(record);
+    const { security, errors, visibility } = recordToStartData(record);
     return getDigest({
       ...input,
       ...ids,
-      record: { websiteAuditId: record.id, security, errors },
+      record: {
+        websiteAuditId: record.id,
+        security,
+        errors,
+        rankedKeywords: visibility.rankedKeywords ?? [],
+      },
     });
   },
   async getDetails(input: ReadInput) {
     const { siteAuditId, readinessAuditId } =
       await resolveWebsiteAuditIds(input);
     return getDigestDetails({ ...input, siteAuditId, readinessAuditId });
+  },
+  async getPages(input: ReadInput & { offset: number }) {
+    const { siteAuditId, readinessAuditId } =
+      await resolveWebsiteAuditIds(input);
+    return getPagesPart({ ...input, siteAuditId, readinessAuditId });
   },
   getVisibility: getVisibilityPart,
 } as const;
