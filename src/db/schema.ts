@@ -196,6 +196,7 @@ export const {
   projectKeyPages,
   projectResearchLog,
   reports,
+  reportCrmDeliveries,
   reportTemplates,
   audits,
   auditPages,

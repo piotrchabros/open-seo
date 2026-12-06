@@ -29,6 +29,7 @@ export const SAM_APPROVAL_TOOLS = [
   "suggest_article_titles",
   "start_website_audit",
   "save_report",
+  "send_report_to_crm",
 ] as const;
 
 export const samToolApprovalSchema = z.object({

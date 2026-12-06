@@ -53,6 +53,20 @@ Each project holds up to 10 templates. Your agent follows a template when you na
 
 Editing or deleting a template doesn't change reports already written from it. Templates belong to one project; to reuse one elsewhere, ask your agent to copy it to the other project.
 
+## Send a report to your CRM
+
+If your company connects a CRM to this OpenSEO instance, a report saved as Markdown has a **Send to CRM** button. If you don't see it, your instance isn't connected to a CRM, or the report is an HTML report.
+
+1. Open the report and select **Send to CRM**.
+2. Paste a link to a deal, lead, contact, or account from your CRM. It must be a link on your CRM's own site.
+3. Select **Send**.
+
+The CRM keeps the report with that record and makes a PDF. When the send works, the report page shows a "Sent to CRM" line with a link to the document in the CRM. Sending the same report to the same record again adds a new version of the document, not a copy. If a send fails, the dialog shows the CRM's message and nothing is saved, so you can fix the link and try again.
+
+The report's language comes from its front matter, then your project's language, then Polish.
+
+You can also ask the [AI Agent](/docs/actions#ai-agent) to "send this report to the CRM". It asks for the link if you haven't given one, then shows an approval card with the report title and the link. Nothing is sent until you approve. Sending uses no credits.
+
 ## Credits
 
 Saving, reading, sharing, and exporting reports use no credits. The research that goes into a report, such as keyword data or a rendered audit, uses credits as usual.
@@ -60,6 +74,8 @@ Saving, reading, sharing, and exporting reports use no credits. The research tha
 ## Self-hosting
 
 Public links work on self-hosted instances that use OpenSEO accounts (password sign-in, the default). Behind Cloudflare Access or with sign-in turned off, there's no **Share** button, and **Export** is the main action. The live map in a Local SEO rank grid needs `GOOGLE_MAPS_API_KEY`; without it, the grid shows as a static drawing.
+
+Sending reports to a CRM is off until you set two variables: `CRM_AUDIT_ENDPOINT`, the HTTPS address your CRM gives you for receiving reports, and `CRM_OPENSEO_TOKEN`, the access token for it. Set both and the **Send to CRM** button appears. Pasted links must be on the same site as `CRM_AUDIT_ENDPOINT`.
 
 ## Related
 

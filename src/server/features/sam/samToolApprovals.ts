@@ -55,6 +55,7 @@ import {
 } from "./samRankApprovals";
 import {
   describeReportReplace,
+  describeCrmSend,
   describeWebsiteAudit,
 } from "./samReportApprovals";
 
@@ -112,6 +113,8 @@ export async function describeToolApproval(
       return describeWebsiteAudit(args);
     case "save_report":
       return describeReportReplace(args);
+    case "send_report_to_crm":
+      return describeCrmSend(args);
   }
 }
 

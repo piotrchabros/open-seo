@@ -138,6 +138,9 @@ declare namespace Cloudflare {
     OPENROUTER_MODEL?: string;
     // Optional Chrome UX Report API key: real-user data in website audits.
     CRUX_API_KEY?: string;
+    // Optional CRM report delivery: https endpoint and bearer token (both needed).
+    CRM_AUDIT_ENDPOINT?: string;
+    CRM_OPENSEO_TOKEN?: string;
   }
 }
 

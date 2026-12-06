@@ -89,3 +89,44 @@ export const reports = sqliteTable(
     uniqueIndex("reports_share_token_idx").on(table.shareToken),
   ],
 );
+
+// One row per successful send of a report to the CRM. The CRM upserts by
+// (target, report), so repeated sends update one CRM document and `version`
+// carries the CRM's counter. Enumerated text columns are validated in the app.
+export const reportCrmDeliveries = sqliteTable(
+  "report_crm_deliveries",
+  {
+    // Doubles as the delivery id and the CRM Idempotency-Key.
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    reportId: text("report_id")
+      .notNull()
+      .references(() => reports.id, { onDelete: "cascade" }),
+    // "report_page" | "ai_agent"
+    via: text("via").notNull(),
+    targetUrl: text("target_url").notNull(),
+    // "deal" | "lead" | "contact" | "account"
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id").notNull(),
+    crmDocumentId: text("crm_document_id").notNull(),
+    crmUrl: text("crm_url").notNull(),
+    version: integer("version").notNull(),
+    // "pending" | "ready" | "failed"
+    pdfStatus: text("pdf_status").notNull(),
+    pdfUrl: text("pdf_url"),
+    // No FK, mirroring reports.created_by_user_id (GDPR re-attribution).
+    createdByUserId: text("created_by_user_id").notNull(),
+    createdAt: text("created_at")
+      .notNull()
+      .default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  },
+  (table) => [
+    index("report_crm_deliveries_report_idx").on(
+      table.projectId,
+      table.reportId,
+      table.createdAt,
+    ),
+  ],
+);

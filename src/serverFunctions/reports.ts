@@ -1,9 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { omit } from "remeda";
 import { z } from "zod";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
+import { ReportCrmService } from "@/server/features/reports/services/ReportCrmService";
 import { ReportService } from "@/server/features/reports/services/ReportService";
 import { ReportTemplateService } from "@/server/features/reports/services/ReportTemplateService";
+import { getPublicOrigin } from "@/server/mcp/public-origin";
 import { requireProjectContext } from "@/serverFunctions/middleware";
 import {
   REPORT_APP_LIST_LIMIT,
@@ -134,3 +137,37 @@ export const deleteReport = createServerFn({ method: "POST" })
     await ReportService.deleteReport(context.projectId, data.reportId);
     return { reportId: data.reportId };
   });
+
+const sendReportToCrmSchema = reportRefSchema.extend({
+  crmUrl: z.string().trim().min(1).max(2000),
+});
+
+/**
+ * Sends the report to the company CRM. Expected CRM refusals come back as
+ * `{ ok: false }` for the dialog to show; setup and input problems throw.
+ */
+export const sendReportToCrm = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(sendReportToCrmSchema)
+  .handler(async ({ data, context }) =>
+    ReportCrmService.sendReportToCrm({
+      projectId: context.projectId,
+      projectDomain: context.project.domain,
+      projectLanguageCode: context.project.languageCode,
+      reportId: data.reportId,
+      crmUrl: data.crmUrl,
+      via: "report_page",
+      userId: context.userId,
+      userEmail: context.userEmail,
+      organizationId: context.organizationId,
+      baseUrl: getPublicOrigin(getRequest()),
+    }),
+  );
+
+/** Whether a CRM is connected (origin only, no secrets) and the latest delivery. */
+export const getReportCrmStatus = createServerFn({ method: "POST" })
+  .middleware(requireProjectContext)
+  .validator(reportRefSchema)
+  .handler(async ({ data, context }) =>
+    ReportCrmService.getReportCrmStatus(context.projectId, data.reportId),
+  );

@@ -133,6 +133,7 @@ import {
   listReportsTool,
 } from "@/server/mcp/tools/report-tools";
 import { saveMarkdownReportTool } from "@/server/mcp/tools/report-markdown-tools";
+import { sendReportToCrmTool } from "@/server/mcp/tools/report-crm-tools";
 import {
   adaptMcpTool,
   type McpToolDefinition,
@@ -236,6 +237,8 @@ export function buildSamMcpTools(
   authContext: ToolAuthContext,
   project: { id: string; domain: string | null },
   turnId?: string,
+  // Set only when the CRM integration is configured; without it the tool is absent.
+  crm: { crmOrigin?: string } = {},
 ): ToolSet {
   const projectId = project.id;
   const toolContext: ToolContext = {
@@ -402,6 +405,13 @@ export function buildSamMcpTools(
     get_report: adaptTool(getReportTool, { bound: { includeHtml: false } }),
     // Markdown only: the server renders the HTML.
     save_report: adaptTool(saveMarkdownReportTool),
+    ...(crm.crmOrigin
+      ? {
+          send_report_to_crm: adaptTool(sendReportToCrmTool, {
+            note: `CRM links start with ${crm.crmOrigin}/.`,
+          }),
+        }
+      : {}),
     run_ai_readiness_audit: adaptTool(runAiReadinessAuditTool),
     get_ai_readiness_audit: adaptTool(getAiReadinessAuditTool),
     check_schema_markup: adaptTool(checkSchemaMarkupTool),

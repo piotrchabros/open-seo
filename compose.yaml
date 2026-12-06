@@ -35,6 +35,9 @@ services:
       - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
       # Optional: real-user Core Web Vitals (Chrome UX Report) in website audits.
       - CRUX_API_KEY=${CRUX_API_KEY:-}
+      # Optional: send saved reports to your CRM (both required).
+      - CRM_AUDIT_ENDPOINT=${CRM_AUDIT_ENDPOINT:-}
+      - CRM_OPENSEO_TOKEN=${CRM_OPENSEO_TOKEN:-}
       - VITE_SHOW_DEVTOOLS=false
     ports:
       - "127.0.0.1:${PORT:-3001}:${PORT:-3001}"

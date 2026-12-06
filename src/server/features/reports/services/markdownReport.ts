@@ -1,4 +1,6 @@
 import { marked } from "marked";
+import { parse as parseYaml } from "yaml";
+import { z } from "zod";
 import seoReportSkill from "../../../../../.agents/skills/seo-report/SKILL.md?raw";
 
 // A Markdown save becomes an ordinary stored report: the server renders it into
@@ -21,7 +23,25 @@ if (!STARTER_STYLE) {
 
 // Machine-readable YAML front matter is for the downloaded source; rendered, it
 // would print as a run-on paragraph at the top of the report.
-const FRONT_MATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
+const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+
+const frontMatterSchema = z.record(z.string(), z.unknown());
+
+/** The leading YAML front matter as a plain object; null when absent, invalid or not a mapping. */
+export function parseReportFrontMatter(
+  markdown: string,
+): Record<string, unknown> | null {
+  const block = FRONT_MATTER.exec(markdown)?.[1];
+  if (block === undefined) return null;
+  let parsed: unknown;
+  try {
+    parsed = parseYaml(block);
+  } catch {
+    return null;
+  }
+  const result = frontMatterSchema.safeParse(parsed);
+  return result.success ? result.data : null;
+}
 
 // The starter CSS is sized for the template's layout: a padded header holding
 // a display title above a narrow column. A Markdown report has no header, so

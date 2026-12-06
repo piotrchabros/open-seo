@@ -55,7 +55,9 @@ function buildTool(outputs: unknown[]) {
 
 const callOptions = { toolCallId: "t", messages: [] };
 
-const buildTools = () =>
+const buildTools = (
+  options: { crmOrigin?: string } = { crmOrigin: "https://crm.example.com" },
+) =>
   buildSamMcpTools(
     {
       userId: "user",
@@ -67,6 +69,8 @@ const buildTools = () =>
       scopes: [],
     },
     { id: "project", domain: "example.com" },
+    undefined,
+    options,
   );
 
 afterEach(() => {
@@ -271,6 +275,7 @@ const APPROVAL = [
   "suggest_article_titles",
   "start_website_audit",
   "save_report",
+  "send_report_to_crm",
 ];
 
 describe("approval", () => {
@@ -297,6 +302,10 @@ describe("approval", () => {
         asking.push(name);
     }
     expect(new Set(asking)).toEqual(new Set(APPROVAL));
+  });
+
+  it("leaves out send_report_to_crm when no CRM is configured", () => {
+    expect(buildTools({})).not.toHaveProperty("send_report_to_crm");
   });
 
   it.each([

@@ -171,6 +171,21 @@ export default {
         },
       ],
     },
+    // Without both, "Send to CRM" is hidden.
+    crm: {
+      name: "CRM report delivery",
+      why: "Sends saved Markdown reports to your CRM.",
+      secrets: [
+        {
+          name: "CRM_AUDIT_ENDPOINT",
+          how: "The https URL of your CRM's audit-report endpoint.",
+        },
+        {
+          name: "CRM_OPENSEO_TOKEN",
+          how: "The bearer token your CRM issued for OpenSEO.",
+        },
+      ],
+    },
     // Without it the default in src/server/lib/openrouter.ts is used.
     model: {
       name: "OpenRouter model",

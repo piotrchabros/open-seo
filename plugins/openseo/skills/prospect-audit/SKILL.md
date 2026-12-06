@@ -35,6 +35,7 @@ The project-context tools are free and shared with the app and other agents.
 - `get_audit_issues` with the `siteAuditId`: the full, paged list of pages for one issue type. Free.
 - `list_reports`, `save_report`, `get_report`. The AI Agent saves Markdown; MCP clients save HTML through the `seo-report` skill.
 - `create_action`: only after the report is saved and the user says yes (step 9).
+- `send_report_to_crm` (AI Agent only, when the tool is listed): only after the report is saved and the user gives the CRM link (step 9).
 
 Never call `set_ai_visibility_schedule`, `run_ai_visibility_check` or `run_brand_analysis` in this skill. The audit already ran the one check and the brand analysis inside its single approval; weekly monitoring is a separate decision for the user.
 
@@ -347,3 +348,4 @@ Reply in the user's language with:
 - the verdict in one sentence and the credits the audit used;
 - the `websiteAuditId`, with one line for whoever fixes the site: `get_website_audit` with that id and `part: "details"` lists every finding with its page, element, measured value, threshold and fix, `part: "pages"` lists every page's heading and FAQ problems, and `get_audit_issues` lists every page of one crawl issue;
 - an offer, not an action: "Mogę dodać 5 najważniejszych priorytetów do Działań (Actions)". Only when the user says yes, call `create_action` once for each of P1 to P5, with the affected pages as targets. It is free. Do not offer it when the project is not the prospect's own project.
+- when `send_report_to_crm` is in your tools, a second offer: "Mogę wysłać raport do CRM — podaj link do deala, leada, kontaktu lub firmy." Call it only with a link the user gave in this conversation; never guess or reuse one. The approval card is the confirmation.

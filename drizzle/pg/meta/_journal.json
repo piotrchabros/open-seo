@@ -624,6 +624,13 @@
       "when": 1796525279628,
       "tag": "0088_awesome_zeigeist",
       "breakpoints": true
+    },
+    {
+      "idx": 89,
+      "version": "7",
+      "when": 1796527506052,
+      "tag": "0089_neat_namorita",
+      "breakpoints": true
     }
   ]
 }

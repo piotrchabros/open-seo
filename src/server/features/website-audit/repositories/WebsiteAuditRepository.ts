@@ -269,6 +269,25 @@ export const WebsiteAuditRepository = {
     );
   },
 
+  /** The site of the newest audit linked to this report, project-scoped. */
+  async findSiteByReport(
+    projectId: string,
+    reportId: string,
+  ): Promise<{ url: string; host: string } | null> {
+    const [row] = await db
+      .select({ url: websiteAudits.url, host: websiteAudits.host })
+      .from(websiteAudits)
+      .where(
+        and(
+          eq(websiteAudits.projectId, projectId),
+          eq(websiteAudits.reportId, reportId),
+        ),
+      )
+      .orderBy(desc(websiteAudits.createdAt))
+      .limit(1);
+    return row ?? null;
+  },
+
   /** False when the audit or the report is not in this project. */
   async linkReport(
     projectId: string,
