@@ -28,6 +28,11 @@
       "binding": "GROWTH_JOB_WORKFLOW",
       "name": "growth-job-workflow",
       "class_name": "GrowthJobWorkflow"
+    },
+    {
+      "binding": "MONITOR_RUN_WORKFLOW",
+      "name": "monitor-run-workflow",
+      "class_name": "MonitorRunWorkflow"
     }
   ],
   "durable_objects": {

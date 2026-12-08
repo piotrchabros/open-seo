@@ -1,5 +1,6 @@
 import {
   Activity,
+  BellRing,
   BookOpen,
   Bookmark,
   Braces,
@@ -40,6 +41,11 @@ const projectNavItems = [
     to: "/p/$projectId/actions" as const,
     label: "Actions",
     icon: ListTodo,
+  },
+  {
+    to: "/p/$projectId/monitoring" as const,
+    label: "Monitoring",
+    icon: BellRing,
   },
   {
     to: "/p/$projectId/keywords" as const,
@@ -198,6 +204,7 @@ export function getProjectNavGroups(projectId: string) {
       items: [
         byPath("/p/$projectId"),
         byPath("/p/$projectId/actions"),
+        byPath("/p/$projectId/monitoring"),
         byPath("/p/$projectId/sam"),
       ],
     },

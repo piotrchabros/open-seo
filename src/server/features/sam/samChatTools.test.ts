@@ -226,6 +226,10 @@ const FREE = [
   "get_website_audit",
   "list_reports",
   "get_report",
+  "get_monitoring_summary",
+  "list_monitoring_incidents",
+  "get_monitoring_incident",
+  "get_backlink_changes",
 ];
 
 // Paid per call, small enough to run without asking.
@@ -276,6 +280,8 @@ const APPROVAL = [
   "start_website_audit",
   "save_report",
   "send_report_to_crm",
+  "update_monitoring_incident",
+  "create_action_from_incident",
 ];
 
 describe("approval", () => {

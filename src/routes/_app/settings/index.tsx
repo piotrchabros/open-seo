@@ -10,6 +10,7 @@ import { ImportFromSelfHosted } from "@/client/features/every-app/ImportFromSelf
 import { MoveToEveryAppSettings } from "@/client/features/every-app/MoveToEveryAppSettings";
 import { DeleteAccountSettings } from "@/client/features/settings/DeleteAccountSettings";
 import { McpConnectionsSettings } from "@/client/features/settings/McpConnectionsSettings";
+import { NotificationSettings } from "@/client/features/monitoring/settings/NotificationSettings";
 import { PrivacySettings } from "@/client/features/settings/PrivacySettings";
 import {
   isEveryAppClientAuthMode,
@@ -37,6 +38,8 @@ function PersonalSettings() {
         </div>
         <DistanceUnitSetting />
       </section>
+
+      <NotificationSettings />
 
       {isEveryAppClientAuthMode() ? <EveryAppSettings /> : null}
 

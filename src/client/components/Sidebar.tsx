@@ -5,6 +5,7 @@ import { useState, type ComponentType } from "react";
 import { toast } from "sonner";
 import { cn } from "cn";
 import {
+  Activity,
   ArrowLeftRight,
   Check,
   ChevronLeft,
@@ -21,6 +22,7 @@ import {
   connectNavGroup,
   getProjectNavGroups,
 } from "@/client/navigation/items";
+import { NotificationBell } from "@/client/features/monitoring/NotificationBell";
 import { ProjectSwitcher } from "@/client/features/projects/ProjectSwitcher";
 import {
   SamChatListSkeleton,
@@ -279,6 +281,15 @@ function AccountFooter({ ready }: { ready: boolean }) {
   return (
     <UiSidebarFooter className="gap-0 border-t border-sidebar-border pb-safe">
       <SidebarMenu>
+        <SidebarMenuItem>
+          <NotificationBell
+            ready={ready}
+            triggerClassName={cn(
+              "flex h-8 w-full items-center gap-2 rounded-md px-2 text-sm",
+              navButtonClass,
+            )}
+          />
+        </SidebarMenuItem>
         <SidebarNavLink
           icon={CircleHelp}
           label="Help & Community"
@@ -337,6 +348,18 @@ function AccountFooter({ ready }: { ready: boolean }) {
                     <DropdownMenuSeparator />
                   </>
                 ) : null}
+                <DropdownMenuItem
+                  render={
+                    <Link
+                      to="/monitoring"
+                      search={{ sort: "critical" }}
+                      onClick={() => setOpenMobile(false)}
+                    />
+                  }
+                >
+                  <Activity className="size-4" />
+                  Monitoring
+                </DropdownMenuItem>
                 <DropdownMenuItem
                   render={
                     <Link to="/settings" onClick={() => setOpenMobile(false)} />

@@ -29,6 +29,7 @@ import { resolveSignInHostedOrganization } from "@/server/auth/default-hosted-or
 import { onInvitationAccepted } from "@/server/auth/invited-member";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { GoogleAccountService } from "@/server/features/google/GoogleAccountService";
+import { onMonitoringMemberRemoved } from "@/server/features/monitoring/services/memberRemoval";
 import { assertStandaloneSignUpOpen } from "@/server/standalone/sign-up";
 import {
   assertChatGptSignInOffered,
@@ -165,6 +166,10 @@ function createAuth() {
                 await GoogleAccountService.disconnectMember(
                   removedMember.userId,
                   removedMember.organizationId,
+                );
+                await onMonitoringMemberRemoved(
+                  removedMember.organizationId,
+                  removedMember.userId,
                 );
               },
               afterAcceptInvitation: async ({ member: acceptedMember }) => {
@@ -365,11 +370,16 @@ function createAuth() {
         }
         if (ctx.path === "/organization/leave") {
           const left = leftMemberSchema.safeParse(ctx.context.returned);
-          if (left.success)
+          if (left.success) {
             await GoogleAccountService.disconnectMember(
               left.data.userId,
               left.data.organizationId,
             );
+            await onMonitoringMemberRemoved(
+              left.data.organizationId,
+              left.data.userId,
+            );
+          }
           return;
         }
         // Marked when the user creates an MCP API key, the API-key counterpart

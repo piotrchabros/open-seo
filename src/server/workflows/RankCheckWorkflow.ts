@@ -12,6 +12,7 @@ import {
 } from "@/server/billing/subscription";
 import { RankTrackingRepository } from "@/server/features/rank-tracking/repositories/RankTrackingRepository";
 import { failRunIfActive } from "@/server/features/rank-tracking/services/rankCheckRunGuards";
+import { onRankRunCompleted } from "@/server/features/monitoring/services/rankingsMonitor";
 import { runQueuedCheck } from "@/server/workflows/rankCheckPaths";
 import {
   READ_WINDOW_MS,
@@ -438,6 +439,18 @@ export class RankCheckWorkflow extends WorkflowEntrypoint<
           batchError,
         }),
       );
+
+      // Monitoring evaluates the finished run; its failure never fails the
+      // rank check.
+      try {
+        await pgStep(step, "monitoring", FREE_STEP, () =>
+          onRankRunCompleted(runId),
+        );
+      } catch (error) {
+        console.error(
+          `[rank-check] ${runId} monitoring evaluation failed: ${describeError(error)}`,
+        );
+      }
     } catch (error) {
       // Cloudflare resets the Workflow's Durable Object on a deploy or its own
       // restarts. The engine replays the run from its last finished step and

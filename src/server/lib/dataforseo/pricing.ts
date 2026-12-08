@@ -93,8 +93,8 @@ const LABS_ROW_USD = 0.00012;
 const GOOGLE_ADS_LIVE_TASK_USD = 0.09;
 
 // Backlinks API, uniform across endpoints (dataforseo.com/pricing/backlinks/backlinks).
-const BACKLINKS_TASK_USD = 0.024;
-const BACKLINKS_ROW_USD = 0.000036;
+export const BACKLINKS_TASK_USD = 0.024;
+export const BACKLINKS_ROW_USD = 0.000036;
 
 // Business Data (dataforseo.com/pricing/business-data/*). Task-queue posts
 // run at priority 2 (business.ts TASK_PRIORITY_HIGH), which doubles the
@@ -115,7 +115,7 @@ const UPDATES_PRIORITY_PER_10_USD = 0.0015;
 
 // OnPage Lighthouse, live (dataforseo.com/pricing/on-page/lighthouse-api);
 // fixtures show $0.00425 billed.
-const LIGHTHOUSE_LIVE_USD = 0.005;
+export const LIGHTHOUSE_LIVE_USD = 0.005;
 
 // AI Optimization (dataforseo.com/pricing/ai-optimization/llm-mentions):
 // $0.1 per request + $0.001 per row on every llm_mentions endpoint.

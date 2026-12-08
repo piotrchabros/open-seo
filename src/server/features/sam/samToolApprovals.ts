@@ -54,6 +54,10 @@ import {
   describeRankTracker,
 } from "./samRankApprovals";
 import {
+  describeIncidentAction,
+  describeIncidentUpdate,
+} from "./samMonitoringApprovals";
+import {
   describeReportReplace,
   describeCrmSend,
   describeWebsiteAudit,
@@ -115,6 +119,10 @@ export async function describeToolApproval(
       return describeReportReplace(args);
     case "send_report_to_crm":
       return describeCrmSend(args);
+    case "update_monitoring_incident":
+      return describeIncidentUpdate(args);
+    case "create_action_from_incident":
+      return describeIncidentAction(args);
   }
 }
 

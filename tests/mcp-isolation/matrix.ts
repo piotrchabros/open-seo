@@ -75,6 +75,21 @@ export function foreignProjectCalls(b: Tenant, seeded: SeededData): ToolCall[] {
     },
     { name: "export_ai_visibility_data", arguments: { projectId } },
     { name: "get_audit_status", arguments: { projectId } },
+    { name: "get_monitoring_summary", arguments: { projectId } },
+    { name: "list_monitoring_incidents", arguments: { projectId } },
+    {
+      name: "get_monitoring_incident",
+      arguments: { projectId, incidentId: INTRUDER },
+    },
+    { name: "get_backlink_changes", arguments: { projectId } },
+    {
+      name: "update_monitoring_incident",
+      arguments: { projectId, incidentId: INTRUDER, status: "resolved" },
+    },
+    {
+      name: "create_action_from_incident",
+      arguments: { projectId, incidentId: INTRUDER },
+    },
   ];
 }
 

@@ -40,17 +40,21 @@ async function sendLoopsTransactionalEmail({
   email,
   transactionalId,
   dataVariables,
+  idempotencyKey,
 }: {
   apiKey: string;
   email: string;
   transactionalId: string;
   dataVariables: Record<string, string>;
+  /** Loops drops a repeat with the same key for 24 hours. */
+  idempotencyKey?: string;
 }) {
   const response = await fetch(LOOPS_TRANSACTIONAL_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${apiKey}`,
+      ...(idempotencyKey && { "Idempotency-Key": idempotencyKey }),
     },
     body: JSON.stringify({
       transactionalId,
@@ -241,4 +245,60 @@ export async function sendAccountDeletionScheduledEmail({
     transactionalId: getRequiredEnv("LOOPS_TRANSACTIONAL_ACCOUNT_DELETION_ID"),
     dataVariables: { deletionDate },
   });
+}
+
+/**
+ * Monitoring alert emails need Loops, their template, and the app's public
+ * URL for the links back in (FR-061).
+ */
+function monitoringEmailConfig() {
+  const apiKey = getOptionalEnv("LOOPS_API_KEY");
+  const templateId = getOptionalEnv("LOOPS_TRANSACTIONAL_MONITORING_ALERT_ID");
+  const baseUrl = getOptionalEnv("BETTER_AUTH_URL");
+  return apiKey && templateId && baseUrl
+    ? { apiKey, templateId, baseUrl }
+    : null;
+}
+
+export function isMonitoringEmailAvailable() {
+  return monitoringEmailConfig() !== null;
+}
+
+/**
+ * One email for a group of incidents. Titles and summaries are plain text
+ * the template renders escaped; links point back into the app.
+ */
+export async function sendMonitoringAlertEmail({
+  email,
+  subject,
+  projectName,
+  summary,
+  appPath,
+  idempotencyKey,
+}: {
+  email: string;
+  subject: string;
+  projectName: string;
+  summary: string;
+  /** A signed-in app route; links never carry tokens (FR-101). */
+  appPath: string;
+  idempotencyKey: string;
+}) {
+  const config = monitoringEmailConfig();
+  if (!config) return false;
+  const alertsUrl = new URL(appPath, config.baseUrl).toString();
+  await sendLoopsTransactionalEmail({
+    apiKey: config.apiKey,
+    email,
+    transactionalId: config.templateId,
+    idempotencyKey,
+    dataVariables: {
+      appName: "OpenSEO",
+      subject,
+      projectName,
+      summary,
+      alertsUrl,
+    },
+  });
+  return true;
 }

@@ -27,6 +27,10 @@ export const ERROR_CODES = [
   "SUBREQUEST_LIMIT",
   "ARTICLE_SHORTENED",
   "CONFLICT",
+  "ESTIMATE_STALE",
+  "PROJECT_LIMIT_EXCEEDED",
+  "MONITOR_SOURCE_UNAVAILABLE",
+  "INVALID_ASSIGNEE",
   "INTERNAL_ERROR",
 ] as const;
 
@@ -61,6 +65,11 @@ const NON_REPORTABLE_ERROR_CODES = new Set<ErrorCode>([
   "UPSTREAM_UNAVAILABLE",
   // The optimize result cut too much of the user's text and was not saved.
   "ARTICLE_SHORTENED",
+  // Monitoring setup refusals the form explains to the user.
+  "ESTIMATE_STALE",
+  "PROJECT_LIMIT_EXCEEDED",
+  "MONITOR_SOURCE_UNAVAILABLE",
+  "INVALID_ASSIGNEE",
 ]);
 
 export function isErrorCode(value: string): value is ErrorCode {

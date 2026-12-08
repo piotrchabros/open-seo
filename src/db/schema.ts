@@ -29,6 +29,7 @@ import * as sqliteContentPlan from "./content-plan.schema";
 import * as sqliteCitedPages from "./cited-pages.schema";
 import * as sqliteGrowthAnalysis from "./growth-analysis.schema";
 import * as sqliteWebsiteAudit from "./website-audit.schema";
+import * as sqliteMonitoring from "./monitoring.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -59,6 +60,7 @@ import * as pgContentPlan from "./pg/content-plan.schema";
 import * as pgCitedPages from "./pg/cited-pages.schema";
 import * as pgGrowthAnalysis from "./pg/growth-analysis.schema";
 import * as pgWebsiteAudit from "./pg/website-audit.schema";
+import * as pgMonitoring from "./pg/monitoring.schema";
 
 // Canonical schema barrel. Repositories import their tables from here and the
 // provider-aware `db` from "@/db", so each repository is written ONCE for both
@@ -99,7 +101,8 @@ type AppSchema = typeof sqliteApp &
   typeof sqliteContentPlan &
   typeof sqliteCitedPages &
   typeof sqliteGrowthAnalysis &
-  typeof sqliteWebsiteAudit;
+  typeof sqliteWebsiteAudit &
+  typeof sqliteMonitoring;
 
 const runtimeSchema =
   getDatabaseProvider() === "postgres"
@@ -134,6 +137,7 @@ const runtimeSchema =
         ...pgCitedPages,
         ...pgGrowthAnalysis,
         ...pgWebsiteAudit,
+        ...pgMonitoring,
       }
     : {
         ...sqliteApp,
@@ -166,6 +170,7 @@ const runtimeSchema =
         ...sqliteCitedPages,
         ...sqliteGrowthAnalysis,
         ...sqliteWebsiteAudit,
+        ...sqliteMonitoring,
       };
 
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- guarded by schema-parity.test.ts
@@ -295,4 +300,22 @@ export const {
   websiteAuditCompetitors,
   websiteAuditPlugins,
   websiteAuditErrors,
+  monitoringProfiles,
+  monitorSchedules,
+  monitoredAssets,
+  projectResponsibleMembers,
+  monitoringSubscriptions,
+  monitoringNotificationPreferences,
+  thresholdRules,
+  monitorRuns,
+  metricSnapshots,
+  monitoredBacklinkDomains,
+  monitoredBacklinks,
+  backlinkChanges,
+  alertIncidents,
+  incidentEvidence,
+  incidentEvents,
+  monitoringNotifications,
+  monitoringNotificationIncidents,
+  monitoringHealthScores,
 } = schema;

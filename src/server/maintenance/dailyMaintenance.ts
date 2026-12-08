@@ -1,6 +1,8 @@
 import { purgeExpiredAllowanceClaims } from "@/server/billing/allowances";
 import { startDueImpactCaptures } from "@/server/features/growth-actions/services/impactCapture";
 import { syncDueActions } from "@/server/features/growth-actions/services/syncActions";
+import { purgeMonitoringHistory } from "@/server/features/monitoring/services/retention";
+import { sendWeeklyMonitoringDigest } from "@/server/features/monitoring/services/weeklyDigest";
 import { KnowledgeService } from "@/server/features/knowledge/services/KnowledgeService";
 import { TrafficService } from "@/server/features/traffic/services/TrafficService";
 import { refreshBotIpRanges } from "@/server/lib/bot-verification";
@@ -16,6 +18,8 @@ const JOBS: ReadonlyArray<readonly [string, () => Promise<unknown>]> = [
   ["knowledge trash purge", KnowledgeService.purgeTrash],
   ["growth actions sync", syncDueActions],
   ["impact capture", startDueImpactCaptures],
+  ["monitoring history purge", () => purgeMonitoringHistory()],
+  ["monitoring weekly digest", () => sendWeeklyMonitoringDigest()],
 ];
 
 export async function runDailyMaintenance(env: Pick<Env, "KV">): Promise<void> {

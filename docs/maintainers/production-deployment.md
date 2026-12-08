@@ -78,6 +78,7 @@ binding authorization failed".
 | `LOOPS_TRANSACTIONAL_RESET_PASSWORD_ID`   | Password-reset template ID                          |
 | `LOOPS_TRANSACTIONAL_INVITATION_ID`       | Invitation template ID                              |
 | `LOOPS_TRANSACTIONAL_ACCOUNT_DELETION_ID` | Account deletion confirmation template ID           |
+| `LOOPS_TRANSACTIONAL_MONITORING_ALERT_ID` | Monitoring alert email template ID; optional        |
 | `POSTHOG_PROJECT_ID`                      | PostHog project, for account deletion               |
 | `LOOPS_PRODUCT_UPDATES_LIST_ID`           | Product-updates mailing list ID; optional           |
 | `META_PIXEL_ID`                           | Meta pixel ID for signup attribution; optional      |

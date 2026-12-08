@@ -43,6 +43,14 @@ import {
   listContentItemsTool,
 } from "@/server/mcp/tools/content-tools";
 import {
+  createActionFromIncidentTool,
+  getBacklinkChangesTool,
+  getMonitoringIncidentTool,
+  getMonitoringSummaryTool,
+  listMonitoringIncidentsTool,
+  updateMonitoringIncidentTool,
+} from "@/server/mcp/tools/monitoring-tools";
+import {
   createActionTool,
   getActionTool,
   listActionsTool,
@@ -332,6 +340,12 @@ export function buildSamMcpTools(
     get_action: adaptTool(getActionTool),
     create_action: adaptTool(createActionTool),
     update_action: adaptTool(updateActionTool),
+    get_monitoring_summary: adaptTool(getMonitoringSummaryTool),
+    list_monitoring_incidents: adaptTool(listMonitoringIncidentsTool),
+    get_monitoring_incident: adaptTool(getMonitoringIncidentTool),
+    get_backlink_changes: adaptTool(getBacklinkChangesTool),
+    update_monitoring_incident: adaptTool(updateMonitoringIncidentTool),
+    create_action_from_incident: adaptTool(createActionFromIncidentTool),
     // The user's approval of the call is the confirmation.
     run_action_step: adaptTool(runActionStepTool, {
       bound: { confirm: true },

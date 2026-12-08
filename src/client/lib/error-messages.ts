@@ -65,6 +65,13 @@ const STANDARD_MESSAGES: Record<ErrorCode, string> = {
   ARTICLE_SHORTENED:
     "The revision would have cut more than 15% of your text, so it wasn't saved and your original stays the current version.",
   CONFLICT: "This request conflicts with existing data.",
+  ESTIMATE_STALE:
+    "The monthly cost changed since you last saw it. Review the new estimate and confirm again.",
+  PROJECT_LIMIT_EXCEEDED:
+    "The monthly cost is above this project's credit limit. Raise the limit or turn off some paid monitors.",
+  MONITOR_SOURCE_UNAVAILABLE:
+    "Connect the data source for this monitor before turning it on.",
+  INVALID_ASSIGNEE: "Choose a member of this organization.",
   INTERNAL_ERROR: UNEXPECTED_ERROR_MESSAGE,
 };
 

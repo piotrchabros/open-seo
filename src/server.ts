@@ -286,6 +286,7 @@ export { RankCheckWorkflow } from "./server/workflows/RankCheckWorkflow";
 export { AiVisibilityWorkflow } from "./server/workflows/AiVisibilityWorkflow";
 export { LocalRankWorkflow } from "./server/workflows/LocalRankWorkflow";
 export { GrowthJobWorkflow } from "./server/workflows/GrowthJobWorkflow";
+export { MonitorRunWorkflow } from "./server/workflows/MonitorRunWorkflow";
 // Durable Object class for the SAM in-app agent (Agents SDK).
 export { SamChatAgent } from "./server/features/sam/SamChatAgent";
 
@@ -377,6 +378,11 @@ export default {
         await runScheduledAiVisibility();
       }),
       withPgClient(() => sendFirstAuditEmails()),
+      withPgClient(async () => {
+        const { runScheduledMonitoring } =
+          await import("@/server/features/monitoring/services/scheduledMonitoring");
+        await runScheduledMonitoring(env);
+      }),
       withPgClient(async () => {
         const { runDailyMaintenance } =
           await import("@/server/maintenance/dailyMaintenance");

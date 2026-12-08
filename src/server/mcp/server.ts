@@ -58,6 +58,14 @@ import {
 } from "@/server/mcp/tools/content-plan-tools";
 import { suggestArticleTitlesTool } from "@/server/mcp/tools/topic-title-tools";
 import {
+  createActionFromIncidentTool,
+  getBacklinkChangesTool,
+  getMonitoringIncidentTool,
+  getMonitoringSummaryTool,
+  listMonitoringIncidentsTool,
+  updateMonitoringIncidentTool,
+} from "@/server/mcp/tools/monitoring-tools";
+import {
   createActionTool,
   getActionTool,
   listActionsTool,
@@ -449,6 +457,12 @@ export function registerOpenSeoTools(
   register(getActionTool);
   register(createActionTool);
   register(updateActionTool);
+  register(getMonitoringSummaryTool);
+  register(listMonitoringIncidentsTool);
+  register(getMonitoringIncidentTool);
+  register(getBacklinkChangesTool);
+  register(updateMonitoringIncidentTool);
+  register(createActionFromIncidentTool);
   register(buildContentTopicsTool);
   register(getContentTopicsTool);
   register(getContentPlanTool);
