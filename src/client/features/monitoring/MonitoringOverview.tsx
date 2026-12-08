@@ -37,6 +37,7 @@ export function MonitoringOverview({ projectId }: { projectId: string }) {
             description="Pick the monitors, the people responsible and the priority pages. You see the monthly cost before anything starts."
             action={
               <Button
+                nativeButton={false}
                 render={
                   <Link
                     to="/p/$projectId/monitoring/settings"

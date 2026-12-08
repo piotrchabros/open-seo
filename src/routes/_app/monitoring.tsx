@@ -39,7 +39,11 @@ function AgencyMonitoringPage() {
           title="Monitoring"
           description="Every monitored project in this organization."
           actions={
-            <Button variant="outline" render={<Link to="/monitoring/alerts" />}>
+            <Button
+              variant="outline"
+              nativeButton={false}
+              render={<Link to="/monitoring/alerts" />}
+            >
               All alerts
             </Button>
           }
