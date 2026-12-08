@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
   alertIncidents,
+  metricSnapshots,
   monitorRuns,
   monitorSchedules,
   monitoredAssets,
@@ -13,11 +14,12 @@ import { evaluateStoredRun, storeRun } from "../services/evaluateRun";
 import { MonitoringRepository } from "../repositories/MonitoringRepository";
 import { collectIndexation } from "./indexation";
 
-const { testDb, web } = await vi.hoisted(async () => {
+const { testDb, web, discoverSitemapEntries } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
   return {
     testDb: await createTestDb(),
     web: { fetchReadinessPage: vi.fn(), fetchRobotsTxt: vi.fn() },
+    discoverSitemapEntries: vi.fn(),
   };
 });
 vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
@@ -32,9 +34,7 @@ vi.mock("@/db/runBatch", () => ({
   },
 }));
 vi.mock("@/server/lib/readiness/fetchPage", () => web);
-vi.mock("@/server/lib/audit/discovery", () => ({
-  discoverSitemapEntries: async () => [],
-}));
+vi.mock("@/server/lib/audit/discovery", () => ({ discoverSitemapEntries }));
 
 const T = "2026-12-01T03:00:00.000Z";
 const PRICING = "https://openseo.so/pricing";
@@ -111,6 +111,7 @@ beforeEach(async () => {
     createdAt: T,
   });
   web.fetchRobotsTxt.mockResolvedValue(null);
+  discoverSitemapEntries.mockResolvedValue({ entries: [], incomplete: false });
 });
 
 async function run() {
@@ -161,4 +162,27 @@ it("raises nothing when a page times out once and then answers", async () => {
     .mockResolvedValue(ok(PRICING));
   expect(await run()).toEqual([]);
   expect(web.fetchReadinessPage).toHaveBeenCalledTimes(2);
+});
+
+it("raises no sitemap drop when part of the sitemap did not answer", async () => {
+  await testDb.db.insert(metricSnapshots).values({
+    id: "baseline-sitemap",
+    projectId: "project",
+    runId: "run-0",
+    metric: "sitemap_urls",
+    scopeType: "project",
+    scopeKey: "project",
+    collectedAt: T,
+    value: 200,
+    source: "direct_fetch",
+    dataQuality: "complete",
+  });
+  discoverSitemapEntries.mockResolvedValue({
+    entries: Array.from({ length: 100 }, (_, i) => ({
+      url: `https://openseo.so/p${i}`,
+    })),
+    incomplete: true,
+  });
+  web.fetchReadinessPage.mockImplementation(async (url: string) => ok(url));
+  expect(await run()).toEqual([]);
 });

@@ -50,9 +50,12 @@ const keyOf = (type: string, pageUrl: string | null) =>
  * allowance in the claim step.
  */
 async function discoverSitePages(rootUrl: string): Promise<string[]> {
-  const fromSitemap = await discoverSitemapEntries(new URL(rootUrl).origin, {
-    maxUrls: SITE_MAX_PAGES,
-  });
+  const { entries: fromSitemap } = await discoverSitemapEntries(
+    new URL(rootUrl).origin,
+    {
+      maxUrls: SITE_MAX_PAGES,
+    },
+  );
   if (fromSitemap.length > 0) return fromSitemap.map((entry) => entry.url);
 
   // Validated against private hosts, as is every redirect hop.

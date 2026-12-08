@@ -128,7 +128,7 @@ async function fetchAndStoreSitemap(
     const start = await normalizeAndValidateStartUrl(domain);
     origin = new URL((await resolveStartUrlRedirects(start)).url).origin;
   }
-  const found = await discoverSitemapEntries(origin, {
+  const { entries: found } = await discoverSitemapEntries(origin, {
     sitemapUrl: normalizedSitemap,
     maxUrls: SITEMAP_MAX_URLS,
   });
