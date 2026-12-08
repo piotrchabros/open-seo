@@ -208,8 +208,12 @@ async function estimate(projectId: string, draft: CostDraft) {
     draft.priorityKeywordIds ??
       assets.flatMap((a) => (a.rankKeywordId ? [a.rankKeywordId] : [])),
   );
+  // The setup form lists only the pages people add; setup always keeps the
+  // home page as a priority page too, so a draft count is one short.
   const pageCount = Math.min(
-    draft.priorityPageCount ?? assets.filter((a) => a.type === "page").length,
+    draft.priorityPageCount === undefined
+      ? assets.filter((a) => a.type === "page").length
+      : draft.priorityPageCount + 1,
     MAX_PERFORMANCE_PAGES,
   );
 
@@ -236,7 +240,7 @@ async function estimate(projectId: string, draft: CostDraft) {
         type: "performance",
         providerUsd: performanceMonthlyUsd(pageCount, LIGHTHOUSE_LIVE_USD),
         hosted,
-        note: `${pageCount} priority pages checked weekly.`,
+        note: `${pageCount} priority ${pageCount === 1 ? "page" : "pages"} checked weekly.`,
       }),
     );
   }

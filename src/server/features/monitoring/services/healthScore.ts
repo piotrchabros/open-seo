@@ -27,18 +27,27 @@ function dayIn(timezone: string, at = new Date()) {
   }
 }
 
-/** Areas with an enabled monitor whose source is connected. */
+/**
+ * Areas with an enabled, connected monitor that has measured at least once.
+ * An area waiting for its first measurement has nothing to score yet.
+ */
 function coveredAreas(
   schedules: {
     monitor: MonitorType;
     enabled: boolean;
     lastSkipReason: string | null;
+    lastSuccessAt: string | null;
   }[],
 ) {
   return [
     ...new Set(
       schedules
-        .filter((s) => s.enabled && s.lastSkipReason !== "source_disconnected")
+        .filter(
+          (s) =>
+            s.enabled &&
+            s.lastSuccessAt !== null &&
+            s.lastSkipReason !== "source_disconnected",
+        )
         .map((s) => MONITOR_AREA[s.monitor]),
     ),
   ];

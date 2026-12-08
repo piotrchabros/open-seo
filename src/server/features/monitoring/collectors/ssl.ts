@@ -50,6 +50,9 @@ export const collectSsl: Collector = async (ctx) => {
   const url = new URL(CRT_SH_URL);
   url.searchParams.set("q", host);
   url.searchParams.set("output", "json");
+  // Only certificates still valid matter; a long-lived domain has thousands
+  // of expired ones that would make the response slow and large.
+  url.searchParams.set("exclude", "expired");
   let entries: z.infer<typeof entrySchema>[];
   try {
     const response = await fetch(url, {

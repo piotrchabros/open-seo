@@ -318,10 +318,14 @@ export const AREA_ACTION_TYPES: Record<Area, ActionType> = {
   ai_visibility: "facts",
 };
 
-export const PERF_METRIC_LABELS: Record<string, string> = {
+/** Names shown for the metrics of threshold rules. */
+export const METRIC_LABELS: Record<string, string> = {
   lcp_ms: "LCP",
   inp_ms: "INP",
   cls: "CLS",
+  server_error_share: "Pages with server errors (%)",
+  new_spam_links: "New links from spam-flagged domains",
+  ssl_days_left: "Days until the certificate expires",
 };
 
 /**

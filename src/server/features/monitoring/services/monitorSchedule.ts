@@ -32,8 +32,10 @@ function zoneOffsetMinutes(at: Date, timeZone: string) {
 
 /**
  * The next 03:00 in the profile's time zone that is at least one period
- * (a day or a week) after `from`, less an hour of slack so a late tick does
- * not push the schedule back by a whole period.
+ * (a day or a week) after `from`, less 12 hours of slack. A late tick does not
+ * push the schedule back by a whole period, and a run at another hour (the
+ * first one after setup) is followed by the next morning's check, not the one
+ * after.
  */
 export function nextCheckAt(
   from: Date,
@@ -41,7 +43,7 @@ export function nextCheckAt(
   timeZone: string,
 ) {
   const days = frequency === "daily" ? 1 : 7;
-  const earliest = from.getTime() + days * 86_400_000 - 3_600_000;
+  const earliest = from.getTime() + days * 86_400_000 - 12 * 3_600_000;
   const offset = zoneOffsetMinutes(new Date(earliest), timeZone) * 60_000;
   const local = new Date(earliest + offset);
   let candidate =
