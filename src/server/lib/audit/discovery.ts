@@ -229,6 +229,13 @@ function isTimeoutError(error: unknown): boolean {
   return "name" in error && error.name === "TimeoutError";
 }
 
+const EMPTY_SITEMAP_DOC = {
+  nestedSitemaps: [],
+  pageEntries: [],
+  timedOut: false,
+  unanswered: false,
+};
+
 async function fetchSitemapDocumentWithRetry(
   sitemapUrl: string,
   access: CrawlerAccess | null | undefined,
@@ -237,10 +244,13 @@ async function fetchSitemapDocumentWithRetry(
   nestedSitemaps: string[];
   pageEntries: Array<{ url: string; lastmod: string | null }>;
   timedOut: boolean;
+  // The server errored or never answered, so the document may still exist.
+  // A 404 or a non-sitemap body is an answer, not a failure.
+  unanswered: boolean;
 }> {
   const normalizedSitemapUrl = normalizeUrl(sitemapUrl);
   if (!normalizedSitemapUrl) {
-    return { nestedSitemaps: [], pageEntries: [], timedOut: false };
+    return EMPTY_SITEMAP_DOC;
   }
 
   let lastError: unknown = null;
@@ -253,13 +263,13 @@ async function fetchSitemapDocumentWithRetry(
         access,
       );
       if (!fetched) {
-        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
+        return EMPTY_SITEMAP_DOC;
       }
       const { response } = fetched;
 
       const finalUrl = normalizeUrl(fetched.finalUrl, normalizedSitemapUrl);
       if (!finalUrl || !isSameOrigin(finalUrl, normalizedSitemapUrl)) {
-        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
+        return EMPTY_SITEMAP_DOC;
       }
 
       if (
@@ -270,7 +280,10 @@ async function fetchSitemapDocumentWithRetry(
         continue;
       }
       if (!response.ok) {
-        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
+        return {
+          ...EMPTY_SITEMAP_DOC,
+          unanswered: response.status >= 500 || response.status === 429,
+        };
       }
 
       const body = await readBodyCapped(response, MAX_SITEMAP_BYTES);
@@ -278,7 +291,7 @@ async function fetchSitemapDocumentWithRetry(
         body === null ||
         !isProbablySitemapXml(response.headers.get("content-type"), body)
       ) {
-        return { nestedSitemaps: [], pageEntries: [], timedOut: false };
+        return EMPTY_SITEMAP_DOC;
       }
 
       const parsed = xmlParser.parse(body) as unknown;
@@ -288,7 +301,12 @@ async function fetchSitemapDocumentWithRetry(
         .filter((loc): loc is string => loc !== null);
       const pageEntries = getSitemapPageEntries(sections.url, finalUrl);
 
-      return { nestedSitemaps, pageEntries, timedOut: false };
+      return {
+        nestedSitemaps,
+        pageEntries,
+        timedOut: false,
+        unanswered: false,
+      };
     } catch (error) {
       lastError = error;
       if (!isTimeoutError(error) || attempt === SITEMAP_RETRIES) {
@@ -301,6 +319,7 @@ async function fetchSitemapDocumentWithRetry(
     nestedSitemaps: [],
     pageEntries: [],
     timedOut: isTimeoutError(lastError),
+    unanswered: true,
   };
 }
 
@@ -308,6 +327,12 @@ type SitemapEntry = {
   url: string;
   lastmod: string | null;
   source: string;
+};
+
+type SitemapCrawl = {
+  entries: SitemapEntry[];
+  // Some sitemap document errored or timed out, so entries may be missing.
+  incomplete: boolean;
 };
 
 /**
@@ -320,7 +345,7 @@ async function crawlSitemaps(
   maxUrls: number,
   access: CrawlerAccess | null | undefined,
   waitForRateLimit: RateLimitWait,
-): Promise<SitemapEntry[]> {
+): Promise<SitemapCrawl> {
   const allEntries = new Map<string, SitemapEntry>();
 
   const queue: Array<{ url: string; depth: number }> = Array.from(seeds)
@@ -332,6 +357,7 @@ async function crawlSitemaps(
   let fetchedDocs = 0;
   let failedDocs = 0;
   let timedOutDocs = 0;
+  let unansweredDocs = 0;
 
   while (queue.length > 0 && allEntries.size < maxUrls) {
     if (fetchedDocs >= MAX_SITEMAP_DOCS) {
@@ -366,6 +392,9 @@ async function crawlSitemaps(
           if (result.timedOut) {
             timedOutDocs += 1;
           }
+          if (result.unanswered) {
+            unansweredDocs += 1;
+          }
           return;
         }
 
@@ -394,7 +423,10 @@ async function crawlSitemaps(
     );
   }
 
-  return Array.from(allEntries.values());
+  return {
+    entries: Array.from(allEntries.values()),
+    incomplete: unansweredDocs > 0,
+  };
 }
 
 /**
@@ -415,7 +447,7 @@ export async function discoverUrls(
   sitemapSources.add(`${origin}/sitemap.xml`);
 
   const maxDiscoveredUrls = Math.min(Math.max(maxPages * 20, 500), 50_000);
-  const entries = await crawlSitemaps(
+  const { entries } = await crawlSitemaps(
     origin,
     sitemapSources,
     maxDiscoveredUrls,
@@ -444,7 +476,7 @@ export async function discoverUrls(
 export async function discoverSitemapEntries(
   origin: string,
   options: { sitemapUrl?: string; maxUrls: number },
-): Promise<SitemapEntry[]> {
+): Promise<SitemapCrawl> {
   const waitForRateLimit = createRateLimitWait();
   const seeds = new Set<string>();
   if (options.sitemapUrl) {

@@ -124,11 +124,12 @@ export const collectIndexation: Collector = async (ctx) => {
   }
   const origin = `https://${host}`;
 
-  const [robotsText, sitemapEntries, history] = await Promise.all([
+  const [robotsText, sitemap, history] = await Promise.all([
     fetchRobotsTxt(origin),
-    discoverSitemapEntries(origin, { maxUrls: MAX_SITEMAP_URLS }).catch(
-      () => [],
-    ),
+    discoverSitemapEntries(origin, { maxUrls: MAX_SITEMAP_URLS }).catch(() => ({
+      entries: [],
+      incomplete: false,
+    })),
     MonitoringRepository.completeHistory({
       projectId: ctx.projectId,
       metrics: ["sitemap_urls"],
@@ -149,7 +150,7 @@ export const collectIndexation: Collector = async (ctx) => {
   );
   const priorityUrls = new Set(pages.map((a) => a.url));
   const sample = sort(
-    [...new Set(sitemapEntries.map((e) => e.url))].filter(
+    [...new Set(sitemap.entries.map((e) => e.url))].filter(
       (url) => !priorityUrls.has(url),
     ),
     (a, b) => stableHash(a) - stableHash(b),
@@ -272,13 +273,18 @@ export const collectIndexation: Collector = async (ctx) => {
   // A site that never had a sitemap is not "unreachable"; one that had URLs
   // in the last 30 days and now lists none is.
   const hadSitemap = (history.get("sitemap_urls|project")?.[0] ?? 0) > 0;
-  const sitemapCount = new Set(sitemapEntries.map((e) => e.url)).size;
+  const sitemapCount = new Set(sitemap.entries.map((e) => e.url)).size;
   snapshots.push({
     ...project,
     metric: "sitemap_urls",
     value: sitemapCount === 0 && hadSitemap ? null : sitemapCount,
     textValue: sitemapCount === 0 && hadSitemap ? "unreachable" : null,
-    dataQuality: sitemapCount >= MAX_SITEMAP_URLS ? "partial" : "complete",
+    // A child sitemap that timed out would read as a drop in sitemap URLs.
+    dataQuality:
+      sitemapCount >= MAX_SITEMAP_URLS ||
+      (sitemap.incomplete && sitemapCount > 0)
+        ? "partial"
+        : "complete",
   });
 
   // One unreachable page is recorded on that page; the run is only partial
