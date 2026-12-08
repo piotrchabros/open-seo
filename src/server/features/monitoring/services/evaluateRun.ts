@@ -1,3 +1,4 @@
+import { describeError } from "@/server/lib/errors";
 import { evaluate, type SnapshotInput } from "@/shared/monitoring/evaluate";
 import {
   PAID_MONITORS,
@@ -160,8 +161,23 @@ export async function evaluateStoredRun(input: {
   skipReason?: SkipReason | null;
 }): Promise<NotificationIntent[]> {
   const intents = await evaluateIncidents(input);
-  await refreshHealthScore(input.projectId);
+  await afterIncidents("health score", () =>
+    refreshHealthScore(input.projectId),
+  );
   return intents;
+}
+
+/**
+ * Work after the incidents are committed must not throw: a retried step
+ * would find them already applied and return no notifications.
+ */
+async function afterIncidents<T>(label: string, work: () => Promise<T>) {
+  try {
+    return await work();
+  } catch (error) {
+    console.error(`[monitoring] ${label} failed: ${describeError(error)}`);
+    return null;
+  }
 }
 
 async function evaluateIncidents(input: {
@@ -243,14 +259,15 @@ async function evaluateIncidents(input: {
   intents.push(...reconnected);
   // A paid run that ran clears its credit-limit warning.
   if (PAID_MONITORS.includes(run.monitor) && run.trigger !== "manual") {
-    intents.push(
-      ...(await applyCreditLimitFinding({
+    const cleared = await afterIncidents("credit limit finding", () =>
+      applyCreditLimitFinding({
         projectId: input.projectId,
         runId: run.id,
         monitor: run.monitor,
         reason: null,
-      })),
+      }),
     );
+    intents.push(...(cleared ?? []));
   }
   return intents;
 }

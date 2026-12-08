@@ -6,6 +6,7 @@ import {
   LIGHTHOUSE_LIVE_USD,
 } from "@/server/lib/dataforseo/pricing";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
+import { creditsPerRun } from "@/shared/monitoring/cost";
 import {
   backlinksMonthlyUsd,
   monitorCost,
@@ -261,4 +262,17 @@ async function estimate(projectId: string, draft: CostDraft) {
   };
 }
 
-export const MonitoringCostService = { estimate };
+/** Credits one run of a paid monitor costs now, priced from current assets. */
+async function perRun(
+  projectId: string,
+  monitor: MonitorType,
+  frequency: MonitorFrequency,
+) {
+  if (!PAID_MONITORS.includes(monitor)) return 0;
+  const monthly = await estimate(projectId, {
+    monitors: [{ type: monitor, enabled: true, frequency }],
+  });
+  return creditsPerRun(monthly.totalMonthlyCredits, frequency);
+}
+
+export const MonitoringCostService = { estimate, perRun };

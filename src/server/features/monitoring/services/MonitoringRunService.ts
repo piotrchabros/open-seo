@@ -1,7 +1,6 @@
 import { env } from "cloudflare:workers";
 import { customerHasPaidPlan } from "@/server/billing/subscription";
 import { AppError } from "@/server/lib/errors";
-import { creditsPerRun } from "@/shared/monitoring/cost";
 import {
   MONITOR_ALLOWED_FREQUENCIES,
   PAID_MONITORS,
@@ -41,6 +40,17 @@ async function runNow(input: {
   if (!profile?.enabled) {
     throw new AppError("VALIDATION_ERROR", "Turn on monitoring first.");
   }
+  // One manual run at a time per monitor; a run lost for an hour no longer
+  // blocks.
+  if (
+    await MonitoringRepository.hasRunningRun(
+      input.projectId,
+      input.monitor,
+      new Date(Date.now() - 3_600_000).toISOString(),
+    )
+  ) {
+    throw new AppError("VALIDATION_ERROR", "This monitor is already running.");
+  }
   const schedule = await MonitoringRepository.getSchedule(
     input.projectId,
     input.monitor,
@@ -50,10 +60,11 @@ async function runNow(input: {
   const paid = PAID_MONITORS.includes(input.monitor);
   let estimatedCredits = 0;
   if (paid) {
-    const estimate = await MonitoringCostService.estimate(input.projectId, {
-      monitors: [{ type: input.monitor, enabled: true, frequency }],
-    });
-    estimatedCredits = creditsPerRun(estimate.totalMonthlyCredits, frequency);
+    estimatedCredits = await MonitoringCostService.perRun(
+      input.projectId,
+      input.monitor,
+      frequency,
+    );
     if (estimatedCredits > input.maxCostCredits) {
       throw new AppError("ESTIMATE_STALE");
     }
@@ -95,12 +106,11 @@ async function runNow(input: {
 async function runCost(projectId: string, monitor: MonitorType) {
   if (!PAID_MONITORS.includes(monitor)) return 0;
   const schedule = await MonitoringRepository.getSchedule(projectId, monitor);
-  const frequency =
-    schedule?.frequency ?? MONITOR_ALLOWED_FREQUENCIES[monitor][0];
-  const estimate = await MonitoringCostService.estimate(projectId, {
-    monitors: [{ type: monitor, enabled: true, frequency }],
-  });
-  return creditsPerRun(estimate.totalMonthlyCredits, frequency);
+  return MonitoringCostService.perRun(
+    projectId,
+    monitor,
+    schedule?.frequency ?? MONITOR_ALLOWED_FREQUENCIES[monitor][0],
+  );
 }
 
 export const MonitoringRunService = { runNow, runCost };

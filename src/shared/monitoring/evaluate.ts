@@ -581,16 +581,19 @@ function evalDomainLostMarked(
         : d.mark === "important" ||
           (d.mark === null && (d.rank ?? 0) >= QUALITY_DOMAIN_RANK),
     )
-    .map((d) => {
+    .flatMap((d) => {
+      const lostChange = ctx.changes.find(
+        (c) => c.kind === "lost_domain" && c.domainId === d.id,
+      );
+      // A domain lost before the window says nothing new: no alert, and the
+      // incident it opened stays until the domain links again.
+      if (d.lost && !lostChange) return [];
       const reason =
         d.mark === "watched"
           ? "marked watched"
           : d.mark === "important"
             ? "marked important"
             : "quality domain";
-      const lostChange = ctx.changes.find(
-        (c) => c.kind === "lost_domain" && c.domainId === d.id,
-      );
       return finding(rule, {
         scopeType: "domain",
         scopeKey: d.id,

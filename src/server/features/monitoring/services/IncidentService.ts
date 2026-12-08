@@ -109,17 +109,17 @@ async function applyOnce(input: ApplyInput): Promise<NotificationIntent[]> {
   const findings = pickFindings(input.findings);
   if (findings.length === 0) return [];
   const rules = new Map(input.rules.map((r) => [r.id, r]));
-  const keys = findings.map((f) => f.incidentKey);
   const maxCooldown = Math.max(0, ...input.rules.map((r) => r.cooldownHours));
-  const [open, reopenable] = await Promise.all([
-    IncidentRepository.findOpen(input.projectId, keys),
-    IncidentRepository.findReopenable(
-      input.projectId,
-      keys,
-      new Date(Date.parse(at) - maxCooldown * 3_600_000).toISOString(),
-    ),
-  ]);
+  const open = await IncidentRepository.findOpen(input.projectId);
   const openByKey = new Map(open.map((i) => [i.incidentKey, i]));
+  // Only a firing finding without an open incident can reopen one.
+  const reopenable = await IncidentRepository.findReopenable(
+    input.projectId,
+    findings.flatMap((f) =>
+      f.fires && !openByKey.has(f.incidentKey) ? [f.incidentKey] : [],
+    ),
+    new Date(Date.parse(at) - maxCooldown * 3_600_000).toISOString(),
+  );
   const resolvedByKey = new Map(reopenable.map((i) => [i.incidentKey, i]));
 
   const intents: NotificationIntent[] = [];
@@ -159,6 +159,11 @@ async function applyOnce(input: ApplyInput): Promise<NotificationIntent[]> {
     if (existing) {
       const rises =
         SEVERITY_RANK[f.severity] > SEVERITY_RANK[existing.severity];
+      // Flapping back up to a severity already notified is not news.
+      const notify =
+        rises &&
+        SEVERITY_RANK[f.severity] >
+          SEVERITY_RANK[existing.notifiedSeverity ?? existing.severity];
       statements.push((tx) => [
         tx
           .update(alertIncidents)
@@ -166,7 +171,7 @@ async function applyOnce(input: ApplyInput): Promise<NotificationIntent[]> {
             ...findingValues(f, input.runId, at),
             severity: f.severity,
             ruleId: f.ruleId,
-            ...(rises && { notifiedSeverity: f.severity }),
+            ...(notify && { notifiedSeverity: f.severity }),
           })
           .where(eq(alertIncidents.id, existing.id)),
         ...evidenceRows(tx, existing.id, f, at),
@@ -179,7 +184,7 @@ async function applyOnce(input: ApplyInput): Promise<NotificationIntent[]> {
             ]
           : []),
       ]);
-      if (rises && !isMuted(existing.mutedUntil, at) && !ruleMuted) {
+      if (notify && !isMuted(existing.mutedUntil, at) && !ruleMuted) {
         intents.push({
           kind: "incident_escalated",
           incidentId: existing.id,

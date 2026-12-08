@@ -18,6 +18,7 @@ import {
   type MonitoringProfile,
   type MonitorSchedule,
 } from "../repositories/MonitoringRepository";
+import { MonitoringCostService } from "./MonitoringCostService";
 import { nextCheckAt } from "./monitorSchedule";
 import { startPriorityRun } from "./rankingsMonitor";
 import { applyCreditLimitFinding, systemCustomer } from "./systemFindings";
@@ -86,9 +87,7 @@ export async function admitPaidRun(input: {
 }): Promise<
   { ok: true; hold: UsageCreditHold | null } | { ok: false; reason: SkipReason }
 > {
-  if (!input.hosted || input.estimatedCredits <= 0) {
-    return { ok: true, hold: null };
-  }
+  if (!input.hosted) return { ok: true, hold: null };
   if (input.profile.monthlyCreditLimit !== null) {
     const used = await MonitoringRepository.creditsUsedThisMonth(
       input.projectId,
@@ -107,7 +106,9 @@ export async function admitPaidRun(input: {
     } = await reserveUsageCredits({
       customer,
       customerId: billingCustomer.id,
-      callCredits: [input.estimatedCredits],
+      // Never a zero hold: settlement runs only against a hold, and charges
+      // provider cost above it.
+      callCredits: [Math.max(1, input.estimatedCredits)],
       ttlMs: MONITOR_RUN_HOLD_TTL_MS,
     });
     if (!hold || refusedCalls.length > 0) {
@@ -209,6 +210,31 @@ export async function runScheduledMonitoring(env: Env) {
           });
           continue;
         }
+        const priorityCredits = schedule.lastEstimatedCredits ?? 0;
+        if (
+          hosted &&
+          profile.monthlyCreditLimit !== null &&
+          (await MonitoringRepository.creditsUsedThisMonth(
+            schedule.projectId,
+            new Date(),
+          )) +
+            priorityCredits >
+            profile.monthlyCreditLimit
+        ) {
+          summary.skipped++;
+          const runId = await recordSkippedRun({
+            schedule,
+            reason: "project_limit",
+            estimatedCredits: priorityCredits,
+          });
+          await applyCreditLimitFinding({
+            projectId: schedule.projectId,
+            runId,
+            monitor: schedule.monitor,
+            reason: "project_limit",
+          });
+          continue;
+        }
         summary.started += await startPriorityRun(env, {
           projectId: schedule.projectId,
           organizationId,
@@ -219,7 +245,14 @@ export async function runScheduledMonitoring(env: Env) {
       if (!WORKFLOW_MONITORS.includes(schedule.monitor)) continue;
 
       const paid = PAID_MONITORS.includes(schedule.monitor);
-      const estimatedCredits = paid ? (schedule.lastEstimatedCredits ?? 0) : 0;
+      // Priced now, not from setup: assets and marks change after saving.
+      const estimatedCredits = paid
+        ? await MonitoringCostService.perRun(
+            schedule.projectId,
+            schedule.monitor,
+            schedule.frequency,
+          )
+        : 0;
       const skip = async (reason: SkipReason) => {
         summary.skipped++;
         const runId = await recordSkippedRun({

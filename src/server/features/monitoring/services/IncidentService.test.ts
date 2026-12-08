@@ -139,8 +139,12 @@ describe("IncidentService.applyFindings", () => {
       day(1),
     );
     const second = await apply([finding(true, "critical")], day(2));
+    // Flapping down and back up is not a new escalation.
+    await apply([finding(true, "warning")], day(3));
+    const third = await apply([finding(true, "critical")], day(4));
     expect(first.map((i) => i.kind)).toEqual(["incident_escalated"]);
     expect(second).toEqual([]);
+    expect(third).toEqual([]);
     expect((await incidents())[0]?.severity).toBe("critical");
   });
 

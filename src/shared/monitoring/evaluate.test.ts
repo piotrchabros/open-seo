@@ -160,10 +160,14 @@ describe("evaluate", () => {
     expect(evaluate(r, clicks(30, 60))).toEqual([]);
   });
 
-  it("fires for a lost important domain and ignores an excluded one", () => {
+  it("fires for a newly lost important domain only", () => {
+    const longLost = { ...domain("important"), id: "d-long-lost" };
     const findings = evaluate(
       rule("backlink_domain_lost_marked", "warning", 1),
-      backlinkCtx({ domains: [domain("important"), domain("excluded")] }),
+      backlinkCtx({
+        domains: [domain("important"), domain("excluded"), longLost],
+        changes: [lostDomain("d-important"), lostDomain("d-excluded")],
+      }),
     );
     expect(findings.map((f) => [f.scopeKey, f.fires])).toEqual([
       ["d-important", true],

@@ -3,7 +3,7 @@ import { monitorRuns, monitorSchedules, monitoringProfiles } from "@/db/schema";
 import { AppError } from "@/server/lib/errors";
 import { runScheduledMonitoring } from "./scheduledMonitoring";
 
-const { testDb, billing, hosted } = await vi.hoisted(async () => {
+const { testDb, billing, hosted, perRun } = await vi.hoisted(async () => {
   const { createTestDb } = await import("@/db/testDb");
   return {
     testDb: await createTestDb(),
@@ -14,6 +14,7 @@ const { testDb, billing, hosted } = await vi.hoisted(async () => {
       finalizeHold: vi.fn(),
     },
     hosted: vi.fn(),
+    perRun: vi.fn(),
   };
 });
 vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
@@ -29,6 +30,9 @@ vi.mock("@/db/runBatch", () => ({
 }));
 vi.mock("@/server/billing/subscription", () => billing);
 vi.mock("@/server/lib/runtime-env", () => ({ isHostedServerAuthMode: hosted }));
+vi.mock("./MonitoringCostService", () => ({
+  MonitoringCostService: { perRun },
+}));
 
 const create = vi.fn();
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- only create is exercised by these tests
@@ -51,7 +55,6 @@ async function seed(limit: number | null = null) {
     enabled: true,
     frequency: "weekly",
     nextCheckAt: new Date(Date.now() - 60_000).toISOString(),
-    lastEstimatedCredits: 100,
   });
 }
 
@@ -62,6 +65,7 @@ const skipReason = async () =>
 beforeEach(async () => {
   await testDb.seedProject();
   hosted.mockResolvedValue(true);
+  perRun.mockResolvedValue(100);
   billing.customerHasPaidPlan.mockResolvedValue(true);
   billing.getOrCreateOrganizationCustomer.mockResolvedValue({ id: "org" });
   billing.reserveUsageCredits.mockResolvedValue({
@@ -84,6 +88,16 @@ describe("runScheduledMonitoring", () => {
     await runScheduledMonitoring(env);
     expect(create).toHaveBeenCalledTimes(1);
     expect(await runs()).toHaveLength(1);
+  });
+
+  it("holds at least one credit when a paid run is priced at zero", async () => {
+    await seed();
+    perRun.mockResolvedValue(0);
+    await runScheduledMonitoring(env);
+    expect(billing.reserveUsageCredits).toHaveBeenCalledWith(
+      expect.objectContaining({ callCredits: [1] }),
+    );
+    expect(create).toHaveBeenCalledTimes(1);
   });
 
   it("skips a run over the project's monthly limit", async () => {

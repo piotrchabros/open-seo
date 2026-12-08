@@ -4,6 +4,7 @@ import {
   fetchReferringDomains,
 } from "@/server/lib/dataforseo/backlinks";
 import { canonicalUrlKey } from "@/server/lib/audit/url-utils";
+import { describeError } from "@/server/lib/errors";
 import { BacklinkStateRepository } from "../repositories/BacklinkStateRepository";
 import { MonitoringRepository } from "../repositories/MonitoringRepository";
 import {
@@ -16,6 +17,7 @@ import {
 import type {
   Collector,
   CollectorContext,
+  CollectorResult,
   ProviderCost,
   SnapshotDraft,
 } from "./types";
@@ -190,6 +192,25 @@ export const collectBacklinks: Collector = async (ctx) => {
     };
   }
   const costs: ProviderCost[] = [];
+  try {
+    return await collect(ctx, target, costs);
+  } catch (error) {
+    // Paid calls already made are billed even when the run fails, and the
+    // step does not retry them.
+    return {
+      snapshots: [],
+      quality: "failed",
+      costs,
+      errorMessage: describeError(error),
+    };
+  }
+};
+
+async function collect(
+  ctx: CollectorContext,
+  target: string,
+  costs: ProviderCost[],
+): Promise<CollectorResult> {
   const [storedDomains, storedLinks, rules, schedule] = await Promise.all([
     BacklinkStateRepository.getDomains(ctx.projectId),
     BacklinkStateRepository.getLinks(ctx.projectId),
@@ -285,4 +306,4 @@ export const collectBacklinks: Collector = async (ctx) => {
     );
   }
   return { snapshots, quality, costs };
-};
+}

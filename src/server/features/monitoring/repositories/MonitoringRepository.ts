@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- one repository object for monitoring profiles, schedules, runs, snapshots and health scores */
 import {
   and,
   asc,
@@ -245,6 +246,27 @@ async function getRun(runId: string) {
   return row ?? null;
 }
 
+/** Whether a run of this monitor started since `since` is still running. */
+async function hasRunningRun(
+  projectId: string,
+  monitor: MonitorType,
+  since: string,
+) {
+  const [row] = await db
+    .select({ id: monitorRuns.id })
+    .from(monitorRuns)
+    .where(
+      and(
+        eq(monitorRuns.projectId, projectId),
+        eq(monitorRuns.monitor, monitor),
+        eq(monitorRuns.status, "running"),
+        gte(monitorRuns.startedAt, since),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
+
 async function updateRun(
   projectId: string,
   runId: string,
@@ -403,6 +425,7 @@ async function healthHistory(projectId: string, sinceDay: string) {
 }
 
 export const MonitoringRepository = {
+  hasRunningRun,
   latestProjectSnapshots,
   upsertHealthScore,
   healthHistory,

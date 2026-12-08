@@ -28,7 +28,16 @@ export function AlertsView({
   projectId?: string;
   projects?: { id: string; name: string }[];
 }) {
-  const [cursors, setCursors] = useState<string[]>([]);
+  // Pages belong to one project and filter set; any change starts at page 1.
+  const { incident: _incident, ...listSearch } = search;
+  const pagingKey = JSON.stringify([projectId, listSearch]);
+  const [paging, setPaging] = useState<{ key: string; cursors: string[] }>({
+    key: pagingKey,
+    cursors: [],
+  });
+  const cursors = paging.key === pagingKey ? paging.cursors : [];
+  const setCursors = (next: string[]) =>
+    setPaging({ key: pagingKey, cursors: next });
   const filters: IncidentFilters = {
     projectId: projectId ?? search.project,
     severity: search.severity ? [search.severity] : undefined,
@@ -57,7 +66,6 @@ export function AlertsView({
         search={search}
         projects={projectId ? undefined : projects}
         onChange={(patch) => {
-          setCursors([]);
           onSearch({ ...search, ...patch });
         }}
       />

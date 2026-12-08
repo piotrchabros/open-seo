@@ -10,6 +10,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
+import { chunk, sort } from "remeda";
 import { db } from "@/db";
 import {
   alertIncidents,
@@ -22,9 +23,8 @@ import type { IncidentFilters } from "@/types/schemas/monitoring";
 
 export type IncidentRow = typeof alertIncidents.$inferSelect;
 
-/** Open (not resolved) incidents of a project, optionally for some keys. */
-async function findOpen(projectId: string, keys?: string[]) {
-  if (keys && keys.length === 0) return [];
+/** Open (not resolved) incidents of a project. */
+async function findOpen(projectId: string) {
   return db
     .select()
     .from(alertIncidents)
@@ -32,10 +32,12 @@ async function findOpen(projectId: string, keys?: string[]) {
       and(
         eq(alertIncidents.projectId, projectId),
         ne(alertIncidents.status, "resolved"),
-        keys ? inArray(alertIncidents.incidentKey, keys) : undefined,
       ),
     );
 }
+
+/** Keys per statement, under D1's 100 bound parameters. */
+const KEYS_PER_STATEMENT = 90;
 
 /** The latest incident per key resolved at or after `since`. */
 async function findReopenable(
@@ -43,19 +45,24 @@ async function findReopenable(
   keys: string[],
   since: string,
 ) {
-  if (keys.length === 0) return [];
-  const rows = await db
-    .select()
-    .from(alertIncidents)
-    .where(
-      and(
-        eq(alertIncidents.projectId, projectId),
-        eq(alertIncidents.status, "resolved"),
-        inArray(alertIncidents.incidentKey, keys),
-        gte(alertIncidents.resolvedAt, since),
-      ),
-    )
-    .orderBy(desc(alertIncidents.resolvedAt));
+  const parts = await Promise.all(
+    chunk(keys, KEYS_PER_STATEMENT).map((part) =>
+      db
+        .select()
+        .from(alertIncidents)
+        .where(
+          and(
+            eq(alertIncidents.projectId, projectId),
+            eq(alertIncidents.status, "resolved"),
+            inArray(alertIncidents.incidentKey, part),
+            gte(alertIncidents.resolvedAt, since),
+          ),
+        ),
+    ),
+  );
+  const rows = sort(parts.flat(), (a, b) =>
+    (b.resolvedAt ?? "").localeCompare(a.resolvedAt ?? ""),
+  );
   const latest = new Map<string, IncidentRow>();
   for (const row of rows) {
     if (!latest.has(row.incidentKey)) latest.set(row.incidentKey, row);
