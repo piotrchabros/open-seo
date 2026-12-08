@@ -32,6 +32,7 @@ import * as sqliteContentPlan from "./content-plan.schema";
 import * as sqliteCitedPages from "./cited-pages.schema";
 import * as sqliteGrowthAnalysis from "./growth-analysis.schema";
 import * as sqliteWebsiteAudit from "./website-audit.schema";
+import * as sqliteMonitoring from "./monitoring.schema";
 import * as pgApp from "./pg/app.schema";
 import * as pgProjectContext from "./pg/project-context.schema";
 import * as pgReports from "./pg/reports.schema";
@@ -59,6 +60,7 @@ import * as pgContentPlan from "./pg/content-plan.schema";
 import * as pgCitedPages from "./pg/cited-pages.schema";
 import * as pgGrowthAnalysis from "./pg/growth-analysis.schema";
 import * as pgWebsiteAudit from "./pg/website-audit.schema";
+import * as pgMonitoring from "./pg/monitoring.schema";
 
 // Guards the ONE structural artifact `db:generate` does not regenerate: the
 // hand-written Postgres schema. The provider-aware `db`/`@/db/schema` barrel
@@ -207,6 +209,7 @@ const sqliteAppTables = tablesFrom(
   sqliteCitedPages,
   sqliteGrowthAnalysis,
   sqliteWebsiteAudit,
+  sqliteMonitoring,
 );
 const pgAppTables = tablesFrom(
   pgApp,
@@ -235,6 +238,7 @@ const pgAppTables = tablesFrom(
   pgCitedPages,
   pgGrowthAnalysis,
   pgWebsiteAudit,
+  pgMonitoring,
 );
 const sqliteAuthTables = tablesFrom(sqliteAuth);
 const pgAuthTables = tablesFrom(pgAuth);

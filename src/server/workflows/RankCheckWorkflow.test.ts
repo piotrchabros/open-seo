@@ -75,6 +75,9 @@ vi.mock("@/server/billing/autumn", () => ({
 vi.mock("@/server/lib/runtime-env", () => ({
   isHostedServerAuthMode: mocks.isHostedServerAuthMode,
 }));
+vi.mock("@/server/features/monitoring/services/rankingsMonitor", () => ({
+  onRankRunCompleted: vi.fn(),
+}));
 vi.mock("@/server/email/onboarding-drip", () => ({
   sendCreditsExhaustedEvent: mocks.sendCreditsExhaustedEvent,
 }));

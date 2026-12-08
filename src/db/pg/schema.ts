@@ -28,3 +28,4 @@ export * from "./content-plan.schema";
 export * from "./cited-pages.schema";
 export * from "./growth-analysis.schema";
 export * from "./website-audit.schema";
+export * from "./monitoring.schema";

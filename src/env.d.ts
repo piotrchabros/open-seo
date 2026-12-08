@@ -88,6 +88,8 @@ declare namespace Cloudflare {
     LOOPS_TRANSACTIONAL_VERIFY_EMAIL_ID?: string;
     LOOPS_TRANSACTIONAL_RESET_PASSWORD_ID?: string;
     LOOPS_TRANSACTIONAL_INVITATION_ID?: string;
+    // Monitoring alert emails; unset keeps monitoring notifications in-app.
+    LOOPS_TRANSACTIONAL_MONITORING_ALERT_ID?: string;
     // Loops mailing list for product-update emails (hosted only). Unset skips
     // the list sync with a warning.
     LOOPS_PRODUCT_UPDATES_LIST_ID?: string;

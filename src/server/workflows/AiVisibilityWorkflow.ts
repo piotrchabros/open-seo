@@ -3,6 +3,7 @@ import {
   type WorkflowEvent,
   type WorkflowStep,
 } from "cloudflare:workers";
+import { onAiRunCompleted } from "@/server/features/monitoring/services/aiVisibilityMonitor";
 import { pgStep } from "./pgStep";
 import { yieldingStep } from "./yieldingStep";
 import { FREE_STEP, SINGLE_ATTEMPT } from "./stepConfigs";
@@ -286,6 +287,16 @@ export class AiVisibilityWorkflow extends WorkflowEntrypoint<
     await pgStep(step, "content-recommendations", FREE_STEP, () =>
       refreshRecommendationsAfterAiRun(runId),
     );
+    // Monitoring reads the finished run; it never fails the run.
+    try {
+      await pgStep(step, "monitoring", FREE_STEP, () =>
+        onAiRunCompleted(runId),
+      );
+    } catch (error) {
+      console.error(
+        `[ai-visibility] ${runId} monitoring evaluation failed: ${describeError(error)}`,
+      );
+    }
     // A website audit's planned brand analysis, approved with the audit; a
     // no-op for any other run. Starting it claims an allowance and checks
     // credits, so it runs once, and it never fails the run.

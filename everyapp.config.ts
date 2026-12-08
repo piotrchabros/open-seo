@@ -37,6 +37,7 @@ export default {
       { name: "AI_VISIBILITY_WORKFLOW", className: "AiVisibilityWorkflow" },
       { name: "LOCAL_RANK_WORKFLOW", className: "LocalRankWorkflow" },
       { name: "GROWTH_JOB_WORKFLOW", className: "GrowthJobWorkflow" },
+      { name: "MONITOR_RUN_WORKFLOW", className: "MonitorRunWorkflow" },
       {
         name: "SITE_AUDIT_WORKFLOW",
         className: "SiteAuditWorkflow",

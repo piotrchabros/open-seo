@@ -137,6 +137,14 @@ export async function createAction(
     projectId: string;
     organizationId: string;
     actor: ActionActor;
+    /** A caller-owned key: a second create with it returns the first action. */
+    dedupeKey?: string;
+    evidence?: {
+      kind: "metric" | "link";
+      label: string;
+      valueText: string | null;
+      href: string | null;
+    }[];
   } & GrowthActionCreate,
 ): Promise<{ actionId: string; alreadyExists: boolean }> {
   const { projectId, actor } = input;
@@ -146,7 +154,8 @@ export async function createAction(
     await assertAssignable(input.organizationId, input.assigneeUserId);
   }
   const { targets, topic } = await buildTargets(projectId, input.targets ?? []);
-  const dedupeKey = await chooseDedupeKey(projectId, input.type, targets);
+  const dedupeKey =
+    input.dedupeKey ?? (await chooseDedupeKey(projectId, input.type, targets));
 
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
@@ -188,7 +197,18 @@ export async function createAction(
   await GrowthActionRepository.saveDetails({
     targets: chosenRows(id, targets),
     deleteTargetIds: [],
-    evidence: [],
+    evidence: (input.evidence ?? []).map((e, position) => ({
+      id: crypto.randomUUID(),
+      actionId: id,
+      evidenceKey: `created:${position}`,
+      position,
+      kind: e.kind,
+      label: e.label,
+      valueText: e.valueText,
+      href: e.href,
+      provenance: "measured" as const,
+      observedAt: now,
+    })),
   });
   return { actionId: id, alreadyExists: false };
 }

@@ -22,6 +22,7 @@ import { Route as Char91DotwellKnownChar93OpenaiAppsChallengeRouteImport } from 
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAiRouteImport } from './routes/_app/ai'
 import { Route as AppBillingRouteImport } from './routes/_app/billing'
+import { Route as AppMonitoringRouteImport } from './routes/_app/monitoring'
 import { Route as AppProjectsRouteImport } from './routes/_app/projects'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppSupportRouteImport } from './routes/_app/support'
@@ -41,6 +42,7 @@ import { Route as StripeProjectsLoginRouteImport } from './routes/stripe-project
 import { Route as AppBillingFixPaymentRouteImport } from './routes/_app/billing_.fix-payment'
 import { Route as AppHelpDataforseoApiKeyRouteImport } from './routes/_app/help/dataforseo-api-key'
 import { Route as AppHelpOpenrouterApiKeyRouteImport } from './routes/_app/help/openrouter-api-key'
+import { Route as AppMonitoringAlertsRouteImport } from './routes/_app/monitoring_.alerts'
 import { Route as AppPProjectIdRouteRouteImport } from './routes/_app/p/$projectId/route'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings/index'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app/settings/organization'
@@ -67,6 +69,7 @@ import { Route as AppPProjectIdDomainRouteImport } from './routes/_app/p/$projec
 import { Route as AppPProjectIdKeywordsRouteImport } from './routes/_app/p/$projectId/keywords'
 import { Route as AppPProjectIdKnowledgeRouteImport } from './routes/_app/p/$projectId/knowledge'
 import { Route as AppPProjectIdLocalSeoRouteImport } from './routes/_app/p/$projectId/local-seo'
+import { Route as AppPProjectIdMonitoringRouteImport } from './routes/_app/p/$projectId/monitoring'
 import { Route as AppPProjectIdPromptExplorerRouteImport } from './routes/_app/p/$projectId/prompt-explorer'
 import { Route as AppPProjectIdPromptIntelligenceRouteImport } from './routes/_app/p/$projectId/prompt-intelligence'
 import { Route as AppPProjectIdRankTrackingRouteImport } from './routes/_app/p/$projectId/rank-tracking'
@@ -86,6 +89,10 @@ import { Route as AppPProjectIdAuditIndexRouteImport } from './routes/_app/p/$pr
 import { Route as AppPProjectIdContentNewRouteImport } from './routes/_app/p/$projectId/content_.new'
 import { Route as AppPProjectIdLocalSeoIndexRouteImport } from './routes/_app/p/$projectId/local-seo/index'
 import { Route as AppPProjectIdLocalSeoTrackerIdRouteImport } from './routes/_app/p/$projectId/local-seo/$trackerId'
+import { Route as AppPProjectIdMonitoringIndexRouteImport } from './routes/_app/p/$projectId/monitoring/index'
+import { Route as AppPProjectIdMonitoringAlertsRouteImport } from './routes/_app/p/$projectId/monitoring/alerts'
+import { Route as AppPProjectIdMonitoringBacklinksRouteImport } from './routes/_app/p/$projectId/monitoring/backlinks'
+import { Route as AppPProjectIdMonitoringSettingsRouteImport } from './routes/_app/p/$projectId/monitoring/settings'
 import { Route as AppPProjectIdRankTrackingIndexRouteImport } from './routes/_app/p/$projectId/rank-tracking/index'
 import { Route as AppPProjectIdRankTrackingConfigIdRouteImport } from './routes/_app/p/$projectId/rank-tracking/$configId'
 import { Route as AppPProjectIdReportsIndexRouteImport } from './routes/_app/p/$projectId/reports/index'
@@ -166,6 +173,11 @@ const AppAiRoute = AppAiRouteImport.update({
 const AppBillingRoute = AppBillingRouteImport.update({
   id: '/billing',
   path: '/billing',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppMonitoringRoute = AppMonitoringRouteImport.update({
+  id: '/monitoring',
+  path: '/monitoring',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppProjectsRoute = AppProjectsRouteImport.update({
@@ -263,6 +275,11 @@ const AppHelpDataforseoApiKeyRoute = AppHelpDataforseoApiKeyRouteImport.update({
 const AppHelpOpenrouterApiKeyRoute = AppHelpOpenrouterApiKeyRouteImport.update({
   id: '/help/openrouter-api-key',
   path: '/help/openrouter-api-key',
+  getParentRoute: () => AppRouteRoute,
+} as any)
+const AppMonitoringAlertsRoute = AppMonitoringAlertsRouteImport.update({
+  id: '/monitoring_/alerts',
+  path: '/monitoring/alerts',
   getParentRoute: () => AppRouteRoute,
 } as any)
 const AppPProjectIdRouteRoute = AppPProjectIdRouteRouteImport.update({
@@ -399,6 +416,11 @@ const AppPProjectIdLocalSeoRoute = AppPProjectIdLocalSeoRouteImport.update({
   path: '/local-seo',
   getParentRoute: () => AppPProjectIdRouteRoute,
 } as any)
+const AppPProjectIdMonitoringRoute = AppPProjectIdMonitoringRouteImport.update({
+  id: '/monitoring',
+  path: '/monitoring',
+  getParentRoute: () => AppPProjectIdRouteRoute,
+} as any)
 const AppPProjectIdPromptExplorerRoute =
   AppPProjectIdPromptExplorerRouteImport.update({
     id: '/prompt-explorer',
@@ -502,6 +524,30 @@ const AppPProjectIdLocalSeoTrackerIdRoute =
     id: '/$trackerId',
     path: '/$trackerId',
     getParentRoute: () => AppPProjectIdLocalSeoRoute,
+  } as any)
+const AppPProjectIdMonitoringIndexRoute =
+  AppPProjectIdMonitoringIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AppPProjectIdMonitoringRoute,
+  } as any)
+const AppPProjectIdMonitoringAlertsRoute =
+  AppPProjectIdMonitoringAlertsRouteImport.update({
+    id: '/alerts',
+    path: '/alerts',
+    getParentRoute: () => AppPProjectIdMonitoringRoute,
+  } as any)
+const AppPProjectIdMonitoringBacklinksRoute =
+  AppPProjectIdMonitoringBacklinksRouteImport.update({
+    id: '/backlinks',
+    path: '/backlinks',
+    getParentRoute: () => AppPProjectIdMonitoringRoute,
+  } as any)
+const AppPProjectIdMonitoringSettingsRoute =
+  AppPProjectIdMonitoringSettingsRouteImport.update({
+    id: '/settings',
+    path: '/settings',
+    getParentRoute: () => AppPProjectIdMonitoringRoute,
   } as any)
 const AppPProjectIdRankTrackingIndexRoute =
   AppPProjectIdRankTrackingIndexRouteImport.update({
@@ -614,6 +660,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/openai-apps-challenge': typeof Char91DotwellKnownChar93OpenaiAppsChallengeRoute
   '/ai': typeof AppAiRoute
   '/billing': typeof AppBillingRoute
+  '/monitoring': typeof AppMonitoringRoute
   '/projects': typeof AppProjectsRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/support': typeof AppSupportRoute
@@ -634,6 +681,7 @@ export interface FileRoutesByFullPath {
   '/billing/fix-payment': typeof AppBillingFixPaymentRoute
   '/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
   '/help/openrouter-api-key': typeof AppHelpOpenrouterApiKeyRoute
+  '/monitoring/alerts': typeof AppMonitoringAlertsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
@@ -658,6 +706,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
   '/p/$projectId/knowledge': typeof AppPProjectIdKnowledgeRoute
   '/p/$projectId/local-seo': typeof AppPProjectIdLocalSeoRouteWithChildren
+  '/p/$projectId/monitoring': typeof AppPProjectIdMonitoringRouteWithChildren
   '/p/$projectId/prompt-explorer': typeof AppPProjectIdPromptExplorerRoute
   '/p/$projectId/prompt-intelligence': typeof AppPProjectIdPromptIntelligenceRoute
   '/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingRouteWithChildren
@@ -675,6 +724,9 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
+  '/p/$projectId/monitoring/alerts': typeof AppPProjectIdMonitoringAlertsRoute
+  '/p/$projectId/monitoring/backlinks': typeof AppPProjectIdMonitoringBacklinksRoute
+  '/p/$projectId/monitoring/settings': typeof AppPProjectIdMonitoringSettingsRoute
   '/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
   '/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
@@ -688,6 +740,7 @@ export interface FileRoutesByFullPath {
   '/p/$projectId/ai-visibility/': typeof AppPProjectIdAiVisibilityIndexRoute
   '/p/$projectId/audit/': typeof AppPProjectIdAuditIndexRoute
   '/p/$projectId/local-seo/': typeof AppPProjectIdLocalSeoIndexRoute
+  '/p/$projectId/monitoring/': typeof AppPProjectIdMonitoringIndexRoute
   '/p/$projectId/rank-tracking/': typeof AppPProjectIdRankTrackingIndexRoute
   '/p/$projectId/reports/': typeof AppPProjectIdReportsIndexRoute
   '/p/$projectId/settings/': typeof AppPProjectIdSettingsIndexRoute
@@ -707,6 +760,7 @@ export interface FileRoutesByTo {
   '/.well-known/openai-apps-challenge': typeof Char91DotwellKnownChar93OpenaiAppsChallengeRoute
   '/ai': typeof AppAiRoute
   '/billing': typeof AppBillingRoute
+  '/monitoring': typeof AppMonitoringRoute
   '/projects': typeof AppProjectsRoute
   '/support': typeof AppSupportRoute
   '/sign-in': typeof AuthSignInRoute
@@ -725,6 +779,7 @@ export interface FileRoutesByTo {
   '/billing/fix-payment': typeof AppBillingFixPaymentRoute
   '/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
   '/help/openrouter-api-key': typeof AppHelpOpenrouterApiKeyRoute
+  '/monitoring/alerts': typeof AppMonitoringAlertsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
@@ -761,6 +816,9 @@ export interface FileRoutesByTo {
   '/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/p/$projectId/content/new': typeof AppPProjectIdContentNewRoute
   '/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
+  '/p/$projectId/monitoring/alerts': typeof AppPProjectIdMonitoringAlertsRoute
+  '/p/$projectId/monitoring/backlinks': typeof AppPProjectIdMonitoringBacklinksRoute
+  '/p/$projectId/monitoring/settings': typeof AppPProjectIdMonitoringSettingsRoute
   '/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
   '/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
@@ -774,6 +832,7 @@ export interface FileRoutesByTo {
   '/p/$projectId/ai-visibility': typeof AppPProjectIdAiVisibilityIndexRoute
   '/p/$projectId/audit': typeof AppPProjectIdAuditIndexRoute
   '/p/$projectId/local-seo': typeof AppPProjectIdLocalSeoIndexRoute
+  '/p/$projectId/monitoring': typeof AppPProjectIdMonitoringIndexRoute
   '/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingIndexRoute
   '/p/$projectId/reports': typeof AppPProjectIdReportsIndexRoute
   '/p/$projectId/settings': typeof AppPProjectIdSettingsIndexRoute
@@ -796,6 +855,7 @@ export interface FileRoutesById {
   '/.well-known/openai-apps-challenge': typeof Char91DotwellKnownChar93OpenaiAppsChallengeRoute
   '/_app/ai': typeof AppAiRoute
   '/_app/billing': typeof AppBillingRoute
+  '/_app/monitoring': typeof AppMonitoringRoute
   '/_app/projects': typeof AppProjectsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/support': typeof AppSupportRoute
@@ -817,6 +877,7 @@ export interface FileRoutesById {
   '/_app/billing_/fix-payment': typeof AppBillingFixPaymentRoute
   '/_app/help/dataforseo-api-key': typeof AppHelpDataforseoApiKeyRoute
   '/_app/help/openrouter-api-key': typeof AppHelpOpenrouterApiKeyRoute
+  '/_app/monitoring_/alerts': typeof AppMonitoringAlertsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/autumn/$': typeof ApiAutumnSplatRoute
@@ -841,6 +902,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/keywords': typeof AppPProjectIdKeywordsRoute
   '/_app/p/$projectId/knowledge': typeof AppPProjectIdKnowledgeRoute
   '/_app/p/$projectId/local-seo': typeof AppPProjectIdLocalSeoRouteWithChildren
+  '/_app/p/$projectId/monitoring': typeof AppPProjectIdMonitoringRouteWithChildren
   '/_app/p/$projectId/prompt-explorer': typeof AppPProjectIdPromptExplorerRoute
   '/_app/p/$projectId/prompt-intelligence': typeof AppPProjectIdPromptIntelligenceRoute
   '/_app/p/$projectId/rank-tracking': typeof AppPProjectIdRankTrackingRouteWithChildren
@@ -858,6 +920,9 @@ export interface FileRoutesById {
   '/_app/p/$projectId/ai-visibility/research': typeof AppPProjectIdAiVisibilityResearchRoute
   '/_app/p/$projectId/content_/new': typeof AppPProjectIdContentNewRoute
   '/_app/p/$projectId/local-seo/$trackerId': typeof AppPProjectIdLocalSeoTrackerIdRoute
+  '/_app/p/$projectId/monitoring/alerts': typeof AppPProjectIdMonitoringAlertsRoute
+  '/_app/p/$projectId/monitoring/backlinks': typeof AppPProjectIdMonitoringBacklinksRoute
+  '/_app/p/$projectId/monitoring/settings': typeof AppPProjectIdMonitoringSettingsRoute
   '/_app/p/$projectId/rank-tracking/$configId': typeof AppPProjectIdRankTrackingConfigIdRoute
   '/_app/p/$projectId/reports/$reportId': typeof AppPProjectIdReportsReportIdRoute
   '/_app/p/$projectId/reports/templates': typeof AppPProjectIdReportsTemplatesRoute
@@ -871,6 +936,7 @@ export interface FileRoutesById {
   '/_app/p/$projectId/ai-visibility/': typeof AppPProjectIdAiVisibilityIndexRoute
   '/_app/p/$projectId/audit/': typeof AppPProjectIdAuditIndexRoute
   '/_app/p/$projectId/local-seo/': typeof AppPProjectIdLocalSeoIndexRoute
+  '/_app/p/$projectId/monitoring/': typeof AppPProjectIdMonitoringIndexRoute
   '/_app/p/$projectId/rank-tracking/': typeof AppPProjectIdRankTrackingIndexRoute
   '/_app/p/$projectId/reports/': typeof AppPProjectIdReportsIndexRoute
   '/_app/p/$projectId/settings/': typeof AppPProjectIdSettingsIndexRoute
@@ -892,6 +958,7 @@ export interface FileRouteTypes {
     | '/.well-known/openai-apps-challenge'
     | '/ai'
     | '/billing'
+    | '/monitoring'
     | '/projects'
     | '/settings'
     | '/support'
@@ -912,6 +979,7 @@ export interface FileRouteTypes {
     | '/billing/fix-payment'
     | '/help/dataforseo-api-key'
     | '/help/openrouter-api-key'
+    | '/monitoring/alerts'
     | '/settings/organization'
     | '/api/auth/$'
     | '/api/autumn/$'
@@ -936,6 +1004,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/keywords'
     | '/p/$projectId/knowledge'
     | '/p/$projectId/local-seo'
+    | '/p/$projectId/monitoring'
     | '/p/$projectId/prompt-explorer'
     | '/p/$projectId/prompt-intelligence'
     | '/p/$projectId/rank-tracking'
@@ -953,6 +1022,9 @@ export interface FileRouteTypes {
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/content/new'
     | '/p/$projectId/local-seo/$trackerId'
+    | '/p/$projectId/monitoring/alerts'
+    | '/p/$projectId/monitoring/backlinks'
+    | '/p/$projectId/monitoring/settings'
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
     | '/p/$projectId/reports/templates'
@@ -966,6 +1038,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/ai-visibility/'
     | '/p/$projectId/audit/'
     | '/p/$projectId/local-seo/'
+    | '/p/$projectId/monitoring/'
     | '/p/$projectId/rank-tracking/'
     | '/p/$projectId/reports/'
     | '/p/$projectId/settings/'
@@ -985,6 +1058,7 @@ export interface FileRouteTypes {
     | '/.well-known/openai-apps-challenge'
     | '/ai'
     | '/billing'
+    | '/monitoring'
     | '/projects'
     | '/support'
     | '/sign-in'
@@ -1003,6 +1077,7 @@ export interface FileRouteTypes {
     | '/billing/fix-payment'
     | '/help/dataforseo-api-key'
     | '/help/openrouter-api-key'
+    | '/monitoring/alerts'
     | '/settings/organization'
     | '/api/auth/$'
     | '/api/autumn/$'
@@ -1039,6 +1114,9 @@ export interface FileRouteTypes {
     | '/p/$projectId/ai-visibility/research'
     | '/p/$projectId/content/new'
     | '/p/$projectId/local-seo/$trackerId'
+    | '/p/$projectId/monitoring/alerts'
+    | '/p/$projectId/monitoring/backlinks'
+    | '/p/$projectId/monitoring/settings'
     | '/p/$projectId/rank-tracking/$configId'
     | '/p/$projectId/reports/$reportId'
     | '/p/$projectId/reports/templates'
@@ -1052,6 +1130,7 @@ export interface FileRouteTypes {
     | '/p/$projectId/ai-visibility'
     | '/p/$projectId/audit'
     | '/p/$projectId/local-seo'
+    | '/p/$projectId/monitoring'
     | '/p/$projectId/rank-tracking'
     | '/p/$projectId/reports'
     | '/p/$projectId/settings'
@@ -1073,6 +1152,7 @@ export interface FileRouteTypes {
     | '/.well-known/openai-apps-challenge'
     | '/_app/ai'
     | '/_app/billing'
+    | '/_app/monitoring'
     | '/_app/projects'
     | '/_app/settings'
     | '/_app/support'
@@ -1094,6 +1174,7 @@ export interface FileRouteTypes {
     | '/_app/billing_/fix-payment'
     | '/_app/help/dataforseo-api-key'
     | '/_app/help/openrouter-api-key'
+    | '/_app/monitoring_/alerts'
     | '/_app/settings/organization'
     | '/api/auth/$'
     | '/api/autumn/$'
@@ -1118,6 +1199,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/keywords'
     | '/_app/p/$projectId/knowledge'
     | '/_app/p/$projectId/local-seo'
+    | '/_app/p/$projectId/monitoring'
     | '/_app/p/$projectId/prompt-explorer'
     | '/_app/p/$projectId/prompt-intelligence'
     | '/_app/p/$projectId/rank-tracking'
@@ -1135,6 +1217,9 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/ai-visibility/research'
     | '/_app/p/$projectId/content_/new'
     | '/_app/p/$projectId/local-seo/$trackerId'
+    | '/_app/p/$projectId/monitoring/alerts'
+    | '/_app/p/$projectId/monitoring/backlinks'
+    | '/_app/p/$projectId/monitoring/settings'
     | '/_app/p/$projectId/rank-tracking/$configId'
     | '/_app/p/$projectId/reports/$reportId'
     | '/_app/p/$projectId/reports/templates'
@@ -1148,6 +1233,7 @@ export interface FileRouteTypes {
     | '/_app/p/$projectId/ai-visibility/'
     | '/_app/p/$projectId/audit/'
     | '/_app/p/$projectId/local-seo/'
+    | '/_app/p/$projectId/monitoring/'
     | '/_app/p/$projectId/rank-tracking/'
     | '/_app/p/$projectId/reports/'
     | '/_app/p/$projectId/settings/'
@@ -1285,6 +1371,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppBillingRouteImport
       parentRoute: typeof AppRouteRoute
     }
+    '/_app/monitoring': {
+      id: '/_app/monitoring'
+      path: '/monitoring'
+      fullPath: '/monitoring'
+      preLoaderRoute: typeof AppMonitoringRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
     '/_app/projects': {
       id: '/_app/projects'
       path: '/projects'
@@ -1416,6 +1509,13 @@ declare module '@tanstack/react-router' {
       path: '/help/openrouter-api-key'
       fullPath: '/help/openrouter-api-key'
       preLoaderRoute: typeof AppHelpOpenrouterApiKeyRouteImport
+      parentRoute: typeof AppRouteRoute
+    }
+    '/_app/monitoring_/alerts': {
+      id: '/_app/monitoring_/alerts'
+      path: '/monitoring/alerts'
+      fullPath: '/monitoring/alerts'
+      preLoaderRoute: typeof AppMonitoringAlertsRouteImport
       parentRoute: typeof AppRouteRoute
     }
     '/_app/p/$projectId': {
@@ -1600,6 +1700,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPProjectIdLocalSeoRouteImport
       parentRoute: typeof AppPProjectIdRouteRoute
     }
+    '/_app/p/$projectId/monitoring': {
+      id: '/_app/p/$projectId/monitoring'
+      path: '/monitoring'
+      fullPath: '/p/$projectId/monitoring'
+      preLoaderRoute: typeof AppPProjectIdMonitoringRouteImport
+      parentRoute: typeof AppPProjectIdRouteRoute
+    }
     '/_app/p/$projectId/prompt-explorer': {
       id: '/_app/p/$projectId/prompt-explorer'
       path: '/prompt-explorer'
@@ -1732,6 +1839,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/p/$projectId/local-seo/$trackerId'
       preLoaderRoute: typeof AppPProjectIdLocalSeoTrackerIdRouteImport
       parentRoute: typeof AppPProjectIdLocalSeoRoute
+    }
+    '/_app/p/$projectId/monitoring/': {
+      id: '/_app/p/$projectId/monitoring/'
+      path: '/'
+      fullPath: '/p/$projectId/monitoring/'
+      preLoaderRoute: typeof AppPProjectIdMonitoringIndexRouteImport
+      parentRoute: typeof AppPProjectIdMonitoringRoute
+    }
+    '/_app/p/$projectId/monitoring/alerts': {
+      id: '/_app/p/$projectId/monitoring/alerts'
+      path: '/alerts'
+      fullPath: '/p/$projectId/monitoring/alerts'
+      preLoaderRoute: typeof AppPProjectIdMonitoringAlertsRouteImport
+      parentRoute: typeof AppPProjectIdMonitoringRoute
+    }
+    '/_app/p/$projectId/monitoring/backlinks': {
+      id: '/_app/p/$projectId/monitoring/backlinks'
+      path: '/backlinks'
+      fullPath: '/p/$projectId/monitoring/backlinks'
+      preLoaderRoute: typeof AppPProjectIdMonitoringBacklinksRouteImport
+      parentRoute: typeof AppPProjectIdMonitoringRoute
+    }
+    '/_app/p/$projectId/monitoring/settings': {
+      id: '/_app/p/$projectId/monitoring/settings'
+      path: '/settings'
+      fullPath: '/p/$projectId/monitoring/settings'
+      preLoaderRoute: typeof AppPProjectIdMonitoringSettingsRouteImport
+      parentRoute: typeof AppPProjectIdMonitoringRoute
     }
     '/_app/p/$projectId/rank-tracking/': {
       id: '/_app/p/$projectId/rank-tracking/'
@@ -1906,6 +2041,27 @@ const AppPProjectIdLocalSeoRouteWithChildren =
     AppPProjectIdLocalSeoRouteChildren,
   )
 
+interface AppPProjectIdMonitoringRouteChildren {
+  AppPProjectIdMonitoringAlertsRoute: typeof AppPProjectIdMonitoringAlertsRoute
+  AppPProjectIdMonitoringBacklinksRoute: typeof AppPProjectIdMonitoringBacklinksRoute
+  AppPProjectIdMonitoringSettingsRoute: typeof AppPProjectIdMonitoringSettingsRoute
+  AppPProjectIdMonitoringIndexRoute: typeof AppPProjectIdMonitoringIndexRoute
+}
+
+const AppPProjectIdMonitoringRouteChildren: AppPProjectIdMonitoringRouteChildren =
+  {
+    AppPProjectIdMonitoringAlertsRoute: AppPProjectIdMonitoringAlertsRoute,
+    AppPProjectIdMonitoringBacklinksRoute:
+      AppPProjectIdMonitoringBacklinksRoute,
+    AppPProjectIdMonitoringSettingsRoute: AppPProjectIdMonitoringSettingsRoute,
+    AppPProjectIdMonitoringIndexRoute: AppPProjectIdMonitoringIndexRoute,
+  }
+
+const AppPProjectIdMonitoringRouteWithChildren =
+  AppPProjectIdMonitoringRoute._addFileChildren(
+    AppPProjectIdMonitoringRouteChildren,
+  )
+
 interface AppPProjectIdRankTrackingRouteChildren {
   AppPProjectIdRankTrackingConfigIdRoute: typeof AppPProjectIdRankTrackingConfigIdRoute
   AppPProjectIdRankTrackingIndexRoute: typeof AppPProjectIdRankTrackingIndexRoute
@@ -1973,6 +2129,7 @@ interface AppPProjectIdRouteRouteChildren {
   AppPProjectIdKeywordsRoute: typeof AppPProjectIdKeywordsRoute
   AppPProjectIdKnowledgeRoute: typeof AppPProjectIdKnowledgeRoute
   AppPProjectIdLocalSeoRoute: typeof AppPProjectIdLocalSeoRouteWithChildren
+  AppPProjectIdMonitoringRoute: typeof AppPProjectIdMonitoringRouteWithChildren
   AppPProjectIdPromptExplorerRoute: typeof AppPProjectIdPromptExplorerRoute
   AppPProjectIdPromptIntelligenceRoute: typeof AppPProjectIdPromptIntelligenceRoute
   AppPProjectIdRankTrackingRoute: typeof AppPProjectIdRankTrackingRouteWithChildren
@@ -2005,6 +2162,7 @@ const AppPProjectIdRouteRouteChildren: AppPProjectIdRouteRouteChildren = {
   AppPProjectIdKeywordsRoute: AppPProjectIdKeywordsRoute,
   AppPProjectIdKnowledgeRoute: AppPProjectIdKnowledgeRoute,
   AppPProjectIdLocalSeoRoute: AppPProjectIdLocalSeoRouteWithChildren,
+  AppPProjectIdMonitoringRoute: AppPProjectIdMonitoringRouteWithChildren,
   AppPProjectIdPromptExplorerRoute: AppPProjectIdPromptExplorerRoute,
   AppPProjectIdPromptIntelligenceRoute: AppPProjectIdPromptIntelligenceRoute,
   AppPProjectIdRankTrackingRoute: AppPProjectIdRankTrackingRouteWithChildren,
@@ -2030,6 +2188,7 @@ const AppPProjectIdRouteRouteWithChildren =
 interface AppRouteRouteChildren {
   AppAiRoute: typeof AppAiRoute
   AppBillingRoute: typeof AppBillingRoute
+  AppMonitoringRoute: typeof AppMonitoringRoute
   AppProjectsRoute: typeof AppProjectsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppSupportRoute: typeof AppSupportRoute
@@ -2038,11 +2197,13 @@ interface AppRouteRouteChildren {
   AppBillingFixPaymentRoute: typeof AppBillingFixPaymentRoute
   AppHelpDataforseoApiKeyRoute: typeof AppHelpDataforseoApiKeyRoute
   AppHelpOpenrouterApiKeyRoute: typeof AppHelpOpenrouterApiKeyRoute
+  AppMonitoringAlertsRoute: typeof AppMonitoringAlertsRoute
 }
 
 const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppAiRoute: AppAiRoute,
   AppBillingRoute: AppBillingRoute,
+  AppMonitoringRoute: AppMonitoringRoute,
   AppProjectsRoute: AppProjectsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppSupportRoute: AppSupportRoute,
@@ -2051,6 +2212,7 @@ const AppRouteRouteChildren: AppRouteRouteChildren = {
   AppBillingFixPaymentRoute: AppBillingFixPaymentRoute,
   AppHelpDataforseoApiKeyRoute: AppHelpDataforseoApiKeyRoute,
   AppHelpOpenrouterApiKeyRoute: AppHelpOpenrouterApiKeyRoute,
+  AppMonitoringAlertsRoute: AppMonitoringAlertsRoute,
 }
 
 const AppRouteRouteWithChildren = AppRouteRoute._addFileChildren(

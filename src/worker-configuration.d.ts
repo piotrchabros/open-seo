@@ -13,6 +13,7 @@ interface __BaseEnv_Env {
 	AI_VISIBILITY_WORKFLOW: Workflow<Parameters<import("./server").AiVisibilityWorkflow['run']>[0]['payload']>;
 	LOCAL_RANK_WORKFLOW: Workflow<Parameters<import("./server").LocalRankWorkflow['run']>[0]['payload']>;
 	GROWTH_JOB_WORKFLOW: Workflow<Parameters<import("./server").GrowthJobWorkflow['run']>[0]['payload']>;
+	MONITOR_RUN_WORKFLOW: Workflow<Parameters<import("./server").MonitorRunWorkflow['run']>[0]['payload']>;
 	// Hand-patched: hosted-prod-only binding declared in deploy/alchemy/alchemy.run.ts,
 	// absent in the wrangler.jsonc surfaces (local dev, Docker self-host).
 	MCP_RATE_LIMIT?: RateLimit;

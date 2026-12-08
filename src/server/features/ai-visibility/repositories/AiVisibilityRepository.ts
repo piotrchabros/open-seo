@@ -61,6 +61,16 @@ async function createRun(
   ]);
 }
 
+/** For background hooks that only hold the run id. */
+async function getRunById(runId: string) {
+  const [row] = await db
+    .select()
+    .from(aiRuns)
+    .where(eq(aiRuns.id, runId))
+    .limit(1);
+  return row ?? null;
+}
+
 async function getRun(projectId: string, runId: string) {
   return (
     (
@@ -313,6 +323,7 @@ export const AiVisibilityRepository = {
       .limit(50),
   createRun,
   getRun,
+  getRunById,
   getRunInternal,
   listRuns,
   listRunsInWindow,
