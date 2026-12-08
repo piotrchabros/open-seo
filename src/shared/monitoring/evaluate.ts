@@ -11,7 +11,7 @@ import type {
 } from "@/types/schemas/monitoring";
 import {
   NOT_FOUND_POSITION,
-  PERF_METRIC_LABELS,
+  METRIC_LABELS,
   QUALITY_DOMAIN_RANK,
   RULE_DEFINITIONS,
   incidentKeyFor,
@@ -385,14 +385,14 @@ function evalAbsolute(
           count: value,
           days: Math.floor(value),
           value: shown,
-          label: PERF_METRIC_LABELS[metric] ?? metric,
+          label: METRIC_LABELS[metric] ?? metric,
           url,
         }),
-        description: `${PERF_METRIC_LABELS[metric] ?? metric}: ${shown}, threshold ${rule.thresholdValue}.`,
+        description: `${METRIC_LABELS[metric] ?? metric}: ${shown}, threshold ${rule.thresholdValue}.`,
         evidence: [
           evidence(
             "metric",
-            PERF_METRIC_LABELS[metric] ?? metric,
+            METRIC_LABELS[metric] ?? metric,
             shown,
             url || null,
           ),

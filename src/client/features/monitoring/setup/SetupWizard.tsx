@@ -153,7 +153,9 @@ export function SetupWizard({
           promptGroups: [],
         });
         toast.success(
-          "Monitoring is on. The first run collects a baseline and raises no alerts.",
+          setup.profile
+            ? "Monitoring settings saved."
+            : "Monitoring is on. The first run collects a baseline and raises no alerts.",
         );
         onDone?.();
       } catch (e) {
