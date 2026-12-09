@@ -32,8 +32,10 @@ const PAGE = 1000;
 const MAX_DOMAINS = 20_000;
 const MAX_LINK_ROWS = 20_000;
 const LINKS_PER_DOMAIN = 20;
-/** Marked domains fetched uncapped per run, to bound one run's cost. */
-const MAX_MARKED_DOMAINS = 50;
+/** Marked domains fetched in full per run, to bound one run's cost. */
+export const MAX_MARKED_DOMAINS = 50;
+/** Links fetched per marked domain. */
+export const MARKED_DOMAIN_LINKS = PAGE * 5;
 
 async function pageAll<T>(
   fetch: (offset: number) => Promise<{
@@ -117,7 +119,7 @@ async function fetchProviderData(
           hideSpam: false,
           filters: [["domain_from", "=", d.domain]],
         }),
-      PAGE * 5,
+      MARKED_DOMAIN_LINKS,
       costs,
     );
     markedLinks.push(...res.items);
@@ -126,6 +128,12 @@ async function fetchProviderData(
   // 4. Links the provider itself reports lost since the previous run.
   const providerLost: LinkItem[] = [];
   if (previousRun) {
+    // The provider has no lost-date filter. A link lost since the previous
+    // run was last seen not long before it, and the diff only marks links
+    // still stored as live, so the 30-day margin is harmless.
+    const since = new Date(new Date(previousRun).getTime() - 30 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
     const res = await pageAll<LinkItem>(
       (offset) =>
         fetchBacklinksRows({
@@ -135,9 +143,8 @@ async function fetchProviderData(
           limit: PAGE,
           offset,
           hideSpam: false,
-          filters: [
-            ["lost_date", ">", previousRun.slice(0, 19).replace("T", " ")],
-          ],
+          orderBy: ["last_seen,desc"],
+          filters: [["last_seen", ">=", `${since} 00:00:00 +00:00`]],
         }),
       PAGE * 5,
       costs,
@@ -246,6 +253,7 @@ async function collect(
     domainList,
     sample,
     providerLost,
+    previousRunAt: baseline ? null : (schedule?.lastSuccessAt ?? null),
   });
   await BacklinkStateRepository.deleteRunChanges(ctx.projectId, ctx.runId);
   await BacklinkStateRepository.saveRunState(state);

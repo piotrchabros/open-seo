@@ -42,7 +42,26 @@ type DiffInput = {
   domainList: { items: DomainItem[]; complete: boolean };
   sample: Map<string, LinkItem>;
   providerLost: LinkItem[];
+  /** The previous successful run's start, null on the baseline. */
+  previousRunAt: string | null;
 };
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Whether the provider found a link after the previous run. A link that only
+ * entered the sample, for example once its domain was marked and all its
+ * links fetched, existed before and is not new. The margin covers the lag
+ * between the provider's crawl and its index.
+ */
+function foundSince(item: LinkItem, previousRunAt: string | null) {
+  if (!previousRunAt || !item.first_seen) return true;
+  // Provider timestamps look like "2026-10-28 22:52:33 +00:00".
+  const found = Date.parse(
+    item.first_seen.replace(" ", "T").replace(" +00:00", "Z"),
+  );
+  return Number.isNaN(found) || found > Date.parse(previousRunAt) - 7 * DAY_MS;
+}
 
 /** Accumulates the rows to write; `change` is a no-op on the baseline. */
 function createState(input: DiffInput) {
@@ -132,11 +151,24 @@ function diffDomains(input: DiffInput, { state, change }: Acc) {
     }
   }
 
+  // The domain list groups subdomains under their listed domain, so a link
+  // from blog.example.com belongs to example.com. A row of its own would read
+  // as a lost domain on the next run, when the list again omits it.
+  const listedDomainOf = (host: string) => {
+    for (let name = host; name.includes("."); ) {
+      if (seenDomains.has(name)) return name;
+      name = name.slice(name.indexOf(".") + 1);
+    }
+    return host;
+  };
+
   /** The domain row for a link, created when the domain list missed it. */
   const domainIdFor = (item: LinkItem) => {
-    const name = (item.domain_from ?? hostOf(item.url_from ?? ""))
-      .replace(/^www\./, "")
-      .toLowerCase();
+    const name = listedDomainOf(
+      (item.domain_from ?? hostOf(item.url_from ?? ""))
+        .replace(/^www\./, "")
+        .toLowerCase(),
+    );
     let id = domainIds.get(name) ?? domainsByName.get(name)?.id;
     if (!id && name) {
       id = crypto.randomUUID();
@@ -188,6 +220,7 @@ function diffLinks(
         firstSeenRunId: runId,
         lastSeenRunId: runId,
       });
+      if (!foundSince(item, input.previousRunAt)) continue;
       change("new_link", domainId, id, null, item.url_from);
       if (!baseline && spam !== null && spam >= SPAM_SCORE_THRESHOLD) newSpam++;
       continue;

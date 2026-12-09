@@ -60,11 +60,13 @@ async function runNow(input: {
   const paid = PAID_MONITORS.includes(input.monitor);
   let estimatedCredits = 0;
   if (paid) {
-    estimatedCredits = await MonitoringCostService.perRun(
-      input.projectId,
-      input.monitor,
-      frequency,
-    );
+    estimatedCredits = (
+      await MonitoringCostService.perRun(
+        input.projectId,
+        input.monitor,
+        frequency,
+      )
+    ).credits;
     if (estimatedCredits > input.maxCostCredits) {
       throw new AppError("ESTIMATE_STALE");
     }
@@ -102,9 +104,9 @@ async function runNow(input: {
   return { runId, estimatedCredits };
 }
 
-/** Per-run credits of a paid monitor, for the Run now confirmation. */
+/** Per-run cost of a paid monitor, for the Run now confirmation. */
 async function runCost(projectId: string, monitor: MonitorType) {
-  if (!PAID_MONITORS.includes(monitor)) return 0;
+  if (!PAID_MONITORS.includes(monitor)) return { credits: 0, usd: 0 };
   const schedule = await MonitoringRepository.getSchedule(projectId, monitor);
   return MonitoringCostService.perRun(
     projectId,

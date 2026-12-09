@@ -81,6 +81,19 @@ async function getDomains(projectId: string): Promise<DomainRow[]> {
     .where(eq(monitoredBacklinkDomains.projectId, projectId));
 }
 
+/** Watched and important domains, whose links every run fetches in full. */
+async function getMarkedDomains(projectId: string) {
+  return db
+    .select({ backlinksCount: monitoredBacklinkDomains.backlinksCount })
+    .from(monitoredBacklinkDomains)
+    .where(
+      and(
+        eq(monitoredBacklinkDomains.projectId, projectId),
+        inArray(monitoredBacklinkDomains.mark, ["watched", "important"]),
+      ),
+    );
+}
+
 async function getLinks(projectId: string): Promise<LinkRow[]> {
   return db
     .select()
@@ -217,6 +230,7 @@ async function listChanges(projectId: string, filters: BacklinkChangeFilter) {
 export const BacklinkStateRepository = {
   evaluationState,
   getDomains,
+  getMarkedDomains,
   getLinks,
   saveRunState,
   deleteRunChanges,

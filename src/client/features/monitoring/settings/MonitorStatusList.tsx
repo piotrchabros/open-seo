@@ -14,6 +14,9 @@ import {
 } from "../queries";
 
 /** Tracker-driven monitors run from their own tracker pages. */
+const formatUsd = (usd: number) =>
+  usd.toLocaleString(undefined, { style: "currency", currency: "USD" });
+
 const TRACKER_MONITORS: readonly MonitorType[] = [
   "rankings",
   "rankings_priority",
@@ -55,7 +58,9 @@ function RunNowDialog({
         ? "Estimating the cost…"
         : credits > 0
           ? `This run uses up to ${formatCount(credits)} credits.`
-          : "This run is free."}
+          : (cost.data?.usd ?? 0) > 0
+            ? `This run costs about ${formatUsd(cost.data?.usd ?? 0)} on your DataForSEO account.`
+            : "This run is free."}
     </ConfirmDialog>
   );
 }

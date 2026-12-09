@@ -86,12 +86,9 @@ export const saveThresholdRule = createServerFn({ method: "POST" })
 export const getMonitorRunCost = createServerFn({ method: "GET" })
   .middleware(requireProjectContext)
   .validator(project.extend({ monitor: z.enum(MONITOR_TYPES) }))
-  .handler(async ({ data, context }) => ({
-    credits: await MonitoringRunService.runCost(
-      context.projectId,
-      data.monitor,
-    ),
-  }));
+  .handler(async ({ data, context }) =>
+    MonitoringRunService.runCost(context.projectId, data.monitor),
+  );
 
 export const runMonitorNow = createServerFn({ method: "POST" })
   .middleware(requireProjectContext)
