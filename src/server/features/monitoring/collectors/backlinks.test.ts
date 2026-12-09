@@ -184,3 +184,47 @@ it("records an excluded domain's loss without an incident", async () => {
   const incidents = await testDb.db.select().from(alertIncidents);
   expect(incidents.some((i) => i.scopeKey === "excluded")).toBe(false);
 });
+
+it("files a link from a subdomain under its listed domain", async () => {
+  provider.fetchBacklinksRows.mockResolvedValue(
+    page([
+      {
+        url_from: "https://blog.plain.example/post",
+        url_to: "https://openseo.so/",
+        domain_from: "blog.plain.example",
+        dofollow: true,
+      },
+    ]),
+  );
+  await runCollector();
+  const domains = await testDb.db.select().from(monitoredBacklinkDomains);
+  expect(domains.map((d) => d.domain)).not.toContain("blog.plain.example");
+  const links = await testDb.db.select().from(monitoredBacklinks);
+  expect(
+    links.find((l) => l.sourceUrl === "https://blog.plain.example/post"),
+  ).toMatchObject({ domainId: "plain" });
+});
+
+const link = (path: string, firstSeen: string) => ({
+  url_from: `https://plain.example/${path}`,
+  url_to: "https://openseo.so/",
+  domain_from: "plain.example",
+  dofollow: true,
+  first_seen: firstSeen,
+});
+
+it("reports a link as new only when the provider found it after the last run", async () => {
+  provider.fetchBacklinksRows.mockResolvedValue(
+    page([
+      link("old", "2026-06-01 00:00:00 +00:00"),
+      link("new", "2026-12-05 00:00:00 +00:00"),
+    ]),
+  );
+  await runCollector();
+  const added = (await testDb.db.select().from(backlinkChanges)).filter(
+    (c) => c.kind === "new_link",
+  );
+  expect(added.map((c) => c.newValue)).toEqual(["https://plain.example/new"]);
+  const links = await testDb.db.select().from(monitoredBacklinks);
+  expect(links.map((l) => l.sourceUrl)).toContain("https://plain.example/old");
+});

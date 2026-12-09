@@ -65,7 +65,7 @@ const skipReason = async () =>
 beforeEach(async () => {
   await testDb.seedProject();
   hosted.mockResolvedValue(true);
-  perRun.mockResolvedValue(100);
+  perRun.mockResolvedValue({ credits: 100, usd: 0 });
   billing.customerHasPaidPlan.mockResolvedValue(true);
   billing.getOrCreateOrganizationCustomer.mockResolvedValue({ id: "org" });
   billing.reserveUsageCredits.mockResolvedValue({
@@ -92,7 +92,7 @@ describe("runScheduledMonitoring", () => {
 
   it("holds at least one credit when a paid run is priced at zero", async () => {
     await seed();
-    perRun.mockResolvedValue(0);
+    perRun.mockResolvedValue({ credits: 0, usd: 0 });
     await runScheduledMonitoring(env);
     expect(billing.reserveUsageCredits).toHaveBeenCalledWith(
       expect.objectContaining({ callCredits: [1] }),

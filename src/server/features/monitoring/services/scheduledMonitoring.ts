@@ -247,11 +247,13 @@ export async function runScheduledMonitoring(env: Env) {
       const paid = PAID_MONITORS.includes(schedule.monitor);
       // Priced now, not from setup: assets and marks change after saving.
       const estimatedCredits = paid
-        ? await MonitoringCostService.perRun(
-            schedule.projectId,
-            schedule.monitor,
-            schedule.frequency,
-          )
+        ? (
+            await MonitoringCostService.perRun(
+              schedule.projectId,
+              schedule.monitor,
+              schedule.frequency,
+            )
+          ).credits
         : 0;
       const skip = async (reason: SkipReason) => {
         summary.skipped++;

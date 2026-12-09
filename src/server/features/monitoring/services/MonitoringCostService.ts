@@ -6,7 +6,7 @@ import {
   LIGHTHOUSE_LIVE_USD,
 } from "@/server/lib/dataforseo/pricing";
 import { isHostedServerAuthMode } from "@/server/lib/runtime-env";
-import { creditsPerRun } from "@/shared/monitoring/cost";
+import { creditsPerRun, runsPerMonth } from "@/shared/monitoring/cost";
 import {
   backlinksMonthlyUsd,
   monitorCost,
@@ -24,6 +24,11 @@ import type {
   MonitorType,
 } from "@/types/schemas/monitoring";
 import { PAID_MONITORS } from "@/types/schemas/monitoring";
+import {
+  MARKED_DOMAIN_LINKS,
+  MAX_MARKED_DOMAINS,
+} from "../collectors/backlinks";
+import { BacklinkStateRepository } from "../repositories/BacklinkStateRepository";
 import { MonitoringRepository } from "../repositories/MonitoringRepository";
 
 // Monthly credits the paid monitors add, shown before anything is saved
@@ -124,7 +129,7 @@ async function rankingsCost(
 
 async function backlinksCost(
   projectId: string,
-  watchedDomainCount: number,
+  watchedDomainCount: number | undefined,
   hosted: boolean,
 ) {
   const schedule = await MonitoringRepository.getSchedule(
@@ -148,16 +153,27 @@ async function backlinksCost(
     }
   }
   const linkRows = Math.min(domains * LINKS_PER_DOMAIN, MAX_LINK_ROWS);
+  // Every link of a marked domain is fetched, one call per page of links.
+  const markedLinkCounts =
+    watchedDomainCount === undefined
+      ? (await BacklinkStateRepository.getMarkedDomains(projectId))
+          .slice(0, MAX_MARKED_DOMAINS)
+          .map((d) => Math.min(d.backlinksCount ?? 0, MARKED_DOMAIN_LINKS))
+      : Array.from({ length: watchedDomainCount }, () => 0);
+  const markedRows = markedLinkCounts.reduce((sum, n) => sum + n, 0);
   const calls =
     Math.ceil(domains / PAGE_ROWS) +
     Math.ceil(linkRows / PAGE_ROWS) +
     1 +
-    watchedDomainCount;
+    markedLinkCounts.reduce(
+      (sum, n) => sum + Math.max(1, Math.ceil(n / PAGE_ROWS)),
+      0,
+    );
   return monitorCost({
     type: "backlinks",
     providerUsd: backlinksMonthlyUsd({
       calls,
-      rows: domains + linkRows,
+      rows: domains + linkRows + markedRows,
       taskUsd: BACKLINKS_TASK_USD,
       rowUsd: BACKLINKS_ROW_USD,
     }),
@@ -231,7 +247,7 @@ async function estimate(projectId: string, draft: CostDraft) {
   }
   if (enabled.has("backlinks")) {
     perMonitor.push(
-      await backlinksCost(projectId, draft.watchedDomainCount ?? 0, hosted),
+      await backlinksCost(projectId, draft.watchedDomainCount, hosted),
     );
   }
   if (enabled.has("performance")) {
@@ -272,11 +288,15 @@ async function perRun(
   monitor: MonitorType,
   frequency: MonitorFrequency,
 ) {
-  if (!PAID_MONITORS.includes(monitor)) return 0;
+  if (!PAID_MONITORS.includes(monitor)) return { credits: 0, usd: 0 };
   const monthly = await estimate(projectId, {
     monitors: [{ type: monitor, enabled: true, frequency }],
   });
-  return creditsPerRun(monthly.totalMonthlyCredits, frequency);
+  return {
+    credits: creditsPerRun(monthly.totalMonthlyCredits, frequency),
+    // Self-hosted runs spend no credits but still cost provider USD.
+    usd: monthly.totalMonthlyUsd / runsPerMonth(frequency),
+  };
 }
 
 export const MonitoringCostService = { estimate, perRun };

@@ -10,15 +10,16 @@ import type { MonitorType } from "@/types/schemas/monitoring";
 /** Weekly runs per month, the planning figure used across the app. */
 const WEEKLY_RUNS_PER_MONTH = 4.35;
 
+export const runsPerMonth = (frequency: "daily" | "weekly") =>
+  frequency === "daily" ? 30 : WEEKLY_RUNS_PER_MONTH;
+
 /** One run's share of a monthly estimate, rounded up. */
 export function creditsPerRun(
   monthlyCredits: number,
   frequency: "daily" | "weekly",
 ) {
   if (monthlyCredits <= 0) return 0;
-  return Math.ceil(
-    monthlyCredits / (frequency === "daily" ? 30 : WEEKLY_RUNS_PER_MONTH),
-  );
+  return Math.ceil(monthlyCredits / runsPerMonth(frequency));
 }
 
 export type MonitorCost = {
