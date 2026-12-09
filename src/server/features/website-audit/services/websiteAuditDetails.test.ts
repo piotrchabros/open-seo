@@ -175,12 +175,13 @@ describe("getDigestDetails", () => {
     // The audits overlap, so the image counts once at its largest saving.
     expect(details.images).toMatchObject({
       imagesWithSavings: 1,
-      totalSavingsBytes: 300_000,
+      totalSavingsKb: 293,
       items: [
         {
           url: HERO,
           pageUrl: HOME,
-          savingsBytes: 300_000,
+          sizeKb: 488,
+          savingsKb: 293,
           check: "modern-image-formats",
         },
       ],

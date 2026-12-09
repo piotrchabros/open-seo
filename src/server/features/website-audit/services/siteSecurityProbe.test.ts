@@ -54,7 +54,9 @@ beforeEach(() => {
 });
 
 describe("probeSiteSecurity", () => {
-  it("reports WordPress version, plugin status, exposures and the certificate", async () => {
+  // Plugins often load only where they are used, so a plugin on a product
+  // page alone is still found.
+  it("reports WordPress version, plugin status from every given page, exposures and the certificate", async () => {
     const notAfter = new Date(Date.now() + 30.5 * DAY_MS).toISOString();
     route(publicFetch, {
       "https://shop.example/wp-content/plugins/akismet/readme.txt": () =>
@@ -66,8 +68,11 @@ describe("probeSiteSecurity", () => {
       "https://shop.example/": () =>
         new Response(
           `<meta name="generator" content="WordPress 6.5">
-           <script src="/wp-content/plugins/akismet/a.js?ver=4.0"></script>
-           <link href="/wp-content/plugins/old-plugin/s.css?ver=1.0">`,
+           <script src="/wp-content/plugins/akismet/a.js?ver=4.0"></script>`,
+        ),
+      "https://shop.example/product/": () =>
+        new Response(
+          `<link href="/wp-content/plugins/old-plugin/s.css?ver=1.0">`,
         ),
       "http://shop.example/": () =>
         new Response(null, {
@@ -96,7 +101,11 @@ describe("probeSiteSecurity", () => {
       true,
     );
 
-    expect(await probeSiteSecurity("https://shop.example/")).toEqual({
+    expect(
+      await probeSiteSecurity("https://shop.example/", [
+        "https://shop.example/product/",
+      ]),
+    ).toEqual({
       host: "shop.example",
       https: { served: true, httpRedirectsToHttps: true },
       certificate: { notAfter, daysLeft: 30 },

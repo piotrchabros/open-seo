@@ -9,6 +9,7 @@ import { WebsiteAuditRepository } from "@/server/features/website-audit/reposito
 import { probeSiteSecurity } from "@/server/features/website-audit/services/siteSecurityProbe";
 import { startAuditAiVisibility } from "@/server/features/website-audit/services/websiteAuditAiStart";
 import {
+  COMPETITORS_FETCHED,
   COMPETITORS_LIMIT,
   quoteWebsiteAudit,
   RANKED_KEYWORDS_FETCHED,
@@ -23,6 +24,7 @@ import {
 import { createDataforseoClient } from "@/server/lib/dataforseo";
 import { AppError, describeError } from "@/server/lib/errors";
 import { toolErrorMessage } from "@/server/mcp/tool-error-message";
+import { isGenericPlatformHost } from "@/shared/directory-hosts";
 import type { ContextAuthor } from "@/types/schemas/projectContext";
 import type {
   WebsiteAuditEstimate,
@@ -67,6 +69,35 @@ function pickRankedKeywords(rows: RankedKeyword[]) {
     [(row) => row.searchVolume ?? 0, "desc"],
   ).slice(0, RANKED_KEYWORDS_NEAR_TOP);
   return [...top, ...nearTop];
+}
+
+const roundTo = (value: number, digits: number) =>
+  Math.round(value * 10 ** digits) / 10 ** digits;
+
+/** Lowercased words without diacritics, cut to a stem-like prefix. */
+function wordStems(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/ł/g, "l")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 3)
+    .map((word) => word.slice(0, 4));
+}
+
+/**
+ * Keyword research also returns ideas that share one generic word with the
+ * seed: for "maszyna do lodów włoskich" it listed "maszyna do popcornu" and
+ * "myjnia samoobsługowa". An idea is kept when it shares two of the seed's
+ * words (inflected forms count), or the only one a one-word seed has.
+ */
+function isRelatedToSeed(keyword: string, seed: string): boolean {
+  const seedStems = new Set(wordStems(seed));
+  const shared = new Set(
+    wordStems(keyword).filter((stem) => seedStems.has(stem)),
+  ).size;
+  return shared >= Math.min(2, seedStems.size);
 }
 
 const isOwnDomain = (domain: string, host: string) => {
@@ -147,7 +178,7 @@ export async function startWebsiteAudit(
             position: row.position,
             searchVolume: row.searchVolume,
             url: row.url ?? "",
-            etv: row.traffic,
+            etv: row.traffic === null ? null : roundTo(row.traffic, 1),
           },
         ];
       }),
@@ -169,10 +200,16 @@ export async function startWebsiteAudit(
         keywords,
         ...q.labsMarket,
         itemTypes: ["organic"],
-        limit: COMPETITORS_LIMIT,
+        limit: COMPETITORS_FETCHED,
       });
       return rows
-        .filter((row) => row.domain && !isOwnDomain(row.domain, q.host))
+        .filter(
+          (row) =>
+            row.domain &&
+            !isOwnDomain(row.domain, q.host) &&
+            !isGenericPlatformHost(row.domain),
+        )
+        .slice(0, COMPETITORS_LIMIT)
         .map((row) => ({
           domain: row.domain ?? "",
           avgPosition: row.avg_position ?? null,
@@ -206,10 +243,12 @@ export async function startWebsiteAudit(
         });
         return [];
       }
-      const ideas = sortBy(result.value.rows, [
-        (row) => row.searchVolume ?? 0,
-        "desc",
-      ]).slice(0, IDEAS_PER_SEED);
+      const ideas = sortBy(
+        result.value.rows.filter((row) =>
+          isRelatedToSeed(row.keyword, seeds[i]),
+        ),
+        [(row) => row.searchVolume ?? 0, "desc"],
+      ).slice(0, IDEAS_PER_SEED);
       return [
         {
           seed: seeds[i],
@@ -293,7 +332,7 @@ export async function startWebsiteAudit(
     opportunitiesTask(),
     fetchAiOverviewCitations(client, q.host, q.labsMarket),
     aiVisibilityTask(),
-    probeSiteSecurity(q.url),
+    probeSiteSecurity(q.url, input.pageUrls ?? []),
   ]);
 
   const settled = <T>(section: string, result: PromiseSettledResult<T>) => {

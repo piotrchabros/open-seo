@@ -220,6 +220,9 @@ const SHOPIFY_NON_PAGE_PATHS =
  * obfuscation rewrites every mailto link to `/cdn-cgi/l/email-protection`,
  * which answers crawlers with a 404, so a site with an email in its footer
  * got one false broken link per page.
+ *
+ * WordPress `?attachment_id=` links are media attachment pages, which
+ * redirect to the file or repeat the parent page.
  */
 export function isAuditablePageUrl(
   url: string,
@@ -233,6 +236,7 @@ export function isAuditablePageUrl(
   }
   if (NON_DOCUMENT_EXTENSIONS.test(parsed.pathname)) return false;
   if (parsed.pathname.startsWith("/cdn-cgi/")) return false;
+  if (parsed.searchParams.has("attachment_id")) return false;
   return !(
     sitePlatform === "shopify" && SHOPIFY_NON_PAGE_PATHS.test(parsed.pathname)
   );

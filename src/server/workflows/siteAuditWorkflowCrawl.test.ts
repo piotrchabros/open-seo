@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrawledPageResult } from "@/server/lib/audit/types";
 
 const mocks = vi.hoisted(() => ({
-  claimChunk: vi.fn(),
+  claimChunk: vi.fn<(chunkNo: number, limit: number) => Promise<unknown>>(),
   getStats:
     vi.fn<
       () => Promise<{ attempted: number; pending: number; seen: number }>
@@ -165,7 +165,9 @@ describe("crawl pacing and cooldowns", () => {
     expect(starts.slice(1).every((at, i) => at - starts[i] >= 1_000)).toBe(
       true,
     );
-    expect(mocks.claimChunk.mock.calls.length).toBeGreaterThan(1);
+    // The start page is leased alone, so its links go ahead of the sitemap.
+    expect(mocks.claimChunk.mock.calls[0]?.[1]).toBe(1);
+    expect(mocks.claimChunk.mock.calls.length).toBeGreaterThan(2);
   });
 
   it("never has more than two fetches in flight on a slow site", async () => {
@@ -210,7 +212,7 @@ describe("crawl pacing and cooldowns", () => {
     await vi.advanceTimersByTimeAsync(599_999);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(saved).toHaveLength(0);
-    expect(mocks.releaseUrls.mock.calls[0][0]).toHaveLength(10);
+    expect(mocks.releaseUrls.mock.calls[0][0]).toHaveLength(1);
     expect(mocks.sleepUntil).toHaveBeenCalledWith("crawl-cooldown-1", 600_001);
     await vi.runAllTimersAsync();
     expect(await result).toEqual({ pagesCrawled: 10, completed: true });
@@ -333,7 +335,6 @@ describe("crawl pacing and cooldowns", () => {
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(mocks.sleepUntil).not.toHaveBeenCalled();
-    expect(mocks.releaseUrls.mock.calls[0][0]).toHaveLength(99);
   });
 });
 

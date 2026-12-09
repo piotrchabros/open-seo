@@ -93,7 +93,7 @@ function summarizePerformance(
         url: row.pageUrl ?? "",
         strategy: row.strategy,
         performanceScore: row.performanceScore,
-        lcpMs: row.lcpMs,
+        lcpMs: row.lcpMs === null ? null : Math.round(row.lcpMs),
       })),
   };
 }

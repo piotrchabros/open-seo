@@ -124,7 +124,7 @@ describe("runPageReporters", () => {
   it.each<[Partial<CrawledPageResult>, string]>([
     [{ title: "" }, "missing-title"],
     [{ title: "x".repeat(70) }, "title-too-long"],
-    [{ title: "Tiny" }, "title-too-short"],
+    [{ title: "BC 151 HTP - Gelmatic" }, "title-too-short"],
     [{ metaDescription: "" }, "missing-meta-description"],
     [{ metaDescription: "x".repeat(200) }, "meta-description-too-long"],
     [{ metaDescription: "x".repeat(69) }, "meta-description-too-short"],

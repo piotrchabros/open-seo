@@ -312,13 +312,14 @@ export type WebsiteAuditDetails = {
   images: {
     pagesChecked: number;
     imagesWithSavings: number;
-    totalSavingsBytes: number;
+    /** Kilobytes (1 KB = 1024 bytes), rounded. */
+    totalSavingsKb: number;
     /** At most 15. */
     items: {
       url: string;
       pageUrl: string;
-      totalBytes: number | null;
-      savingsBytes: number;
+      sizeKb: number | null;
+      savingsKb: number;
       check:
         | "uses-optimized-images"
         | "modern-image-formats"
