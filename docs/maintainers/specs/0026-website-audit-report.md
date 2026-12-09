@@ -14,9 +14,9 @@ A prospect or client audit used to be a dozen separate tool calls: crawl, speed 
 
 Every source is fixed and bounded, so the price is known before anything runs.
 
-- **Crawl with Lighthouse.** The site audit's issues, plus Lighthouse on a sample of pages, mobile and desktop.
+- **Crawl with Lighthouse.** The site audit's issues, plus Lighthouse on a sample of pages, mobile and desktop. The crawl reads the start page before it queues anything else, so the site's navigation leads the queue rather than sitemap order, and it skips WordPress attachment sitemaps and `?attachment_id=` links: those pages redirect to media files, and on a shop they used up most of a 100-page budget before any product page was reached.
 - **AI readiness** on at most 10 URLs.
-- **Organic visibility.** Estimated traffic and keyword count, how many keywords rank in the top 3, 10 and 50, backlinks, ranked keywords, search competitors with the same rank counts for the first five, keyword ideas from at most 3 seed keywords, and the keywords for which Google's AI Overview cites the site.
+- **Organic visibility.** Estimated traffic and keyword count, how many keywords rank in the top 3, 10 and 50, backlinks, ranked keywords, search competitors with the same rank counts for the first five, keyword ideas from at most 3 seed keywords, and the keywords for which Google's AI Overview cites the site. Marketplaces, directories, social and video sites rank for almost every product search without competing as a business, so they are dropped from the search competitors; keyword ideas that share fewer than two words with their seed are dropped too, because the research also returns ideas that only share a generic word such as "machine".
 - **AI visibility.** Up to 10 buyer prompts written for the site and asked once in ChatGPT, Google AI Overviews and Google AI Mode, followed by a brand analysis.
 - **Security.** Passive checks of HTTPS, the certificate and, on WordPress sites, the public version and plugin information.
 
@@ -80,7 +80,7 @@ The site audit reports an internal link whose target redirects as its own low-se
 The checks are passive: each request is one a browser could make, and nothing is sent to the site beyond page reads.
 
 - The home page is read over HTTPS, and plain HTTP is checked for a redirect to HTTPS.
-- On a WordPress site the audit reads the version the site shows, the plugins referenced by the home page and their public readme files, whether the XML-RPC endpoint answers, and whether a debug log is publicly readable. Versions are compared with the public WordPress.org directory, which also says when a plugin was closed. A plugin that is not in the directory is reported as such; it is usually a premium plugin, not a removed one.
+- On a WordPress site the audit reads the version the site shows, the plugins referenced by the home page and up to five of the pages chosen for the AI readiness check (many plugins load only on the pages that use them), their public readme files, whether the XML-RPC endpoint answers, and whether a debug log is publicly readable. Versions are compared with the public WordPress.org directory, which also says when a plugin was closed. A plugin that is not in the directory is reported as such; it is usually a premium plugin, not a removed one.
 - The certificate's expiry date comes from public Certificate Transparency logs.
 
 What the audit never does: send a POST to the site, try to log in, guess paths beyond the fixed list, or keep the contents of a file it found. A debug log is only recognized, not stored or returned. Every request to the audited site goes through the same address screening as the crawler, including each redirect hop.

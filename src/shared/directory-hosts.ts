@@ -78,6 +78,32 @@ const NON_LISTING_HOSTS = [
   "google.com",
 ];
 
+/** Marketplaces and classifieds that sell every seller's products. */
+const MARKETPLACE_HOSTS = [
+  "allegro.pl",
+  "olx.pl",
+  "olx.com",
+  "amazon.com",
+  "amazon.pl",
+  "amazon.de",
+  "amazon.co.uk",
+  "ebay.com",
+  "ebay.pl",
+  "ebay.de",
+  "aliexpress.com",
+  "temu.com",
+  "etsy.com",
+  "empik.com",
+  "erli.pl",
+  "allegrolokalnie.pl",
+  "sprzedajemy.pl",
+  "gumtree.pl",
+  "gumtree.com",
+  "vinted.pl",
+  "kaufland.pl",
+  "kaufland.de",
+];
+
 function matchesHost(host: string, hosts: string[]): boolean {
   const normalized = host.toLowerCase().replace(/^www\./, "");
   return hosts.some(
@@ -91,4 +117,16 @@ export function isDirectoryHost(host: string): boolean {
 
 export function isNonListingHost(host: string): boolean {
   return matchesHost(host, NON_LISTING_HOSTS);
+}
+
+/**
+ * Sites that rank for nearly every product search without competing as a
+ * business: marketplaces, directories, social, video and encyclopedias.
+ */
+export function isGenericPlatformHost(host: string): boolean {
+  return (
+    matchesHost(host, MARKETPLACE_HOSTS) ||
+    isDirectoryHost(host) ||
+    isNonListingHost(host)
+  );
 }

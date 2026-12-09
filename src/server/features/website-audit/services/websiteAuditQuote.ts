@@ -40,6 +40,9 @@ export type EstimateContext = {
 const LIGHTHOUSE_RUNS = 20;
 export const RANKED_KEYWORDS_FETCHED = 100;
 export const COMPETITORS_LIMIT = 10;
+// Marketplaces and platforms are dropped from the competitors, so a few more
+// are fetched to keep about COMPETITORS_LIMIT businesses.
+export const COMPETITORS_FETCHED = 20;
 // research_keywords' default; each blend leg fetches half of it.
 export const RESEARCH_RESULT_LIMIT = 150;
 // Keywords that cite the site in AI Overviews, and the competitors whose own
@@ -167,7 +170,7 @@ export async function quoteWebsiteAudit(
       usd: dataforseoPricing.labs.serpCompetitors({
         keywords: [host],
         ...labsMarket,
-        limit: COMPETITORS_LIMIT,
+        limit: COMPETITORS_FETCHED,
       }),
     },
     {

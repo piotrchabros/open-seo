@@ -36,6 +36,16 @@ const xmlParser = new XMLParser({
   isArray: (name) => name === "sitemap" || name === "url",
 });
 
+/**
+ * WordPress SEO plugins (Yoast, Rank Math, All in One SEO) list every media
+ * attachment page in its own sitemap. Those pages redirect to the file or
+ * repeat the parent page, so a site audit skips the shard: one shop's
+ * attachment sitemap spent 79 of a 100-page audit's fetches on redirects to
+ * images while none of its product pages were crawled.
+ */
+const isAttachmentSitemap = (url: string) =>
+  /\/attachment-sitemap\d*\.xml(?:$|\?)/i.test(url);
+
 export interface RobotsResult {
   isAllowed: (url: string) => boolean;
   sitemapUrls: string[];
@@ -343,9 +353,13 @@ async function crawlSitemaps(
   origin: string,
   seeds: Iterable<string>,
   maxUrls: number,
-  access: CrawlerAccess | null | undefined,
-  waitForRateLimit: RateLimitWait,
+  fetching: {
+    access: CrawlerAccess | null | undefined;
+    waitForRateLimit: RateLimitWait;
+    skipSitemap?: (url: string) => boolean;
+  },
 ): Promise<SitemapCrawl> {
+  const { access, waitForRateLimit, skipSitemap } = fetching;
   const allEntries = new Map<string, SitemapEntry>();
 
   const queue: Array<{ url: string; depth: number }> = Array.from(seeds)
@@ -409,6 +423,7 @@ async function crawlSitemaps(
 
         for (const nestedUrl of result.nestedSitemaps) {
           if (!isSameOrigin(nestedUrl, origin)) continue;
+          if (skipSitemap?.(nestedUrl)) continue;
           if (!seenSitemapDocs.has(nestedUrl)) {
             queue.push({ url: nestedUrl, depth: depth - 1 });
           }
@@ -451,8 +466,7 @@ export async function discoverUrls(
     origin,
     sitemapSources,
     maxDiscoveredUrls,
-    access,
-    waitForRateLimit,
+    { access, waitForRateLimit, skipSitemap: isAttachmentSitemap },
   );
 
   // Every discovered URL is returned, not just the first maxPages. Seeding is
@@ -492,11 +506,8 @@ export async function discoverSitemapEntries(
     }
     seeds.add(`${origin}/sitemap.xml`);
   }
-  return crawlSitemaps(
-    origin,
-    seeds,
-    options.maxUrls,
-    undefined,
+  return crawlSitemaps(origin, seeds, options.maxUrls, {
+    access: undefined,
     waitForRateLimit,
-  );
+  });
 }

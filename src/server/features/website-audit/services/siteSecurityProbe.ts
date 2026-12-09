@@ -20,7 +20,10 @@ import type {
 
 const SITE_TIMEOUT_MS = 10_000;
 const HOME_REDIRECTS = 3;
-const MAX_PLUGINS = 20;
+const MAX_PLUGINS = 30;
+// Pages besides the home page read for plugin assets: many plugins load only
+// where they are used (a form on the contact page, a gallery on a product).
+const MAX_EXTRA_PAGES = 5;
 const SITE_CONCURRENCY = 5;
 const MAX_BYTES = {
   home: 2 * 1024 * 1024,
@@ -169,9 +172,37 @@ async function probePlugins(origin: string, html: string): Promise<Plugin[]> {
   return plugins;
 }
 
+/** The home page plus up to MAX_EXTRA_PAGES same-origin pages, as one text. */
+async function pagesHtml(
+  origin: string,
+  home: SiteResponse,
+  pageUrls: string[],
+): Promise<string> {
+  const extra = [
+    ...new Set(
+      pageUrls.filter((url) => {
+        try {
+          const parsed = new URL(url);
+          return parsed.origin === origin && parsed.pathname !== "/";
+        } catch {
+          return false;
+        }
+      }),
+    ),
+  ].slice(0, MAX_EXTRA_PAGES);
+  const pages = await Promise.all(
+    extra.map((url) => tryFetchSite(url, MAX_BYTES.home)),
+  );
+  return [
+    home.body,
+    ...pages.map((page) => (page?.status === 200 ? page.body : "")),
+  ].join("\n");
+}
+
 async function probeWordPress(
   origin: string,
   home: SiteResponse,
+  pageUrls: string[],
 ): Promise<NonNullable<WebsiteSecurity["wordpress"]>> {
   const at = (path: string) => new URL(path, origin).href;
   const [feed, xmlrpc, debugLog, latestVersion] = await Promise.all([
@@ -180,9 +211,12 @@ async function probeWordPress(
     tryFetchSite(at("/wp-content/debug.log"), MAX_BYTES.debugLog),
     fetchLatestWordPressVersion().catch(() => null),
   ]);
-  // Plugin readmes start after the path probes, so the site sees about
-  // SITE_CONCURRENCY requests at a time.
-  const plugins = await probePlugins(origin, home.body);
+  // Pages and plugin readmes start after the path probes, so the site sees
+  // about SITE_CONCURRENCY requests at a time.
+  const plugins = await probePlugins(
+    origin,
+    await pagesHtml(origin, home, pageUrls),
+  );
 
   const feedVersion =
     feed?.status === 200
@@ -220,7 +254,10 @@ const isWordPress = (html: string) =>
  * public version, plugin and file-exposure signals. Throws only when the home
  * page is blocked or unreachable.
  */
-export async function probeSiteSecurity(url: string): Promise<WebsiteSecurity> {
+export async function probeSiteSecurity(
+  url: string,
+  pageUrls: string[] = [],
+): Promise<WebsiteSecurity> {
   // A site with no working HTTPS is a finding, not a failure: retry the home
   // page over HTTP so the rest of the checks still run.
   const home = await fetchHomePage(url).catch(async (error: unknown) => {
@@ -243,7 +280,7 @@ export async function probeSiteSecurity(url: string): Promise<WebsiteSecurity> {
       }),
     ),
     isWordPress(home.response.body)
-      ? probeWordPress(final.origin, home.response)
+      ? probeWordPress(final.origin, home.response, pageUrls)
       : null,
   ]);
 

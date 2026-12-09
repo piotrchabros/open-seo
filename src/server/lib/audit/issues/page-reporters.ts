@@ -25,7 +25,8 @@ export interface DetectedIssue {
 }
 
 const TITLE_MAX_CHARS = 60;
-const TITLE_MIN_CHARS = 10;
+// The article checker's title rule and the fix text both ask for 30–60.
+const TITLE_MIN_CHARS = 30;
 const META_DESCRIPTION_MAX_CHARS = 160;
 const META_DESCRIPTION_MIN_CHARS = 70;
 const THIN_CONTENT_WORDS = 150;

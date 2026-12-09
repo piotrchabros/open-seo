@@ -5,6 +5,9 @@ import { discoverUrls, parseRobotsTxt } from "@/server/lib/audit/discovery";
 // fake timers below.
 vi.mock("cloudflare:workers", () => ({ env: {} }));
 
+const xml = (body: string) =>
+  new Response(body, { headers: { "content-type": "application/xml" } });
+
 function sitemapXml(urls: string[]): string {
   const entries = urls.map((url) => `<url><loc>${url}</loc></url>`).join("");
   return `<?xml version="1.0" encoding="UTF-8"?><urlset>${entries}</urlset>`;
@@ -75,6 +78,39 @@ describe("discoverUrls", () => {
     const { urls } = await discoverUrls("https://example.com", 2);
 
     expect(urls).toContain("https://example.com/");
+  });
+
+  // A WordPress shop's attachment sitemap spent 79 of a 100-page audit on
+  // redirects to images, and none of its product pages were crawled.
+  it("skips a WordPress attachment sitemap", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.endsWith("/robots.txt")) {
+          return Promise.resolve(new Response("User-agent: *\nAllow: /"));
+        }
+        if (url.endsWith("/sitemap.xml")) {
+          return Promise.resolve(
+            xml(
+              `<?xml version="1.0"?><sitemapindex><sitemap><loc>https://example.com/page-sitemap.xml</loc></sitemap><sitemap><loc>https://example.com/attachment-sitemap.xml</loc></sitemap></sitemapindex>`,
+            ),
+          );
+        }
+        return Promise.resolve(
+          xml(
+            sitemapXml([
+              url.includes("attachment")
+                ? "https://example.com/product/photo/"
+                : "https://example.com/product/",
+            ]),
+          ),
+        );
+      }),
+    );
+
+    const { urls } = await discoverUrls("https://example.com", 10);
+
+    expect(urls).toEqual(["https://example.com/product/"]);
   });
 });
 

@@ -211,9 +211,13 @@ async function runCrawlChunk(
     (await scratchpad.getCrawlThrottle()) ?? input.throttleState;
 
   const pagesLeft = maxPages - input.attemptedBefore;
+  // The first chunk crawls only the start page. A chunk leases its URLs up
+  // front, so a first chunk of 200 leased a whole 100-page audit in sitemap
+  // order before any link was read; crawling the start page alone first puts
+  // its navigation links at the head of the queue for the next chunk.
   const { urls: claimed, isRetry } = await scratchpad.claimChunk(
     chunkNo,
-    Math.min(CHUNK_TARGET_PAGES, pagesLeft),
+    chunkNo === 1 ? 1 : Math.min(CHUNK_TARGET_PAGES, pagesLeft),
     pagesLeft,
   );
   // One line at each end of a chunk, so a crawl that stops making progress

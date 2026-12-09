@@ -222,7 +222,7 @@ export const AUDIT_ISSUE_TYPES = {
     severity: "info",
     title: "Title too short",
     explanation:
-      "The title is under ~10 characters, which is usually too generic to describe the page or attract clicks.",
+      "The title is under 30 characters, which is usually too generic to describe the page or attract clicks.",
     howToFix:
       "Expand the title into a descriptive phrase (roughly 30–60 characters) that states what the page offers.",
   },

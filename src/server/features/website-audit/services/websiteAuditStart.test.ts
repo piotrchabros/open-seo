@@ -8,6 +8,7 @@ import { ReadinessService } from "@/server/features/readiness/services/Readiness
 import { AppError } from "@/server/lib/errors";
 import { websiteAuditStartInputSchema } from "@/types/schemas/websiteAudit";
 import { estimateWebsiteAudit, startWebsiteAudit } from "./websiteAuditStart";
+import type { KeywordResearchRow } from "@/types/keywords";
 
 const {
   rankOverview,
@@ -182,6 +183,19 @@ beforeEach(() => {
   });
 });
 
+const researchRow = (
+  keyword: string,
+  searchVolume: number,
+): KeywordResearchRow => ({
+  keyword,
+  searchVolume,
+  trend: [],
+  keywordDifficulty: null,
+  cpc: null,
+  competition: null,
+  intent: "commercial",
+});
+
 describe("website audit start", () => {
   it("estimates for free: the total is the sum of the parts not billed as used", async () => {
     const estimate = await estimateWebsiteAudit(
@@ -296,6 +310,39 @@ describe("website audit start", () => {
     expect(visibility.competitors).toEqual([
       { domain: "rival.pl", avgPosition: 4, sharedKeywords: 12, ...buckets },
     ]);
+  });
+
+  // A Polish ice-cream machine maker got olx, allegro and youtube as its top
+  // competitors, and "myjnia samoobsługowa" as a keyword idea.
+  it("leaves marketplaces out of the competitors and unrelated ideas out of the opportunities", async () => {
+    serpCompetitors.mockResolvedValue([
+      { domain: "www.olx.pl", avg_position: 2, keywords_count: 4 },
+      { domain: "www.youtube.com", avg_position: 3, keywords_count: 4 },
+      { domain: "rival.pl", avg_position: 4, keywords_count: 4 },
+    ]);
+    vi.mocked(KeywordResearchService.research).mockResolvedValue({
+      rows: [
+        researchRow("maszyna do popcornu", 18_100),
+        researchRow("maszyna do lodów", 27_100),
+        researchRow("maszynka do lodów włoskich", 5_400),
+      ],
+      source: "blended",
+      usedFallback: false,
+    });
+    const seeds = { seedKeywords: ["maszyny do lodów włoskich"] };
+    const { providerUsd } = await estimateWebsiteAudit(input(seeds), ctx);
+
+    const { visibility } = await startWebsiteAudit(
+      input({ ...seeds, maxCostUsd: providerUsd, includeAiVisibility: false }),
+      ctx,
+    );
+
+    expect(visibility.competitors?.map((row) => row.domain)).toEqual([
+      "rival.pl",
+    ]);
+    expect(
+      visibility.opportunities?.[0]?.ideas.map((idea) => idea.keyword),
+    ).toEqual(["maszyna do lodów", "maszynka do lodów włoskich"]);
   });
 
   it("spends nothing when the crawl is refused", async () => {

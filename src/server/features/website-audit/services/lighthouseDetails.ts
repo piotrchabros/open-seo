@@ -49,7 +49,7 @@ export type LighthouseDetails = {
   images: {
     pagesChecked: number;
     imagesWithSavings: number;
-    totalSavingsBytes: number;
+    totalSavingsKb: number;
     items: LighthouseImage[];
   } | null;
   accessibility: {
@@ -142,8 +142,15 @@ function isImageCheck(auditKey: string): auditKey is ImageCheck {
  * The image audits overlap (one file can be both unoptimized and offscreen),
  * so savings are not additive: keep each image's largest saving.
  */
-function collectImages(payloads: ReadPayload[]): LighthouseImage[] {
-  const byUrl = new Map<string, LighthouseImage>();
+type ImageSaving = Omit<LighthouseImage, "sizeKb" | "savingsKb"> & {
+  totalBytes: number | null;
+  savingsBytes: number;
+};
+
+const toKb = (bytes: number) => Math.round(bytes / 1024);
+
+function collectImages(payloads: ReadPayload[]): ImageSaving[] {
+  const byUrl = new Map<string, ImageSaving>();
   for (const { pageUrl, payload } of payloads) {
     for (const issue of payload.issues) {
       const check = issue.auditKey;
@@ -264,11 +271,16 @@ export async function readLighthouseDetails(
     images: {
       pagesChecked,
       imagesWithSavings: images.length,
-      totalSavingsBytes: images.reduce(
-        (total, image) => total + image.savingsBytes,
-        0,
+      totalSavingsKb: toKb(
+        images.reduce((total, image) => total + image.savingsBytes, 0),
       ),
-      items: images.slice(0, MAX_IMAGES),
+      items: images
+        .slice(0, MAX_IMAGES)
+        .map(({ totalBytes, savingsBytes, ...image }) => ({
+          ...image,
+          sizeKb: totalBytes === null ? null : toKb(totalBytes),
+          savingsKb: toKb(savingsBytes),
+        })),
     },
     accessibility: {
       pagesChecked,
