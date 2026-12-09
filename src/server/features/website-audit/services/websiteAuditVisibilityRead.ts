@@ -6,6 +6,7 @@
  * note saying why. Every read is scoped to the project.
  */
 import { sort } from "remeda";
+import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { AiVisibilityService } from "@/server/features/ai-visibility/services/AiVisibilityService";
 import { BrandAnalysisService } from "@/server/features/brand-analysis/services/BrandAnalysisService";
 import { PromptIntelligenceService } from "@/server/features/prompt-intelligence/services/PromptIntelligenceService";
@@ -273,6 +274,28 @@ async function readBrandAnalysis(
 }
 
 /**
+ * The audit skips its own AI check when the project already tracks AI
+ * visibility, so the report would have no AI section at all. The tracker's
+ * latest finished check covers the same brand and market; it is read only
+ * when the project's website is the audited site, since the answers are
+ * matched against the project's brand.
+ */
+async function latestTrackedRun(
+  projectId: string,
+  host: string,
+): Promise<AiRun | null> {
+  const project = await AiVisibilityRepository.getProject(projectId);
+  const projectHost = project?.domain?.toLowerCase().replace(/^www\./, "");
+  if (projectHost !== host) return null;
+  const tracker = await AiVisibilityService.getTracker({ projectId });
+  return (
+    tracker.recentRuns.find(
+      (run) => run.status === "completed" || run.status === "partial",
+    ) ?? null
+  );
+}
+
+/**
  * Reads the visibility part. While the AI check or its brand analysis still
  * runs it returns organic data and progress only; once both have settled it
  * returns every section.
@@ -306,7 +329,12 @@ export async function getVisibilityPart(input: {
     websiteAuditId: record.id,
     organic: recordToStartData(record).visibility,
   };
-  if (!record.aiRunId)
+  // Without its own AI check, the audit reads the project's Prompt Tracking.
+  const fromTracker = !record.aiRunId;
+  const run = record.aiRunId
+    ? await AiVisibilityService.getRun({ projectId, runId: record.aiRunId })
+    : await latestTrackedRun(projectId, record.host);
+  if (!run)
     return {
       ...base,
       state: "ready",
@@ -314,11 +342,6 @@ export async function getVisibilityPart(input: {
       ...empty,
       aiVisibilityNote: "No AI visibility check ran for this audit.",
     };
-
-  const run = await AiVisibilityService.getRun({
-    projectId,
-    runId: record.aiRunId,
-  });
   if (run.status === "queued" || run.status === "running")
     return {
       ...base,
@@ -327,11 +350,11 @@ export async function getVisibilityPart(input: {
       ...empty,
       aiVisibilityNote: null,
     };
-  const brandAnalysis = await readBrandAnalysis(
-    record,
-    input.organizationId,
-    run,
-  );
+  const brandAnalysis: BrandAnalysisRead = fromTracker
+    ? none(
+        "Brand analysis was not part of this audit: the project already tracks AI visibility.",
+      )
+    : await readBrandAnalysis(record, input.organizationId, run);
   if (brandAnalysis.running)
     return {
       ...base,
@@ -364,7 +387,9 @@ export async function getVisibilityPart(input: {
     state: "ready",
     progress: null,
     aiVisibility: summarizeAnswers(projectId, run, results, sources),
-    aiVisibilityNote: null,
+    aiVisibilityNote: fromTracker
+      ? "The audit did not run its own AI check because the project already tracks AI visibility; these are the latest finished Prompt Tracking results."
+      : null,
     ...intelligence,
     brandAnalysis: brandAnalysis.brandAnalysis,
     brandAnalysisNote: brandAnalysis.brandAnalysisNote,

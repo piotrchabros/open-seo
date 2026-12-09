@@ -209,6 +209,14 @@ const NON_DOCUMENT_EXTENSIONS =
 const SHOPIFY_NON_PAGE_PATHS =
   /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:customer_authentication\/|customer_identity\/|discount\/|password(?:\/|$))/i;
 
+const PAGE_BUILDER_TEMPLATE_PARAMS = [
+  "elementskit_template",
+  "elementor_library",
+  "elementor-hf",
+];
+const PAGE_BUILDER_TEMPLATE_PATHS =
+  /^\/(?:elementskit-content|elementskit_template|elementor-hf|elementor_library)\//i;
+
 /**
  * Whether a same-origin URL is worth a page fetch. Links to images, fonts,
  * scripts and other files pass the SSRF check but are not pages: Shopify
@@ -223,6 +231,11 @@ const SHOPIFY_NON_PAGE_PATHS =
  *
  * WordPress `?attachment_id=` links are media attachment pages, which
  * redirect to the file or repeat the parent page.
+ *
+ * Elementor and ElementsKit save headers, footers and popups as their own
+ * posts, which SEO plugins list in the sitemap. They are page fragments, not
+ * pages: one shop's audit counted its header and footer templates as orphaned
+ * pages with thin content.
  */
 export function isAuditablePageUrl(
   url: string,
@@ -237,6 +250,9 @@ export function isAuditablePageUrl(
   if (NON_DOCUMENT_EXTENSIONS.test(parsed.pathname)) return false;
   if (parsed.pathname.startsWith("/cdn-cgi/")) return false;
   if (parsed.searchParams.has("attachment_id")) return false;
+  if (PAGE_BUILDER_TEMPLATE_PARAMS.some((p) => parsed.searchParams.has(p)))
+    return false;
+  if (PAGE_BUILDER_TEMPLATE_PATHS.test(parsed.pathname)) return false;
   return !(
     sitePlatform === "shopify" && SHOPIFY_NON_PAGE_PATHS.test(parsed.pathname)
   );
