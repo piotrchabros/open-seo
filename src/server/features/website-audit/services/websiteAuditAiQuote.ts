@@ -1,4 +1,5 @@
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
+import { aiScope } from "@/server/features/ai-visibility/services/aiVisibilityConfiguration";
 import {
   AI_MENTION_ASSESSMENT_USD_PER_ANSWER,
   aiCostForAnswers,
@@ -26,8 +27,10 @@ import type { WebsiteAuditEstimate } from "@/types/schemas/websiteAudit";
 import { WEBSITE_AUDIT_AI_TOPICS } from "@/types/schemas/websiteAuditVisibility";
 
 // Prices the website audit's AI visibility part: prompts written for the site,
-// saved as a paused tracker and checked once, then a brand analysis. The plan
-// returned here is what websiteAuditAiStart.ts runs.
+// saved as a paused tracker and checked once, then a brand analysis. A project
+// that already tracks AI visibility gets one more check of its own prompts
+// instead, so every audit has fresh answers. The plan returned here is what
+// websiteAuditAiStart.ts runs.
 
 export type AiAuditPlan = {
   engines: AiEngine[];
@@ -37,6 +40,8 @@ export type AiAuditPlan = {
   answerCount: number;
   grounded: boolean;
   brandAnalysis: boolean;
+  /** Checks the project's saved Prompt Tracking prompts instead of writing new ones. */
+  existingTracker: boolean;
 };
 
 type QuoteInput = {
@@ -81,9 +86,78 @@ async function skipReason(input: QuoteInput) {
     return "no AI model is configured on this server.";
   if (!(await hasDataforseoAccess()))
     return "DataForSEO is not configured on this server.";
-  if (await AiVisibilityRepository.getTracker(input.projectId))
-    return "this project already tracks AI visibility; read Prompt Tracking.";
   return null;
+}
+
+/** Brand analysis is priced in credits; shown as the provider USD that bills exactly that many. */
+function brandAnalysisPart(calls: number, hosted: boolean) {
+  const credits = calls * BRAND_ANALYSIS_CREDITS_PER_CALL;
+  return {
+    credits,
+    part: {
+      label: hosted
+        ? "Brand analysis (uses 1 of this month's brand analyses)"
+        : "Brand analysis",
+      usd: credits / (AUTUMN_SEO_DATA_CREDITS_PER_USD * SEO_DATA_COST_MARKUP),
+      billedAsUsed: true as const,
+    },
+  };
+}
+
+/** One more check of the prompts the project's Prompt Tracking already holds. */
+async function quoteTrackedCheck(projectId: string, hosted: boolean) {
+  if (!(await AiVisibilityRepository.getTracker(projectId))) return null;
+  const config = await AiVisibilityRepository.getConfiguration(projectId);
+  if (!config) return null;
+  const { prompts, engines } = aiScope(config);
+  if (prompts.length === 0 || engines.length === 0)
+    return skipped(
+      "this project's Prompt Tracking has no active prompts to check.",
+    );
+  const answerCount = prompts.length * engines.length;
+  const answers = aiCostForAnswers(
+    prompts.flatMap(() => engines),
+    hosted,
+    "live",
+  );
+  const modelUsd = config.tracker.assessMentions
+    ? answerCount * AI_MENTION_ASSESSMENT_USD_PER_ANSWER
+    : 0;
+  const topics = new Set(prompts.map((prompt) => prompt.topic)).size;
+  const brand = brandAnalysisPart(topics + 1, hosted);
+  return {
+    plan: {
+      engines,
+      seeds: [],
+      promptCount: prompts.length,
+      answerCount,
+      grounded: false,
+      brandAnalysis: true,
+      existingTracker: true,
+    },
+    parts: [
+      {
+        label: `AI answers: the project's ${prompts.length} tracked prompts × ${engines.length} engines (${aiEngineList(engines)}), checked once`,
+        usd: answers.providerCostUsd,
+      },
+      ...(modelUsd > 0
+        ? [
+            {
+              label: "AI model: judging answer sentiment",
+              usd: modelUsd,
+              billedAsUsed: true as const,
+            },
+          ]
+        : []),
+      brand.part,
+    ],
+    aiCredits: hosted
+      ? answers.costCredits + creditsForProviderUsd(modelUsd) + brand.credits
+      : 0,
+    notes: [
+      "This project already tracks AI visibility, so the audit checks its saved prompts once more. The tracker's prompts, engines and schedule stay as they are.",
+    ],
+  };
 }
 
 export async function quoteAiVisibility(input: QuoteInput): Promise<{
@@ -95,6 +169,8 @@ export async function quoteAiVisibility(input: QuoteInput): Promise<{
   if (!input.include) return { plan: null, parts: [], aiCredits: 0, notes: [] };
   const reason = await skipReason(input);
   if (reason) return skipped(reason);
+  const tracked = await quoteTrackedCheck(input.projectId, input.hosted);
+  if (tracked) return tracked;
   const { locationCode, languageCode } = input.project;
   const dropped = aiEnginesWithoutLocation(AI_ENGINES, locationCode);
   const engines = AI_ENGINES.filter((engine) => !dropped.includes(engine));
@@ -130,8 +206,7 @@ export async function quoteAiVisibility(input: QuoteInput): Promise<{
     seeds.length * PROMPT_GENERATION_USD_ESTIMATE +
     promptCount * PROMPT_RATING_USD_ESTIMATE +
     answerCount * AI_MENTION_ASSESSMENT_USD_PER_ANSWER;
-  const brandAnalysisCredits =
-    (seeds.length + 1) * BRAND_ANALYSIS_CREDITS_PER_CALL;
+  const brand = brandAnalysisPart(seeds.length + 1, input.hosted);
 
   const parts: WebsiteAuditEstimate["parts"] = [
     {
@@ -151,17 +226,7 @@ export async function quoteAiVisibility(input: QuoteInput): Promise<{
       usd: modelUsd,
       billedAsUsed: true,
     },
-    {
-      label: input.hosted
-        ? "Brand analysis (uses 1 of this month's brand analyses)"
-        : "Brand analysis",
-      // Brand analysis is priced in credits; shown as the provider USD that
-      // bills exactly that many.
-      usd:
-        brandAnalysisCredits /
-        (AUTUMN_SEO_DATA_CREDITS_PER_USD * SEO_DATA_COST_MARKUP),
-      billedAsUsed: true,
-    },
+    brand.part,
   );
 
   return {
@@ -172,6 +237,7 @@ export async function quoteAiVisibility(input: QuoteInput): Promise<{
       answerCount,
       grounded,
       brandAnalysis: true,
+      existingTracker: false,
     },
     parts,
     // Each grounding lookup and the answers are charged per call, so their
@@ -180,7 +246,7 @@ export async function quoteAiVisibility(input: QuoteInput): Promise<{
       ? answers.costCredits +
         groundingUsd.reduce((sum, usd) => sum + creditsForProviderUsd(usd), 0) +
         creditsForProviderUsd(modelUsd) +
-        brandAnalysisCredits
+        brand.credits
       : 0,
     notes: [
       "AI answers are checked once. The tracker is saved paused: no weekly checks run until you turn them on.",

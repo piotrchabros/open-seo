@@ -27,7 +27,10 @@ function aiVisibilityLine(ai: WebsiteAuditAiStart | null): string {
   if (!ai) return "";
   if (ai.status !== "started")
     return `\n\nAI visibility ${ai.status === "failed" ? "failed" : "was skipped"}: ${ai.note ?? "no reason given"}`;
-  return `\n\nAI visibility: checking ${ai.prompts.length} prompts once in ${aiEngineList(ai.engines)} (run ${ai.runId})${ai.brandAnalysisPlanned ? ", then a brand analysis" : ""}. The prompts are saved as a paused tracker: no weekly checks run until the user turns them on.`;
+  const checking = `\n\nAI visibility: checking ${ai.prompts.length} prompts once in ${aiEngineList(ai.engines)} (run ${ai.runId})${ai.brandAnalysisPlanned ? ", then a brand analysis" : ""}.`;
+  return ai.note
+    ? `${checking} ${ai.note}`
+    : `${checking} The prompts are saved as a paused tracker: no weekly checks run until the user turns them on.`;
 }
 
 /**
@@ -160,7 +163,7 @@ const getInputSchema = {
     .enum(WEBSITE_AUDIT_PARTS)
     .default("summary")
     .describe(
-      "summary: crawl results, top issues, Core Web Vitals medians, AI readiness, checked service and article pages, content-structure counts, security. details: per-page Core Web Vitals, images, content pages, accessibility and example pages per issue, each with a fix. visibility: organic visibility, AI answers for the generated prompts, Prompt Intelligence and Brand Analysis; state running until the AI check and brand analysis finish. pages: every indexable page's content structure (H1 count and text, H2/H3, heading skips, question headings, FAQ section, FAQPage markup), 100 per call; pass offset=nextOffset for more. Read all four for a report.",
+      "summary: crawl results, top issues, Core Web Vitals medians, AI readiness, checked service and article pages, content-structure counts, security. details: per-page Core Web Vitals, images, content pages, accessibility and example pages per issue, each with a fix. visibility: organic visibility, AI answers for the generated prompts, Prompt Intelligence and Brand Analysis; state running until the AI check and brand analysis finish. pages: every indexable page's content structure (H1 count and text, H2/H3, heading skips, question headings, FAQ section, FAQPage markup), 100 per call; pass offset=nextOffset for more. findings: the report's list of findings by severity, counted once, with the summary line; copy its rows and counts as they are. Read all five for a report.",
     ),
   offset: z
     .number()
@@ -214,6 +217,17 @@ async function readPart(
       running: `AI visibility is still being checked: ${visibility.progress ?? "in progress"} Call get_website_audit with part visibility again in a minute or two.`,
     };
   }
+  if (args.part === "findings") {
+    const findings = await WebsiteAuditService.getFindings({
+      ...input,
+      language,
+    });
+    return {
+      data: findings,
+      path: `/p/${args.projectId}/audit/${findings.siteAuditId}`,
+      running: `The audit is still running: ${findings.progress ?? "in progress"} Wait, then call get_website_audit with part findings again.`,
+    };
+  }
   if (args.part === "pages") {
     const pages = await WebsiteAuditService.getPages({
       ...input,
@@ -244,6 +258,8 @@ const READY_TEXT: Record<GetArgs["part"], string> = {
     "Website audit visibility: organic visibility, AI answers, Prompt Intelligence and Brand Analysis. A null section has a note saying why; leave it out of the report.",
   pages:
     "Website audit pages: each page's content structure, problems first. Fixes are given once in fixes. When nextOffset is not null, call again with offset=nextOffset for more rows.",
+  findings:
+    "Website audit findings: section 1.2 of the report. Copy `line` above the table, one table row per entry of `rows` in this order (label, area, problem, occurrences), and `counts` into the front matter's findings. Do not add, merge or recount rows.",
 };
 
 export const getWebsiteAuditTool = {
@@ -251,7 +267,7 @@ export const getWebsiteAuditTool = {
   config: {
     title: "Get website audit",
     description:
-      "Read a stored website audit, one part at a time: summary (crawl, top issues with fixes, Lighthouse and Core Web Vitals medians, AI readiness, checked service and article pages with their focus keyphrase, content-structure counts, security), details (per-page findings with fixes), visibility (organic visibility, the one-off AI answers check, Prompt Intelligence and Brand Analysis) or pages (every page's content structure, 100 per call, paged with offset). Free: reads only what the audit stored and never starts paid work. While a part is still running it returns state running with progress and says what to wait for; call again then.",
+      "Read a stored website audit, one part at a time: summary (crawl, top issues with fixes, Lighthouse and Core Web Vitals medians, AI readiness, checked service and article pages with their focus keyphrase, content-structure counts, security), details (per-page findings with fixes), visibility (organic visibility, the one-off AI answers check, Prompt Intelligence and Brand Analysis) pages (every page's content structure, 100 per call, paged with offset) or findings (the report's findings by severity, counted once). Free: reads only what the audit stored and never starts paid work. While a part is still running it returns state running with progress and says what to wait for; call again then.",
     inputSchema: getInputSchema,
     outputSchema: z.looseObject({
       websiteAuditId: z.string().nullable().optional(),

@@ -162,6 +162,7 @@ beforeEach(() => {
   profileOverview.mockResolvedValue({
     overview: { summary: { backlinks: 10, referringDomains: 5, rank: 20 } },
   });
+  getTracker.mockResolvedValue(null);
   getConfiguration.mockResolvedValue(TRACKER);
   vi.mocked(generateAiPrompts).mockImplementation(async ({ topic }) => ({
     topic: topic ?? "General",
@@ -233,32 +234,48 @@ describe("website audit start", () => {
     );
   });
 
-  it("leaves AI visibility out when the project already tracks it", async () => {
-    const tracker = {};
-    // Read once by the estimate and once by the start.
-    getTracker.mockResolvedValueOnce(tracker).mockResolvedValueOnce(tracker);
+  // A project with Prompt Tracking used to get an empty AI section when its
+  // tracker had no finished check yet.
+  it("checks the prompts the project already tracks once more", async () => {
+    getTracker.mockResolvedValue({});
+    getConfiguration.mockResolvedValue({
+      tracker: { id: "tracker", chatgpt: true },
+      prompts: [
+        { id: "p1", text: "lody włoskie", topic: "lody" },
+        { id: "p2", text: "maszyna do lodów", topic: "lody", paused: true },
+      ],
+    });
 
     const estimate = await estimateWebsiteAudit(input(), ctx);
-
-    expect(
-      estimate.parts.filter((part) => part.label.startsWith("AI answers")),
-    ).toEqual([]);
-    expect(estimate.notes).toContain(
-      "AI visibility is skipped: this project already tracks AI visibility; read Prompt Tracking.",
-    );
+    expect(estimate.parts).toContainEqual({
+      label:
+        "AI answers: the project's 1 tracked prompts × 1 engines (ChatGPT), checked once",
+      usd: aiCostForAnswers(["chatgpt"], true, "live").providerCostUsd,
+    });
 
     const result = await startWebsiteAudit(
       input({ maxCostUsd: estimate.providerUsd }),
       ctx,
     );
 
-    expect(result.visibility.aiVisibility).toMatchObject({
-      status: "skipped",
-      note: "this project already tracks AI visibility; read Prompt Tracking.",
-    });
     expect(generateAiPrompts).not.toHaveBeenCalled();
     expect(saveTracker).not.toHaveBeenCalled();
-    expect(startRun).not.toHaveBeenCalled();
+    expect(startRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tracker: expect.objectContaining({ id: "tracker" }),
+      }),
+      "manual",
+      ctx.billing,
+    );
+    expect(setAiRun).toHaveBeenCalledWith(result.websiteAuditId, {
+      aiRunId: AI_RUN_ID,
+      brandAnalysisPlanned: true,
+    });
+    expect(result.visibility.aiVisibility).toMatchObject({
+      status: "started",
+      runId: AI_RUN_ID,
+      prompts: ["lody włoskie"],
+    });
   });
 
   it("saves the prompts as a paused tracker, checks them once and stores the run", async () => {

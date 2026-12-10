@@ -46,6 +46,11 @@ export type CrmAuditDelivery = {
     reportUrl: string;
     markdown: string;
     meta: Record<string, unknown> | null;
+    /**
+     * The pictures the Markdown shows as `![…](images/<name>)`, base64. Added
+     * within contract v1: a CRM that does not know the field ignores it.
+     */
+    images: { path: string; contentType: string; data: string }[];
   };
 };
 

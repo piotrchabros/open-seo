@@ -14,9 +14,9 @@ import {
 import {
   parseDataforseoLighthousePayload,
   requestCategories,
+  type LighthouseLiveResult,
   type LighthouseStrategy,
 } from "@/server/lib/dataforseoLighthousePayload";
-import type { StoredLighthousePayload } from "@/server/lib/lighthouseStoredPayload";
 
 const LIGHTHOUSE_PATH = "/v3/on_page/lighthouse/live/json";
 const REQUEST_TIMEOUT_MS = 60_000;
@@ -38,7 +38,7 @@ function withParseLock<T>(fn: () => Promise<T>): Promise<T> {
 export async function fetchLighthouseResult(input: {
   url: string;
   strategy: LighthouseStrategy;
-}): Promise<DataforseoApiResponse<StoredLighthousePayload>> {
+}): Promise<DataforseoApiResponse<LighthouseLiveResult>> {
   // Billed, non-idempotent POST: a 5xx does not prove the provider skipped
   // the charge, so never replay it. The response is taken un-consumed (unlike
   // dataforseoPost) so the multi-MB body read happens inside the parse lock,

@@ -269,13 +269,24 @@ export const WebsiteAuditRepository = {
     );
   },
 
-  /** The site of the newest audit linked to this report, project-scoped. */
+  /**
+   * The site and crawl of the newest audit linked to this report,
+   * project-scoped.
+   */
   async findSiteByReport(
     projectId: string,
     reportId: string,
-  ): Promise<{ url: string; host: string } | null> {
+  ): Promise<{
+    url: string;
+    host: string;
+    siteAuditId: string | null;
+  } | null> {
     const [row] = await db
-      .select({ url: websiteAudits.url, host: websiteAudits.host })
+      .select({
+        url: websiteAudits.url,
+        host: websiteAudits.host,
+        siteAuditId: websiteAudits.siteAuditId,
+      })
       .from(websiteAudits)
       .where(
         and(
