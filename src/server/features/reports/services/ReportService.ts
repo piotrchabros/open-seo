@@ -47,6 +47,8 @@ type SaveReportParams = {
   createdBy: string;
   /** From the authenticated context, and nowhere else. */
   createdByUserId: string;
+  /** Pictures a Markdown report shows as `images/<name>`, embedded on render. */
+  images?: { name: string; contentType: string; bytes: Uint8Array }[];
 } & (
   | { html: string; markdown?: undefined }
   // Rendered to HTML here and stored with its source, so the report can be
@@ -91,7 +93,11 @@ async function saveReport(params: SaveReportParams): Promise<{
   const html =
     params.markdown === undefined
       ? params.html
-      : renderMarkdownReport({ title, markdown: params.markdown });
+      : renderMarkdownReport({
+          title,
+          markdown: params.markdown,
+          images: params.images,
+        });
   // UTF-8 bytes, not code units: a `.length` check understates multi-byte
   // content and is what actually reaches the column and the worker's heap.
   const sizeBytes = htmlBytes(html);

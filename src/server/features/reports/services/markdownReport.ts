@@ -56,6 +56,7 @@ article h3{font-size:18px;margin:32px 0 12px}
 article p{margin:0 0 18px}
 ul,ol{margin:0 0 18px}li{margin:0 0 8px}
 table{font-size:14px}
+td img{display:block;max-width:220px;max-height:140px;height:auto;border:1px solid var(--rule-2);border-radius:6px}
 blockquote{margin:0 0 24px;padding:4px 0 4px 20px;border-left:3px solid var(--accent);color:var(--fg)}
 blockquote p:last-child{margin-bottom:0}
 hr{border:0;border-top:1px solid var(--rule-2);margin:40px 0}
@@ -68,12 +69,37 @@ const escapeHtml = (value: string) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
+/**
+ * Pictures shown as `images/<name>` become data URIs, so the stored document
+ * stays self-contained: it opens, prints and shares without another request.
+ * A reference with no picture is left as written.
+ */
+function embedImages(
+  html: string,
+  images: { name: string; contentType: string; bytes: Uint8Array }[],
+) {
+  if (images.length === 0) return html;
+  const byPath = new Map(
+    images.map((image) => [
+      `images/${image.name}`,
+      `data:${image.contentType};base64,${Buffer.from(image.bytes).toString("base64")}`,
+    ]),
+  );
+  return html.replace(/<img src="(images\/[^"]+)"/g, (tag, path: string) => {
+    const uri = byPath.get(path);
+    return uri ? `<img loading="lazy" src="${uri}"` : tag;
+  });
+}
+
 export function renderMarkdownReport(params: {
   title: string;
   markdown: string;
+  images?: { name: string; contentType: string; bytes: Uint8Array }[];
 }): string {
-  const body = marked
-    .parse(params.markdown.replace(FRONT_MATTER, ""), { async: false })
+  const html = marked.parse(params.markdown.replace(FRONT_MATTER, ""), {
+    async: false,
+  });
+  const body = embedImages(html, params.images ?? [])
     // The template's `.tw` wrapper scrolls a wide table inside the column
     // instead of widening the page on a phone.
     .replaceAll("<table>", '<div class="tw"><table>')

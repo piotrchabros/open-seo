@@ -663,6 +663,11 @@ export default Alchemy.Stack(
         TEAM_DOMAIN: access.teamDomain,
         POLICY_AUD: access.policyAud,
 
+        // Crops and thumbnails for website audit reports (see
+        // src/server/features/website-audit/services/reportImages.ts). The
+        // resizing runs outside the worker's memory.
+        IMAGES: Cloudflare.Images.Images("IMAGES"),
+
         // Service binding to the audit worker's AuditEngine entrypoint (cancel
         // and account deletion's scratchpad wipe; env key = binding name).
         AUDIT_ENGINE: auditWorker,

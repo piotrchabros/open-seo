@@ -25,6 +25,18 @@ export async function putTextToR2(
   };
 }
 
+export async function putBytesToR2(
+  key: string,
+  body: Uint8Array,
+  contentType: string,
+  customMetadata?: Record<string, string>,
+): Promise<void> {
+  await env.R2.put(key, body, {
+    httpMetadata: { contentType },
+    customMetadata,
+  });
+}
+
 /** Deletes every object under `prefix`; returns how many were removed. */
 export async function deleteR2Prefix(bucket: R2Bucket, prefix: string) {
   let cursor: string | undefined;

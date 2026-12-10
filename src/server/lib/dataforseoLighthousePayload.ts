@@ -29,7 +29,50 @@ const lighthouseResponseSchema = z.object({
     .record(z.string(), z.custom<RawLighthouseCategory>())
     .optional(),
   audits: z.record(z.string(), z.custom<RawLighthouseAudit>()).optional(),
+  // Kept by reference like the audits: the image is hundreds of kilobytes.
+  fullPageScreenshot: z
+    .custom<{ screenshot?: Partial<LighthouseScreenshotImage> }>()
+    .optional(),
 });
+
+type LighthouseScreenshotImage = {
+  data: string;
+  width: number;
+  height: number;
+};
+
+/** The page as Lighthouse saw it, in CSS pixels; failing nodes carry rects into it. */
+export type LighthouseScreenshot = {
+  dataUrl: string;
+  width: number;
+  height: number;
+};
+
+/** The stored payload, plus the full-page screenshot when the report needs it. */
+export type LighthouseLiveResult = StoredLighthousePayload & {
+  screenshot: LighthouseScreenshot | null;
+};
+
+// Audits whose failing elements the report shows as crops of the screenshot.
+const SCREENSHOT_AUDITS = ["color-contrast"];
+
+function pickScreenshot(
+  result: z.infer<typeof lighthouseResponseSchema>,
+): LighthouseScreenshot | null {
+  const needed = SCREENSHOT_AUDITS.some((key) => {
+    const score = result.audits?.[key]?.score;
+    return typeof score === "number" && score < 1;
+  });
+  const image = result.fullPageScreenshot?.screenshot;
+  if (
+    !needed ||
+    typeof image?.data !== "string" ||
+    typeof image.width !== "number" ||
+    typeof image.height !== "number"
+  )
+    return null;
+  return { dataUrl: image.data, width: image.width, height: image.height };
+}
 
 const dataforseoTaskSchema = z.object({
   id: z.string().optional(),
@@ -58,7 +101,7 @@ function summarizeZodIssues(error: z.ZodError, maxIssues = 3): string {
 export function parseDataforseoLighthousePayload(
   payload: unknown,
   input: { url: string; strategy: LighthouseStrategy },
-): StoredLighthousePayload {
+): LighthouseLiveResult {
   // Only the envelope scalars are validated up front. The report is reduced
   // straight into the compact stored payload, which is then validated in full
   // below — the same fields the old whole-report schema checked, at kilobyte
@@ -137,5 +180,5 @@ export function parseDataforseoLighthousePayload(
     );
   }
 
-  return storedPayload;
+  return { ...storedPayload, screenshot: pickScreenshot(result) };
 }

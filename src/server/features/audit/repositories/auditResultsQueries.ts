@@ -339,15 +339,21 @@ export function listArticleCandidatePages(auditId: string) {
 }
 
 /** Images without an alt attribute across the audit's 2xx pages. */
-export async function sumImagesMissingAlt(auditId: string): Promise<number> {
+export async function sumImagesMissingAlt(
+  auditId: string,
+): Promise<{ images: number; pages: number }> {
   const [row] = await db
     .select({
-      total:
+      images:
         sql<number>`coalesce(sum(${auditPages.imagesMissingAlt}), 0)`.mapWith(
+          Number,
+        ),
+      pages:
+        sql<number>`coalesce(sum(case when ${auditPages.imagesMissingAlt} > 0 then 1 else 0 end), 0)`.mapWith(
           Number,
         ),
     })
     .from(auditPages)
     .where(okPage(auditId));
-  return row?.total ?? 0;
+  return { images: row?.images ?? 0, pages: row?.pages ?? 0 };
 }

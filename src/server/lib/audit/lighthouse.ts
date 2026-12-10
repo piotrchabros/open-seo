@@ -3,7 +3,9 @@ import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { createDataforseoClient } from "@/server/lib/dataforseo";
 import type { LighthouseResult, LighthouseStrategy } from "./types";
 import type { PageFetchClass } from "@/shared/audit-fetch-class";
-import { putTextToR2 } from "@/server/lib/r2";
+import { putBytesToR2, putTextToR2 } from "@/server/lib/r2";
+import { lighthousePayloadKey } from "./lighthouseKeys";
+import type { LighthouseScreenshot } from "@/server/lib/dataforseoLighthousePayload";
 
 interface LighthouseSamplePage {
   url: string;
@@ -50,15 +52,64 @@ export function failedLighthouseFetch(
   };
 }
 
+// The provider's Chrome could not load the page this time: an error page
+// (CHROME_INTERSTITIAL_ERROR is what an empty 500 shows), a failed or hung
+// document request. A site with intermittent server errors fails some checks
+// and passes on the next try, and the provider does not charge a failed check.
+const RETRIED_RUNTIME_ERRORS = [
+  "CHROME_INTERSTITIAL_ERROR",
+  "ERRORED_DOCUMENT_REQUEST",
+  "FAILED_DOCUMENT_REQUEST",
+  "PAGE_HUNG",
+  "PROTOCOL_TIMEOUT",
+  "NO_FCP",
+];
+const RUNTIME_ERROR_RETRY_DELAY_MS = 15_000;
+
+function isRetriedRuntimeError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error);
+  return RETRIED_RUNTIME_ERRORS.some((code) => message.includes(code));
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function storeScreenshot(
+  key: string,
+  screenshot: LighthouseScreenshot,
+): Promise<void> {
+  const match = /^data:(image\/[a-z]+);base64,/.exec(screenshot.dataUrl);
+  if (!match) return;
+  try {
+    await putBytesToR2(
+      key,
+      Buffer.from(screenshot.dataUrl.slice(match[0].length), "base64"),
+      match[1],
+      // The crops clamp to the image, which is in CSS pixels.
+      { width: String(screenshot.width), height: String(screenshot.height) },
+    );
+  } catch (error) {
+    // The screenshot only illustrates the report; the check itself stands.
+    console.warn(`[lighthouse] screenshot not stored: ${String(error)}`);
+  }
+}
+
 export async function fetchLighthouseResult(
   url: string,
   pageId: string,
   strategy: "mobile" | "desktop",
   billingCustomer: BillingCustomerContext,
+  screenshotKey?: string,
 ): Promise<LighthouseFetchResult> {
   const dataforseo = createDataforseoClient(billingCustomer);
   try {
-    const data = await dataforseo.lighthouse.live({ url, strategy });
+    const live = () => dataforseo.lighthouse.live({ url, strategy });
+    const { screenshot, ...data } = await live().catch(async (error) => {
+      if (!isRetriedRuntimeError(error)) throw error;
+      await sleep(RUNTIME_ERROR_RETRY_DELAY_MS);
+      return live();
+    });
+    if (screenshot && screenshotKey)
+      await storeScreenshot(screenshotKey, screenshot);
 
     return {
       result: {
@@ -101,7 +152,12 @@ export async function storeLighthouseResult(input: {
   }
 
   const { pageId, strategy } = input.fetched.result;
-  const key = `site-audit/${input.projectId}/${input.auditId}/${pageId}-${strategy}.json`;
+  const key = lighthousePayloadKey({
+    projectId: input.projectId,
+    auditId: input.auditId,
+    pageId,
+    strategy,
+  });
   const uploaded = await putTextToR2(key, input.fetched.payloadJson);
 
   return {

@@ -168,4 +168,9 @@
       "binding": "R2",
     },
   ],
+  // Crops and thumbnails for website audit reports. Locally the binding is
+  // emulated; without it (Every App) reports have no pictures.
+  "images": {
+    "binding": "IMAGES",
+  },
 }

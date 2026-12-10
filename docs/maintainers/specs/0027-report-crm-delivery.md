@@ -21,6 +21,7 @@ One HTTPS POST per send, with a bearer token, to the configured endpoint. The bo
 - **Site.** Taken from the website audit linked to the report, else from the project's domain. A report that cannot be tied to a site is refused before anything is sent.
 - **Kind.** From the front matter's report type, else the report's skill, else `report`.
 - **Language.** From the front matter, else the project's language, else Polish.
+- **Pictures.** A report that references pictures (`images/<name>` in the Markdown) sends them with the report as base64, each with its path and content type, so the CRM never fetches anything from OpenSEO or the audited site. Pictures are small crops and thumbnails; if they would push the request over the size limit, the last ones are left out and the text is sent whole. A CRM that ignores the field still gets complete text.
 - **Front matter.** The leading YAML block of the Markdown is parsed and sent as structured `meta`, so the CRM does not have to parse Markdown. If the block is missing or does not parse, `meta` is null and the Markdown is still sent whole.
 
 ## The CRM link

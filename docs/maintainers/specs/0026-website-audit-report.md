@@ -40,13 +40,14 @@ The first version returned the organic data only in the start result. An agent t
 - `list_site_audits` shows the `websiteAuditId` next to each crawl that was part of a website audit. A separate listing tool was rejected: the crawl list already is the list of audits.
 - `save_report` accepts a `websiteAuditId` and links the report to the audit. The id is checked against the project before anything is saved.
 
-## Reading the audit in four parts
+## Reading the audit in five parts
 
 `get_website_audit` is free, never starts paid work, and can be called repeatedly while the audit finishes. A part that is still being collected returns a running state with its progress.
 
 - **summary**: crawl totals, the top issues with how to fix them, Lighthouse and Core Web Vitals medians, AI readiness, structured data coverage, the checked content sample, content-rating and content-structure counts, security, and the failed sections.
 - **details**: the long lists, described below.
 - **visibility**: the stored organic data, the AI answers, Prompt Intelligence and Brand Analysis.
+- **findings**: the ranked finding rows for the report summary, computed on the server from the other parts, with the count per severity, a ready summary line and the worst severity per area. Described below.
 - **pages**: every indexable page's content structure, with the problems found, a hundred pages per read with an offset for the next. It is its own part because one list for every page cannot share a part with the other details under the AI Agent's tool-output limit, and a list cut to fit would hide pages without saying so.
 
 One read with everything was rejected because it is larger than the AI Agent can take from a single tool result. A separate tool per part was rejected because the parts are views of one record, and one tool with a `part` input keeps the audit a two-tool feature.
@@ -70,6 +71,18 @@ Each finding in the details carries the page, the element or file where known, t
 - **Content rating for every page.** Each indexable page is rated good, average or poor from three signals: word count, headings phrased as questions, and links to other pages from the body text (links in the menu, header, footer and sidebar don't count). The signals are computed while the crawler parses the page. Fetching every page again at read time was rejected for cost, keeping all heading text for storage, and a model-written rating because the same page could get two different ratings.
 - **Content structure for every page.** H1 count, H2 and H3 counts, headings phrased as questions, an FAQ section (an FAQ heading in the body text, or question blocks such as expandable questions) and FAQPage markup, also computed while parsing. Only the text of the first H1 is kept, for the report and the keyphrase fallback. Skipped heading levels come from the crawl's own heading-order issue rather than a second copy. An audit made before these signals existed reads them as not checked, never as zero.
 - **Accessibility.** Contrast errors with the measured and required ratio, and links and buttons without an accessible name, from the Lighthouse sample. Images without alt text are counted across the whole crawl, with image addresses for the first pages. When Lighthouse did not run, the number of pages checked is zero, which the report must read as "not checked", not as "no errors".
+
+### Lighthouse runs that fail
+
+A Lighthouse run that fails with a transient page error (the page answered with an error, hung, or never painted) is retried once after a short wait. Failed runs cost nothing, so the retry does not add spend. A run that still fails is listed in the details with its page, device and reason, and a page that failed because the server answered with an error becomes a high finding: a site that intermittently returns server errors is a real problem a visitor would hit, not a gap in the audit.
+
+### Pictures
+
+The details carry pictures where they show a finding better than words: a crop of the element with too little contrast, and a small thumbnail of each heavy image and of images without alt text. The crop is cut from the full-page screenshot Lighthouse already returns, which is kept only when the page has contrast errors. Pictures are made with Cloudflare Images, outside the worker's memory, stored next to the audit and named from a hash of their source, so two reads give the same names. Each item in the details names its picture, or none.
+
+- Pictures are optional. A deployment without the Images binding, or a source that cannot be fetched safely, gives items without pictures and the report reads the same without them.
+- Taking new screenshots with a browser was rejected: Lighthouse already took one, and a second browser run would add cost and time.
+- Linking to the original image on the client's site was rejected: the report would break when the site changes, and the CRM would have to fetch from a third party.
 
 ### Links to redirecting pages
 
@@ -118,7 +131,10 @@ Prompt Intelligence is included when at least one prompt has been rated. Brand A
 
 The `prospect-audit` skill writes the report in Polish from the three parts. Every number is copied from a tool result; "not checked" and "no data" are written as such, never as zero.
 
-- The summary opens with a table of findings ranked critical, high, medium and low with the number of occurrences. The ranking comes from a fixed mapping in the skill, because its inputs span all three parts and security. A ranking computed by a model would differ between runs.
+- The summary opens with a table of findings ranked critical, high, medium and low with the number of occurrences. The rows, their severity and their counts come from the findings part, so the chart, the summary line and the table cannot disagree. The scorecard takes each area's status from the same part. Leaving the ranking to the skill was rejected: the first reports gave the same metric two different severities and counted one problem twice.
+- Pictures are referenced from the Markdown as `images/<name>`. When the report is saved, a referenced picture that does not belong to the audit is refused, and the pictures are embedded in the rendered page.
+- Saving a website audit report is refused when the summary line, the findings table and the front matter counts disagree, when a placeholder is left in, or when a table shows a raw internal value instead of a word. The error names what to fix.
+- A 30, 60 or 90 day stage with no items is left out rather than written empty.
 - A user experience and AI-friendliness section is an expert assessment from the pages the agent read before spending anything. It is labelled as qualitative.
 - Weekly AI monitoring is proposed as a workstream in the scope of work. The audit does not turn it on.
 - The front matter is machine-readable and carries the website audit id, so an agent reading the Markdown later can find the stored audit.
