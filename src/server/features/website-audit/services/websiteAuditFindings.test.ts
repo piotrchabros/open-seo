@@ -3,6 +3,7 @@ import type {
   WebsiteAuditDetails,
   WebsiteAuditDigest,
 } from "@/types/schemas/websiteAudit";
+import type { WebsiteAuditVisibility } from "@/types/schemas/websiteAuditVisibility";
 import { buildFindings } from "./websiteAuditFindings";
 
 const structure = {
@@ -124,9 +125,30 @@ const details: WebsiteAuditDetails = {
   issueExamples: [],
 };
 
+const counts = (referringDomains: number) => ({
+  backlinks: null,
+  referringDomains,
+  rank: null,
+});
+const competitor = (domain: string, referringDomains: number | null) => ({
+  domain,
+  avgPosition: null,
+  sharedKeywords: null,
+  organicKeywords: null,
+  top3: null,
+  top10: null,
+  top50: null,
+  backlinks: referringDomains === null ? null : counts(referringDomains),
+});
+
 describe("buildFindings", () => {
   it("lists each problem once, with one number, and counts the rows it shows", () => {
-    const findings = buildFindings({ digest, details, visibility: null });
+    const findings = buildFindings({
+      digest,
+      details,
+      visibility: null,
+      architecture: null,
+    });
 
     expect(
       findings.rows.map(({ label, problem, occurrences }) => [
@@ -161,5 +183,67 @@ describe("buildFindings", () => {
       "Znalezione błędy: 0 krytycznych, 3 wysokie, 2 średnie, 2 niskie.",
     );
     expect(findings.areas["Wydajność"]).toBe("high");
+  });
+
+  it("compares the backlink profile with the competitors and the year before", () => {
+    const visibility: WebsiteAuditVisibility = {
+      websiteAuditId: "wa",
+      state: "ready",
+      progress: null,
+      organic: {
+        overview: null,
+        aiOverview: null,
+        rankedKeywords: null,
+        opportunities: null,
+        backlinks: {
+          ...counts(20),
+          referringPages: null,
+          brokenBacklinks: 3,
+          spamScore: 5,
+          year: {
+            referringDomainsYearAgo: 26,
+            newReferringDomains: 4,
+            lostReferringDomains: 10,
+          },
+          topReferringDomains: [],
+          anchorSample: null,
+        },
+        competitors: [
+          competitor("a.pl", 100),
+          competitor("b.pl", 60),
+          competitor("c.pl", null),
+        ],
+      },
+      aiVisibility: null,
+      aiVisibilityNote: null,
+      promptIntelligence: null,
+      promptIntelligenceNote: null,
+      brandAnalysis: null,
+      brandAnalysisNote: null,
+    };
+
+    const findings = buildFindings({
+      digest: { ...digest, issues: [], content: null, security: null },
+      details: { ...details, coreWebVitals: null, accessibility: null },
+      visibility,
+      architecture: null,
+    });
+
+    expect(
+      findings.rows.map(({ label, problem, occurrences }) => [
+        label,
+        problem,
+        occurrences,
+      ]),
+    ).toEqual([
+      [
+        "średni",
+        "Mniej domen odsyłających niż u konkurencji",
+        "20 domen wobec średnio 80 u 2 konkurentów",
+      ],
+      ["niski", "Ubywa domen odsyłających", "6 domen mniej w ciągu roku"],
+      ["niski", "Linki z innych stron do nieistniejących adresów", "3 linki"],
+    ]);
+    expect(findings.areas["Profil linków"]).toBe("medium");
   });
 });

@@ -66,6 +66,18 @@ export const websiteAudits = pgTable(
     backlinks: integer("backlinks"),
     referringDomains: integer("referring_domains"),
     backlinkRank: integer("backlink_rank"),
+    referringPages: integer("referring_pages"),
+    brokenBacklinks: integer("broken_backlinks"),
+    // DataForSEO's 0-100 spam score of the links pointing at the site
+    backlinksSpamScore: integer("backlinks_spam_score"),
+    // From the year of backlink history: the count a year ago, and the
+    // referring domains gained and lost since
+    referringDomainsYearAgo: integer("referring_domains_year_ago"),
+    newReferringDomainsYear: integer("new_referring_domains_year"),
+    lostReferringDomainsYear: integer("lost_referring_domains_year"),
+    // The anchor sample: the strongest link of each of up to 100 domains
+    backlinkSampleDomains: integer("backlink_sample_domains"),
+    backlinkSampleDofollow: integer("backlink_sample_dofollow"),
     securityChecked: boolean("security_checked").notNull().default(false),
     httpsServed: boolean("https_served"),
     httpRedirectsToHttps: boolean("http_redirects_to_https"),
@@ -127,8 +139,44 @@ export const websiteAuditCompetitors = pgTable(
     top3: integer("top3"),
     top10: integer("top10"),
     top50: integer("top50"),
+    // Backlink summary, null beyond the first 3 competitors.
+    backlinks: integer("backlinks"),
+    referringDomains: integer("referring_domains"),
+    backlinkRank: integer("backlink_rank"),
   },
   (t) => [primaryKey({ columns: [t.websiteAuditId, t.domain] })],
+);
+
+// The strongest referring domains, by domain rank.
+export const websiteAuditReferringDomains = pgTable(
+  "website_audit_referring_domains",
+  {
+    websiteAuditId: text("website_audit_id")
+      .notNull()
+      .references(() => websiteAudits.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    rank: integer("rank").notNull(),
+    backlinks: integer("backlinks"),
+    domainRank: integer("domain_rank"),
+    spamScore: integer("spam_score"),
+    firstSeen: text("first_seen"),
+  },
+  (t) => [primaryKey({ columns: [t.websiteAuditId, t.domain] })],
+);
+
+// Link texts in the anchor sample, by how many domains use them.
+export const websiteAuditAnchors = pgTable(
+  "website_audit_anchors",
+  {
+    websiteAuditId: text("website_audit_id")
+      .notNull()
+      .references(() => websiteAudits.id, { onDelete: "cascade" }),
+    rank: integer("rank").notNull(),
+    anchor: text("anchor").notNull(),
+    domains: integer("domains").notNull(),
+    dofollowDomains: integer("dofollow_domains").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.websiteAuditId, t.rank] })],
 );
 
 export const websiteAuditPlugins = pgTable(

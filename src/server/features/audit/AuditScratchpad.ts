@@ -24,6 +24,7 @@ import {
   BROKEN_LINKS_SQL,
   FRONTIER_CLAIM_SQL,
   FRONTIER_DISCOVER_SQL,
+  INBOUND_LINK_COUNTS_SQL,
   ORPHAN_PAGES_SQL,
   REDIRECT_LINKS_SQL,
   SCRATCHPAD_SCHEMA_SQL,
@@ -253,6 +254,8 @@ export class AuditScratchpad extends DurableObject {
     brokenLinks: LinkTargetRow[];
     redirectLinks: LinkTargetRow[];
     orphanPages: OrphanPageRow[];
+    /** Null when the storage budget cut the link graph short. */
+    inboundCounts: { pageId: string; count: number }[] | null;
   }> {
     // Only flag targets we actually crawled and saw fail or redirect —
     // never inferred from absence. Blocked targets (WAF challenges) are
@@ -277,7 +280,16 @@ export class AuditScratchpad extends DurableObject {
             .map((row) => ({ pageId: row.page_id, url: row.url }))
         : [];
 
-    return { brokenLinks, redirectLinks, orphanPages };
+    // Counts are links from the pages crawled, so a crawl stopped at its page
+    // limit still gives them; a truncated link graph would undercount.
+    const inboundCounts = linkGraphComplete
+      ? this.ctx.storage.sql
+          .exec<{ page_id: string; inbound: number }>(INBOUND_LINK_COUNTS_SQL)
+          .toArray()
+          .map((row) => ({ pageId: row.page_id, count: row.inbound }))
+      : null;
+
+    return { brokenLinks, redirectLinks, orphanPages, inboundCounts };
   }
 
   /** Wipe all state (success path, or explicit audit deletion). */

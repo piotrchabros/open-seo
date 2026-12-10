@@ -8,6 +8,8 @@ import type { WebsiteAuditStartResult } from "@/types/schemas/websiteAudit";
 
 export const WEBSITE_AUDIT_KEYWORD_KINDS = [
   "ranked",
+  // The rest of the fetched ranked keywords, read for cannibalization only.
+  "ranked_more",
   "ai_overview",
   "opportunity",
 ] as const;

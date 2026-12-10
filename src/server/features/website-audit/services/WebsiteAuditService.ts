@@ -1,4 +1,8 @@
-import { recordToStartData } from "@/server/features/website-audit/repositories/websiteAuditRecord";
+import {
+  recordToStartData,
+  type WebsiteAuditRecord,
+} from "@/server/features/website-audit/repositories/websiteAuditRecord";
+import { getArchitecturePart } from "@/server/features/website-audit/services/websiteAuditArchitecture";
 import { getDigestDetails } from "@/server/features/website-audit/services/websiteAuditDetails";
 import { getDigest } from "@/server/features/website-audit/services/websiteAuditDigest";
 import { buildFindings } from "@/server/features/website-audit/services/websiteAuditFindings";
@@ -39,6 +43,33 @@ async function resolveWebsiteAuditIds(input: ReadInput) {
   };
 }
 
+/** Every ranked keyword the audit stored, the shown ones and the rest. */
+function storedRankedKeywords(record: WebsiteAuditRecord | null) {
+  return (record?.keywords ?? []).flatMap((k) =>
+    (k.kind === "ranked" || k.kind === "ranked_more") && k.position !== null
+      ? [
+          {
+            keyword: k.keyword,
+            position: k.position,
+            searchVolume: k.searchVolume,
+            url: k.url ?? "",
+            etv: k.etv,
+          },
+        ]
+      : [],
+  );
+}
+
+async function readArchitecture(input: ReadInput) {
+  const { record, ...ids } = await resolveWebsiteAuditIds(input);
+  return getArchitecturePart({
+    ...input,
+    ...ids,
+    websiteAuditId: record?.id ?? null,
+    rankedKeywords: storedRankedKeywords(record),
+  });
+}
+
 async function readDigest(input: ReadInput & { language: string }) {
   const { record, ...ids } = await resolveWebsiteAuditIds(input);
   if (!record) return getDigest({ ...input, ...ids });
@@ -63,16 +94,17 @@ async function readFindings(
   input: ReadInput & { language: string },
 ): Promise<WebsiteAuditFindings> {
   const { siteAuditId, readinessAuditId } = await resolveWebsiteAuditIds(input);
-  const [digest, details, visibility] = await Promise.all([
+  const [digest, details, visibility, architecture] = await Promise.all([
     readDigest(input),
     getDigestDetails({ ...input, siteAuditId, readinessAuditId }),
     getVisibilityPart(input),
+    readArchitecture(input),
   ]);
   const base = {
     websiteAuditId: digest.websiteAuditId,
     siteAuditId: digest.siteAuditId,
   };
-  const running = [digest, details, visibility].find(
+  const running = [digest, details, visibility, architecture].find(
     (part) => part.state === "running",
   );
   if (running)
@@ -89,7 +121,7 @@ async function readFindings(
     ...base,
     state: "ready",
     progress: null,
-    ...buildFindings({ digest, details, visibility }),
+    ...buildFindings({ digest, details, visibility, architecture }),
   };
 }
 
@@ -109,4 +141,5 @@ export const WebsiteAuditService = {
     return getPagesPart({ ...input, siteAuditId, readinessAuditId });
   },
   getVisibility: getVisibilityPart,
+  getArchitecture: readArchitecture,
 } as const;

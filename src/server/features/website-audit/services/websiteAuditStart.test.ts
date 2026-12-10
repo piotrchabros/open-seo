@@ -160,7 +160,11 @@ beforeEach(() => {
   });
   rankOverview.mockResolvedValue(organicMetrics([1, 2, 3, 4, 5, 6, 7]));
   profileOverview.mockResolvedValue({
-    overview: { summary: { backlinks: 10, referringDomains: 5, rank: 20 } },
+    overview: {
+      summary: { backlinks: 10, referringDomains: 5, rank: 20 },
+      trends: [],
+      newLostTrends: [],
+    },
   });
   getTracker.mockResolvedValue(null);
   getConfiguration.mockResolvedValue(TRACKER);
@@ -179,6 +183,15 @@ beforeEach(() => {
   rankedKeywords.mockResolvedValue({ items: [], totalCount: 0 });
   serpCompetitors.mockResolvedValue([]);
   createDataforseoClient.mockReturnValue({
+    backlinks: {
+      referringDomains: async () => ({ items: [] }),
+      rows: async () => ({ items: [] }),
+      summary: async () => ({
+        backlinks: 900,
+        referring_domains: 80,
+        rank: 40,
+      }),
+    },
     domain: { rankOverview, rankedKeywords },
     labs: { serpCompetitors },
   });
@@ -325,7 +338,13 @@ describe("website audit start", () => {
     const buckets = { organicKeywords: 340, top3: 3, top10: 6, top50: 28 };
     expect(visibility.overview).toEqual({ organicTraffic: 1200, ...buckets });
     expect(visibility.competitors).toEqual([
-      { domain: "rival.pl", avgPosition: 4, sharedKeywords: 12, ...buckets },
+      {
+        domain: "rival.pl",
+        avgPosition: 4,
+        sharedKeywords: 12,
+        backlinks: { backlinks: 900, referringDomains: 80, rank: 40 },
+        ...buckets,
+      },
     ]);
   });
 

@@ -147,6 +147,7 @@ export async function withCompetitorRankings(
     return {
       ...row,
       organicKeywords: overview?.organicKeywords ?? null,
+      backlinks: null,
       top3: overview?.top3 ?? null,
       top10: overview?.top10 ?? null,
       top50: overview?.top50 ?? null,

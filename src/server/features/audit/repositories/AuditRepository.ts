@@ -15,6 +15,7 @@ import {
 } from "@/db/schema";
 import { executeInBatches } from "@/db/runBatch";
 import { insertIssues } from "./auditIssueWrites";
+import { setInboundLinkCounts } from "./auditPageLinkWrites";
 import { deterministicAuditRowId } from "@/server/lib/audit/ids";
 import type { DetectedIssue } from "@/server/lib/audit/issues/page-reporters";
 import type {
@@ -409,6 +410,7 @@ export const AuditRepository = {
   getAuditForWorkflow,
   insertCrawledBatch,
   insertIssues,
+  setInboundLinkCounts,
   insertLighthouseResults,
   getAuditForProject,
   getLatestAuditForProject,

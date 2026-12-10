@@ -7,6 +7,10 @@ import type {
 } from "@/types/schemas/websiteAuditContent";
 import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
 import type { WebsiteAuditAiStart } from "@/types/schemas/websiteAuditVisibility";
+import type {
+  BacklinkCounts,
+  WebsiteAuditBacklinks,
+} from "./websiteAuditBacklinks";
 
 // Shared vocabulary for the website audit: the start tool's input and the
 // result shapes of its estimate, start and digest reads. Result shapes are
@@ -18,6 +22,7 @@ export const WEBSITE_AUDIT_PARTS = [
   "details",
   "visibility",
   "pages",
+  "architecture",
   "findings",
 ] as const;
 
@@ -144,11 +149,7 @@ export type WebsiteAuditStartResult = {
         url: string | null;
       }[];
     } | null;
-    backlinks: {
-      backlinks: number | null;
-      referringDomains: number | null;
-      rank: number | null;
-    } | null;
+    backlinks: WebsiteAuditBacklinks | null;
     /** At most 30. */
     rankedKeywords:
       | {
@@ -166,6 +167,8 @@ export type WebsiteAuditStartResult = {
           avgPosition: number | null;
           sharedKeywords: number | null;
           organicKeywords: number | null;
+          /** Null beyond the first 3 competitors. */
+          backlinks: BacklinkCounts | null;
           // Rank buckets are null beyond the first 5 competitors.
         } & RankBuckets)[]
       | null;
@@ -411,6 +414,7 @@ type FindingArea =
   | "Techniczne SEO"
   | "Meta dane"
   | "Linkowanie"
+  | "Profil linków"
   | "Indeksacja"
   | "Wydajność"
   | "Treść"
