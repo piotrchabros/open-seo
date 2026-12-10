@@ -13,7 +13,10 @@ const { testDb, db } = await vi.hoisted(async () => {
     db: drizzle(sqlite.client, { schema: auditSchema }),
   };
 });
-vi.mock("cloudflare:workers", () => ({ env: { DATABASE_PROVIDER: "d1" } }));
+// R2 lists no pictures and there is no Images binding, so none are made.
+vi.mock("cloudflare:workers", () => ({
+  env: { DATABASE_PROVIDER: "d1", R2: { list: async () => ({ objects: [] }) } },
+}));
 vi.mock("@/db", () => ({ db }));
 vi.mock("@/server/lib/r2", () => ({ getJsonFromR2: vi.fn() }));
 

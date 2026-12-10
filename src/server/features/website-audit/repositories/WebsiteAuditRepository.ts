@@ -3,10 +3,12 @@ import { db } from "@/db";
 import { runBatch } from "@/db/runBatch";
 import {
   reports,
+  websiteAuditAnchors,
   websiteAuditCompetitors,
   websiteAuditErrors,
   websiteAuditKeywords,
   websiteAuditPlugins,
+  websiteAuditReferringDomains,
   websiteAudits,
 } from "@/db/schema";
 import type { ErrorCode } from "@/shared/error-codes";
@@ -22,38 +24,64 @@ import type { WebsiteAuditListLink } from "@/types/schemas/websiteAuditVisibilit
 // are only read after their parent matched. `findByAiRunId` is the one bare-id
 // read: the AI visibility workflow has a run id, not a project.
 
-type StartDataInput = StoredStartData & { readinessAuditId: string | null };
+type StartDataInput = StoredStartData & {
+  readinessAuditId: string | null;
+  /** Ranked keywords beyond the ones the visibility part shows. */
+  rankedMore: NonNullable<StoredStartData["visibility"]["rankedKeywords"]>;
+};
 
 async function loadRecord(
   row: WebsiteAuditRow | undefined,
 ): Promise<WebsiteAuditRecord | null> {
   if (!row) return null;
-  const [keywords, competitors, plugins, errors] = await Promise.all([
-    db
-      .select()
-      .from(websiteAuditKeywords)
-      .where(eq(websiteAuditKeywords.websiteAuditId, row.id))
-      .orderBy(asc(websiteAuditKeywords.kind), asc(websiteAuditKeywords.rank)),
-    db
-      .select()
-      .from(websiteAuditCompetitors)
-      .where(eq(websiteAuditCompetitors.websiteAuditId, row.id))
-      .orderBy(asc(websiteAuditCompetitors.rank)),
-    db
-      .select()
-      .from(websiteAuditPlugins)
-      .where(eq(websiteAuditPlugins.websiteAuditId, row.id))
-      .orderBy(asc(websiteAuditPlugins.slug)),
-    db
-      .select({
-        section: websiteAuditErrors.section,
-        message: websiteAuditErrors.message,
-      })
-      .from(websiteAuditErrors)
-      .where(eq(websiteAuditErrors.websiteAuditId, row.id))
-      .orderBy(asc(websiteAuditErrors.section)),
-  ]);
-  return { ...row, keywords, competitors, plugins, errors };
+  const [keywords, competitors, plugins, errors, referringDomainRows, anchors] =
+    await Promise.all([
+      db
+        .select()
+        .from(websiteAuditKeywords)
+        .where(eq(websiteAuditKeywords.websiteAuditId, row.id))
+        .orderBy(
+          asc(websiteAuditKeywords.kind),
+          asc(websiteAuditKeywords.rank),
+        ),
+      db
+        .select()
+        .from(websiteAuditCompetitors)
+        .where(eq(websiteAuditCompetitors.websiteAuditId, row.id))
+        .orderBy(asc(websiteAuditCompetitors.rank)),
+      db
+        .select()
+        .from(websiteAuditPlugins)
+        .where(eq(websiteAuditPlugins.websiteAuditId, row.id))
+        .orderBy(asc(websiteAuditPlugins.slug)),
+      db
+        .select({
+          section: websiteAuditErrors.section,
+          message: websiteAuditErrors.message,
+        })
+        .from(websiteAuditErrors)
+        .where(eq(websiteAuditErrors.websiteAuditId, row.id))
+        .orderBy(asc(websiteAuditErrors.section)),
+      db
+        .select()
+        .from(websiteAuditReferringDomains)
+        .where(eq(websiteAuditReferringDomains.websiteAuditId, row.id))
+        .orderBy(asc(websiteAuditReferringDomains.rank)),
+      db
+        .select()
+        .from(websiteAuditAnchors)
+        .where(eq(websiteAuditAnchors.websiteAuditId, row.id))
+        .orderBy(asc(websiteAuditAnchors.rank)),
+    ]);
+  return {
+    ...row,
+    keywords,
+    competitors,
+    plugins,
+    errors,
+    referringDomainRows,
+    anchors,
+  };
 }
 
 function startDataRows(id: string, data: StartDataInput) {
@@ -63,6 +91,17 @@ function startDataRows(id: string, data: StartDataInput) {
       id: crypto.randomUUID(),
       websiteAuditId: id,
       kind: "ranked" as const,
+      rank,
+      keyword: k.keyword,
+      position: k.position,
+      searchVolume: k.searchVolume,
+      url: k.url,
+      etv: k.etv,
+    })),
+    ...data.rankedMore.map((k, rank) => ({
+      id: crypto.randomUUID(),
+      websiteAuditId: id,
+      kind: "ranked_more" as const,
       rank,
       keyword: k.keyword,
       position: k.position,
@@ -102,6 +141,26 @@ function startDataRows(id: string, data: StartDataInput) {
     top3: c.top3,
     top10: c.top10,
     top50: c.top50,
+    backlinks: c.backlinks?.backlinks ?? null,
+    referringDomains: c.backlinks?.referringDomains ?? null,
+    backlinkRank: c.backlinks?.rank ?? null,
+  }));
+  const backlinks = visibility.backlinks;
+  const referringDomains = (backlinks?.topReferringDomains ?? []).map(
+    (d, rank) => ({
+      websiteAuditId: id,
+      domain: d.domain,
+      rank,
+      backlinks: d.backlinks,
+      domainRank: d.rank,
+      spamScore: d.spamScore,
+      firstSeen: d.firstSeen,
+    }),
+  );
+  const anchors = (backlinks?.anchorSample?.anchors ?? []).map((a, rank) => ({
+    websiteAuditId: id,
+    rank,
+    ...a,
   }));
   const plugins = (security?.wordpress?.plugins ?? []).map((p) => ({
     websiteAuditId: id,
@@ -111,7 +170,21 @@ function startDataRows(id: string, data: StartDataInput) {
     status: p.status,
   }));
   const errors = data.errors.map((e) => ({ websiteAuditId: id, ...e }));
-  return { keywords, competitors, plugins, errors };
+  return { keywords, competitors, plugins, errors, referringDomains, anchors };
+}
+
+/** The backlink profile's scalars on the audit row; its lists are child rows. */
+function backlinkColumns(backlinks: StartDataInput["visibility"]["backlinks"]) {
+  return {
+    referringPages: backlinks?.referringPages ?? null,
+    brokenBacklinks: backlinks?.brokenBacklinks ?? null,
+    backlinksSpamScore: backlinks?.spamScore ?? null,
+    referringDomainsYearAgo: backlinks?.year?.referringDomainsYearAgo ?? null,
+    newReferringDomainsYear: backlinks?.year?.newReferringDomains ?? null,
+    lostReferringDomainsYear: backlinks?.year?.lostReferringDomains ?? null,
+    backlinkSampleDomains: backlinks?.anchorSample?.domains ?? null,
+    backlinkSampleDofollow: backlinks?.anchorSample?.dofollowDomains ?? null,
+  };
 }
 
 export const WebsiteAuditRepository = {
@@ -151,6 +224,7 @@ export const WebsiteAuditRepository = {
           backlinks: visibility.backlinks?.backlinks ?? null,
           referringDomains: visibility.backlinks?.referringDomains ?? null,
           backlinkRank: visibility.backlinks?.rank ?? null,
+          ...backlinkColumns(visibility.backlinks),
           securityChecked: security !== null,
           httpsServed: security?.https.served ?? null,
           httpRedirectsToHttps: security?.https.httpRedirectsToHttps ?? null,
@@ -171,6 +245,10 @@ export const WebsiteAuditRepository = {
       ),
       ...rows.plugins.map((r) => tx.insert(websiteAuditPlugins).values(r)),
       ...rows.errors.map((r) => tx.insert(websiteAuditErrors).values(r)),
+      ...rows.referringDomains.map((r) =>
+        tx.insert(websiteAuditReferringDomains).values(r),
+      ),
+      ...rows.anchors.map((r) => tx.insert(websiteAuditAnchors).values(r)),
     ]);
   },
 
@@ -269,13 +347,24 @@ export const WebsiteAuditRepository = {
     );
   },
 
-  /** The site of the newest audit linked to this report, project-scoped. */
+  /**
+   * The site and crawl of the newest audit linked to this report,
+   * project-scoped.
+   */
   async findSiteByReport(
     projectId: string,
     reportId: string,
-  ): Promise<{ url: string; host: string } | null> {
+  ): Promise<{
+    url: string;
+    host: string;
+    siteAuditId: string | null;
+  } | null> {
     const [row] = await db
-      .select({ url: websiteAudits.url, host: websiteAudits.host })
+      .select({
+        url: websiteAudits.url,
+        host: websiteAudits.host,
+        siteAuditId: websiteAudits.siteAuditId,
+      })
       .from(websiteAudits)
       .where(
         and(

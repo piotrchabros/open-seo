@@ -8,6 +8,7 @@ vi.mock("@/server/lib/dataforseo", () => ({
 
 vi.mock("@/server/lib/r2", () => ({
   putTextToR2: vi.fn(),
+  putBytesToR2: vi.fn(),
 }));
 
 import { fetchLighthouseResult, selectLighthouseSample } from "./lighthouse";
@@ -87,6 +88,48 @@ describe("fetchLighthouseResult", () => {
     userEmail: "test@example.com",
     organizationId: "org-1",
   };
+
+  const okPayload = {
+    scores: {
+      performance: 90,
+      accessibility: 91,
+      "best-practices": 92,
+      seo: 93,
+    },
+    metrics: {
+      largestContentfulPaint: { numericValue: 1000 },
+      cumulativeLayoutShift: { numericValue: 0.01 },
+      interactionToNextPaint: { numericValue: 100 },
+      serverResponseTime: { numericValue: 200 },
+    },
+    screenshot: null,
+  };
+
+  it("checks again a page the provider's Chrome could not load", async () => {
+    vi.useFakeTimers();
+    const live = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new Error(
+          "Lighthouse encountered an error with the following code: CHROME_INTERSTITIAL_ERROR",
+        ),
+      )
+      .mockResolvedValueOnce(okPayload);
+    createDataforseoClientMock.mockReturnValue({ lighthouse: { live } });
+
+    const pending = fetchLighthouseResult(
+      "https://example.com/",
+      "page-1",
+      "mobile",
+      billingCustomer,
+    );
+    await vi.runAllTimersAsync();
+    const fetched = await pending;
+    vi.useRealTimers();
+
+    expect(live).toHaveBeenCalledTimes(2);
+    expect(fetched.result.performanceScore).toBe(90);
+  });
 
   it("does not retry an ambiguous generic failure", async () => {
     const live = vi

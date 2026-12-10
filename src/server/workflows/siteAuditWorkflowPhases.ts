@@ -8,6 +8,10 @@ import {
   storeLighthouseResult,
 } from "@/server/lib/audit/lighthouse";
 import {
+  lighthousePayloadKey,
+  lighthouseScreenshotKey,
+} from "@/server/lib/audit/lighthouseKeys";
+import {
   getOrigin,
   isAuditablePageUrl,
   isSameOrigin,
@@ -235,10 +239,24 @@ export async function runLighthousePhase(
           `lighthouse-fetch-${chunkStart + chunkOffset + 1}`,
           LIGHTHOUSE_FETCH_STEP,
           () =>
-            Promise.all([
-              fetchLighthouseResult(url, pageId, "mobile", billingCustomer),
-              fetchLighthouseResult(url, pageId, "desktop", billingCustomer),
-            ]),
+            Promise.all(
+              (["mobile", "desktop"] as const).map((strategy) =>
+                fetchLighthouseResult(
+                  url,
+                  pageId,
+                  strategy,
+                  billingCustomer,
+                  lighthouseScreenshotKey(
+                    lighthousePayloadKey({
+                      projectId,
+                      auditId,
+                      pageId,
+                      strategy,
+                    }),
+                  ),
+                ),
+              ),
+            ),
         ),
       ),
     );

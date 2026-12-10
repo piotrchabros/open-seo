@@ -10,6 +10,7 @@ import { z } from "zod";
 import type { listAuditLighthouseResults } from "@/server/features/audit/repositories/auditResultsQueries";
 import { readStoredLighthousePayload } from "@/server/lib/lighthousePayload";
 import type { StoredLighthousePayload } from "@/server/lib/lighthouseStoredPayload";
+import { lighthouseScreenshotKey } from "@/server/lib/audit/lighthouseKeys";
 import { getJsonFromR2 } from "@/server/lib/r2";
 import { jsonCodec } from "@/shared/json";
 import type { WebsiteAuditDetails } from "@/types/schemas/websiteAudit";
@@ -24,9 +25,21 @@ type Accessibility = NonNullable<WebsiteAuditDetails["accessibility"]>;
 type LighthousePage = Omit<Details["pages"][number], "field" | "failing">;
 type LighthouseImage = Omit<
   NonNullable<WebsiteAuditDetails["images"]>["items"][number],
-  "fix"
+  "fix" | "image"
 >;
-type ContrastItem = Omit<Accessibility["contrast"]["items"][number], "fix">;
+/** A rectangle in the screenshot's CSS pixels. */
+export type ScreenshotRect = {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+};
+/** Where the report can crop a failing element from. */
+type ElementCrop = { screenshotKey: string; rect: ScreenshotRect };
+type ContrastItem = Omit<
+  Accessibility["contrast"]["items"][number],
+  "fix" | "image"
+> & { crop: ElementCrop | null };
 type UnnamedControlItem = Omit<
   Accessibility["unnamedControls"]["items"][number],
   "fix"
@@ -41,9 +54,15 @@ const IMAGE_CHECKS: readonly ImageCheck[] = [
   "image-delivery-insight",
 ];
 
+type FailedRun = NonNullable<
+  WebsiteAuditDetails["coreWebVitals"]
+>["failedRuns"][number];
+
 /** Raw Lighthouse facts; the details read adds thresholds and fix hints. */
 export type LighthouseDetails = {
   pages: LighthousePage[];
+  /** Checks that produced no result, with why. */
+  failedRuns: FailedRun[];
   /** Distinct pages whose payload was read. */
   pagesChecked: number;
   images: {
@@ -85,6 +104,14 @@ const nodeItemCodec = jsonCodec(
       nodeLabel: z.string().optional(),
       selector: z.string().optional(),
       explanation: z.string().optional(),
+      boundingRect: z
+        .object({
+          top: z.number(),
+          left: z.number(),
+          width: z.number(),
+          height: z.number(),
+        })
+        .optional(),
     }),
   }),
 );
@@ -189,7 +216,7 @@ function readRatio(explanation: string | undefined, pattern: RegExp) {
  */
 function* failingNodes(payloads: ReadPayload[], auditKeys: Set<string>) {
   const seen = new Set<string>();
-  for (const { pageUrl, payload } of payloads) {
+  for (const { row, pageUrl, payload } of payloads) {
     for (const issue of payload.issues) {
       if (!auditKeys.has(issue.auditKey)) continue;
       for (const raw of issue.items) {
@@ -201,12 +228,25 @@ function* failingNodes(payloads: ReadPayload[], auditKeys: Set<string>) {
         const key = `${pageUrl}\n${node.selector ?? node.snippet ?? element}`;
         if (seen.has(key)) continue;
         seen.add(key);
+        const rect = node.boundingRect;
         yield {
           pageUrl,
           auditKey: issue.auditKey,
           element,
           selector: node.selector ?? null,
           node,
+          crop:
+            rect && rect.width > 0 && rect.height > 0 && row.r2Key
+              ? {
+                  screenshotKey: lighthouseScreenshotKey(row.r2Key),
+                  rect: {
+                    top: rect.top,
+                    left: rect.left,
+                    width: rect.width,
+                    height: rect.height,
+                  },
+                }
+              : null,
         };
       }
     }
@@ -216,10 +256,11 @@ function* failingNodes(payloads: ReadPayload[], auditKeys: Set<string>) {
 function collectContrast(payloads: ReadPayload[]): ContrastItem[] {
   const items = Array.from(
     failingNodes(payloads, new Set([CONTRAST_CHECK])),
-    ({ pageUrl, element, selector, node }) => ({
+    ({ pageUrl, element, selector, node, crop }) => ({
       pageUrl,
       element,
       selector,
+      crop,
       ratio: readRatio(node.explanation, /contrast of ([\d.]+)/),
       required: readRatio(
         node.explanation,
@@ -246,12 +287,49 @@ function collectUnnamedControls(payloads: ReadPayload[]): UnnamedControlItem[] {
   );
 }
 
+// Lighthouse runtime codes that mean the page itself did not load: an error
+// page (an empty 500 shows as an interstitial) or a failed document request.
+const PAGE_ERROR_CODES = [
+  "CHROME_INTERSTITIAL_ERROR",
+  "ERRORED_DOCUMENT_REQUEST",
+  "FAILED_DOCUMENT_REQUEST",
+];
+const TIMEOUT_CODES = ["PAGE_HUNG", "PROTOCOL_TIMEOUT", "NO_FCP", "timed out"];
+
+function failureReason(message: string): FailedRun["reason"] {
+  if (PAGE_ERROR_CODES.some((code) => message.includes(code)))
+    return "page_error";
+  if (TIMEOUT_CODES.some((code) => message.includes(code))) return "timeout";
+  return "other";
+}
+
+function readFailedRuns(rows: LighthouseRow[]): FailedRun[] {
+  return rows.flatMap((row) =>
+    row.errorMessage && row.pageUrl
+      ? [
+          {
+            url: row.pageUrl,
+            strategy: row.strategy,
+            reason: failureReason(row.errorMessage),
+            message: row.errorMessage.slice(0, MAX_ELEMENT_CHARS),
+          },
+        ]
+      : [],
+  );
+}
+
 export async function readLighthouseDetails(
   rows: LighthouseRow[],
 ): Promise<LighthouseDetails> {
-  const payloads = (await Promise.all(rows.map(readPayload))).filter(
-    (payload): payload is ReadPayload => payload !== null,
+  // Mobile first, so an element both checks flag is cropped from the
+  // narrower mobile screenshot.
+  const payloads = sortBy(
+    (await Promise.all(rows.map(readPayload))).filter(
+      (payload): payload is ReadPayload => payload !== null,
+    ),
+    (payload) => (payload.row.strategy === "mobile" ? 0 : 1),
   );
+  const failedRuns = readFailedRuns(rows);
   const pagesChecked = new Set(payloads.map((payload) => payload.pageUrl)).size;
   const pages = sortBy(
     payloads.map(toPage),
@@ -259,7 +337,13 @@ export async function readLighthouseDetails(
     (page) => (page.strategy === "mobile" ? 0 : 1),
   );
   if (pagesChecked === 0) {
-    return { pages, pagesChecked, images: null, accessibility: null };
+    return {
+      pages,
+      failedRuns,
+      pagesChecked,
+      images: null,
+      accessibility: null,
+    };
   }
 
   const images = collectImages(payloads);
@@ -267,6 +351,7 @@ export async function readLighthouseDetails(
   const unnamedControls = collectUnnamedControls(payloads);
   return {
     pages,
+    failedRuns,
     pagesChecked,
     images: {
       pagesChecked,

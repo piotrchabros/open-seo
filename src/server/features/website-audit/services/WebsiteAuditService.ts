@@ -1,6 +1,11 @@
-import { recordToStartData } from "@/server/features/website-audit/repositories/websiteAuditRecord";
+import {
+  recordToStartData,
+  type WebsiteAuditRecord,
+} from "@/server/features/website-audit/repositories/websiteAuditRecord";
+import { getArchitecturePart } from "@/server/features/website-audit/services/websiteAuditArchitecture";
 import { getDigestDetails } from "@/server/features/website-audit/services/websiteAuditDetails";
 import { getDigest } from "@/server/features/website-audit/services/websiteAuditDigest";
+import { buildFindings } from "@/server/features/website-audit/services/websiteAuditFindings";
 import { getPagesPart } from "@/server/features/website-audit/services/websiteAuditPages";
 import {
   estimateWebsiteAudit,
@@ -11,6 +16,7 @@ import {
   resolveWebsiteAuditRecord,
 } from "@/server/features/website-audit/services/websiteAuditVisibilityRead";
 import { AppError } from "@/server/lib/errors";
+import type { WebsiteAuditFindings } from "@/types/schemas/websiteAudit";
 
 type ReadInput = {
   projectId: string;
@@ -37,24 +43,93 @@ async function resolveWebsiteAuditIds(input: ReadInput) {
   };
 }
 
+/** Every ranked keyword the audit stored, the shown ones and the rest. */
+function storedRankedKeywords(record: WebsiteAuditRecord | null) {
+  return (record?.keywords ?? []).flatMap((k) =>
+    (k.kind === "ranked" || k.kind === "ranked_more") && k.position !== null
+      ? [
+          {
+            keyword: k.keyword,
+            position: k.position,
+            searchVolume: k.searchVolume,
+            url: k.url ?? "",
+            etv: k.etv,
+          },
+        ]
+      : [],
+  );
+}
+
+async function readArchitecture(input: ReadInput) {
+  const { record, ...ids } = await resolveWebsiteAuditIds(input);
+  return getArchitecturePart({
+    ...input,
+    ...ids,
+    websiteAuditId: record?.id ?? null,
+    rankedKeywords: storedRankedKeywords(record),
+  });
+}
+
+async function readDigest(input: ReadInput & { language: string }) {
+  const { record, ...ids } = await resolveWebsiteAuditIds(input);
+  if (!record) return getDigest({ ...input, ...ids });
+  const { security, errors, visibility } = recordToStartData(record);
+  return getDigest({
+    ...input,
+    ...ids,
+    record: {
+      websiteAuditId: record.id,
+      security,
+      errors,
+      rankedKeywords: visibility.rankedKeywords ?? [],
+    },
+  });
+}
+
+/**
+ * Section 1.2 of the report, built from the other parts. Running while any
+ * of them runs, so the counts are never taken from half an audit.
+ */
+async function readFindings(
+  input: ReadInput & { language: string },
+): Promise<WebsiteAuditFindings> {
+  const { siteAuditId, readinessAuditId } = await resolveWebsiteAuditIds(input);
+  const [digest, details, visibility, architecture] = await Promise.all([
+    readDigest(input),
+    getDigestDetails({ ...input, siteAuditId, readinessAuditId }),
+    getVisibilityPart(input),
+    readArchitecture(input),
+  ]);
+  const base = {
+    websiteAuditId: digest.websiteAuditId,
+    siteAuditId: digest.siteAuditId,
+  };
+  const running = [digest, details, visibility, architecture].find(
+    (part) => part.state === "running",
+  );
+  if (running)
+    return {
+      ...base,
+      state: "running",
+      progress: running.progress,
+      counts: { critical: 0, high: 0, medium: 0, low: 0 },
+      line: "",
+      rows: [],
+      areas: {},
+    };
+  return {
+    ...base,
+    state: "ready",
+    progress: null,
+    ...buildFindings({ digest, details, visibility, architecture }),
+  };
+}
+
 export const WebsiteAuditService = {
   estimate: estimateWebsiteAudit,
   start: startWebsiteAudit,
-  async getDigest(input: ReadInput & { language: string }) {
-    const { record, ...ids } = await resolveWebsiteAuditIds(input);
-    if (!record) return getDigest({ ...input, ...ids });
-    const { security, errors, visibility } = recordToStartData(record);
-    return getDigest({
-      ...input,
-      ...ids,
-      record: {
-        websiteAuditId: record.id,
-        security,
-        errors,
-        rankedKeywords: visibility.rankedKeywords ?? [],
-      },
-    });
-  },
+  getFindings: readFindings,
+  getDigest: readDigest,
   async getDetails(input: ReadInput) {
     const { siteAuditId, readinessAuditId } =
       await resolveWebsiteAuditIds(input);
@@ -66,4 +141,5 @@ export const WebsiteAuditService = {
     return getPagesPart({ ...input, siteAuditId, readinessAuditId });
   },
   getVisibility: getVisibilityPart,
+  getArchitecture: readArchitecture,
 } as const;

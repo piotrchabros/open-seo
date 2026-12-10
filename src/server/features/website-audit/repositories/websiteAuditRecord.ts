@@ -1,10 +1,13 @@
 import type {
+  websiteAuditAnchors,
   websiteAuditCompetitors,
   websiteAuditKeywords,
   websiteAuditPlugins,
+  websiteAuditReferringDomains,
   websiteAudits,
 } from "@/db/schema";
 import type { WebsiteAuditStartResult } from "@/types/schemas/websiteAudit";
+import type { WebsiteAuditBacklinks } from "@/types/schemas/websiteAuditBacklinks";
 import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
 
 export type WebsiteAuditRow = typeof websiteAudits.$inferSelect;
@@ -13,6 +16,9 @@ export type WebsiteAuditRecord = WebsiteAuditRow & {
   competitors: (typeof websiteAuditCompetitors.$inferSelect)[];
   plugins: (typeof websiteAuditPlugins.$inferSelect)[];
   errors: { section: string; message: string }[];
+  /** The strongest referring domains; `referringDomains` is their count. */
+  referringDomainRows: (typeof websiteAuditReferringDomains.$inferSelect)[];
+  anchors: (typeof websiteAuditAnchors.$inferSelect)[];
 };
 
 export type StoredStartData = {
@@ -81,13 +87,7 @@ export function recordToStartData(
               })),
             }
           : null,
-      backlinks: hasBacklinks
-        ? {
-            backlinks: record.backlinks,
-            referringDomains: record.referringDomains,
-            rank: record.backlinkRank,
-          }
-        : null,
+      backlinks: hasBacklinks ? recordBacklinks(record) : null,
       rankedKeywords:
         ranked.length > 0
           ? ranked.map((k) => ({
@@ -105,6 +105,14 @@ export function recordToStartData(
               avgPosition: c.avgPosition,
               sharedKeywords: c.sharedKeywords,
               organicKeywords: c.organicKeywords,
+              backlinks:
+                c.backlinks !== null || c.referringDomains !== null
+                  ? {
+                      backlinks: c.backlinks,
+                      referringDomains: c.referringDomains,
+                      rank: c.backlinkRank,
+                    }
+                  : null,
               top3: c.top3,
               top10: c.top10,
               top50: c.top50,
@@ -117,6 +125,49 @@ export function recordToStartData(
     },
     security: record.securityChecked ? recordSecurity(record, now) : null,
     errors: record.errors,
+  };
+}
+
+function recordBacklinks(record: WebsiteAuditRecord): WebsiteAuditBacklinks {
+  const year = [
+    record.referringDomainsYearAgo,
+    record.newReferringDomainsYear,
+    record.lostReferringDomainsYear,
+  ];
+  return {
+    backlinks: record.backlinks,
+    referringDomains: record.referringDomains,
+    rank: record.backlinkRank,
+    referringPages: record.referringPages,
+    brokenBacklinks: record.brokenBacklinks,
+    spamScore: record.backlinksSpamScore,
+    year: year.some((v) => v !== null)
+      ? {
+          referringDomainsYearAgo: record.referringDomainsYearAgo,
+          newReferringDomains: record.newReferringDomainsYear,
+          lostReferringDomains: record.lostReferringDomainsYear,
+        }
+      : null,
+    topReferringDomains: record.referringDomainRows.map((d) => ({
+      domain: d.domain,
+      backlinks: d.backlinks,
+      rank: d.domainRank,
+      spamScore: d.spamScore,
+      firstSeen: d.firstSeen,
+    })),
+    // Audits from before the sample have no sample count.
+    anchorSample:
+      record.backlinkSampleDomains !== null
+        ? {
+            domains: record.backlinkSampleDomains,
+            dofollowDomains: record.backlinkSampleDofollow ?? 0,
+            anchors: record.anchors.map((a) => ({
+              anchor: a.anchor,
+              domains: a.domains,
+              dofollowDomains: a.dofollowDomains,
+            })),
+          }
+        : null,
   };
 }
 

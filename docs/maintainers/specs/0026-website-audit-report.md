@@ -14,9 +14,10 @@ A prospect or client audit used to be a dozen separate tool calls: crawl, speed 
 
 Every source is fixed and bounded, so the price is known before anything runs.
 
-- **Crawl with Lighthouse.** The site audit's issues, plus Lighthouse on a sample of pages, mobile and desktop. The crawl reads the start page before it queues anything else, so the site's navigation leads the queue rather than sitemap order, and it skips WordPress attachment sitemaps and `?attachment_id=` links: those pages redirect to media files, and on a shop they used up most of a 100-page budget before any product page was reached.
+- **Crawl with Lighthouse.** The site audit's issues, plus Lighthouse on a sample of pages, mobile and desktop. The crawl reads the start page before it queues anything else, so the site's navigation leads the queue rather than sitemap order, and it skips WordPress attachment sitemaps and `?attachment_id=` links: those pages redirect to media files, and on a shop they used up most of a 100-page budget before any product page was reached. Elementor and ElementsKit header, footer and popup templates are skipped too: SEO plugins list them in the sitemap, but they are page fragments, and counting them as pages added orphaned pages and thin content that no visitor sees.
 - **AI readiness** on at most 10 URLs.
 - **Organic visibility.** Estimated traffic and keyword count, how many keywords rank in the top 3, 10 and 50, backlinks, ranked keywords, search competitors with the same rank counts for the first five, keyword ideas from at most 3 seed keywords, and the keywords for which Google's AI Overview cites the site. Marketplaces, directories, social and video sites rank for almost every product search without competing as a business, so they are dropped from the search competitors; keyword ideas that share fewer than two words with their seed are dropped too, because the research also returns ideas that only share a generic word such as "machine".
+- **Backlink profile.** The backlinks overview the app already shows (counts, spam score, broken backlinks, a year of history), the 10 strongest referring domains, the link texts of the strongest link from each of up to 100 linking domains, and the backlink counts of the first three search competitors.
 - **AI visibility.** Up to 10 buyer prompts written for the site and asked once in ChatGPT, Google AI Overviews and Google AI Mode, followed by a brand analysis.
 - **Security.** Passive checks of HTTPS, the certificate and, on WordPress sites, the public version and plugin information.
 
@@ -40,13 +41,15 @@ The first version returned the organic data only in the start result. An agent t
 - `list_site_audits` shows the `websiteAuditId` next to each crawl that was part of a website audit. A separate listing tool was rejected: the crawl list already is the list of audits.
 - `save_report` accepts a `websiteAuditId` and links the report to the audit. The id is checked against the project before anything is saved.
 
-## Reading the audit in four parts
+## Reading the audit in six parts
 
 `get_website_audit` is free, never starts paid work, and can be called repeatedly while the audit finishes. A part that is still being collected returns a running state with its progress.
 
 - **summary**: crawl totals, the top issues with how to fix them, Lighthouse and Core Web Vitals medians, AI readiness, structured data coverage, the checked content sample, content-rating and content-structure counts, security, and the failed sections.
 - **details**: the long lists, described below.
 - **visibility**: the stored organic data, the AI answers, Prompt Intelligence and Brand Analysis.
+- **architecture**: internal linking and cannibalization, described below.
+- **findings**: the ranked finding rows for the report summary, computed on the server from the other parts, with the count per severity, a ready summary line and the worst severity per area. Described below.
 - **pages**: every indexable page's content structure, with the problems found, a hundred pages per read with an offset for the next. It is its own part because one list for every page cannot share a part with the other details under the AI Agent's tool-output limit, and a list cut to fit would hide pages without saying so.
 
 One read with everything was rejected because it is larger than the AI Agent can take from a single tool result. A separate tool per part was rejected because the parts are views of one record, and one tool with a `part` input keeps the audit a two-tool feature.
@@ -70,6 +73,36 @@ Each finding in the details carries the page, the element or file where known, t
 - **Content rating for every page.** Each indexable page is rated good, average or poor from three signals: word count, headings phrased as questions, and links to other pages from the body text (links in the menu, header, footer and sidebar don't count). The signals are computed while the crawler parses the page. Fetching every page again at read time was rejected for cost, keeping all heading text for storage, and a model-written rating because the same page could get two different ratings.
 - **Content structure for every page.** H1 count, H2 and H3 counts, headings phrased as questions, an FAQ section (an FAQ heading in the body text, or question blocks such as expandable questions) and FAQPage markup, also computed while parsing. Only the text of the first H1 is kept, for the report and the keyphrase fallback. Skipped heading levels come from the crawl's own heading-order issue rather than a second copy. An audit made before these signals existed reads them as not checked, never as zero.
 - **Accessibility.** Contrast errors with the measured and required ratio, and links and buttons without an accessible name, from the Lighthouse sample. Images without alt text are counted across the whole crawl, with image addresses for the first pages. When Lighthouse did not run, the number of pages checked is zero, which the report must read as "not checked", not as "no errors".
+
+### Lighthouse runs that fail
+
+A Lighthouse run that fails with a transient page error (the page answered with an error, hung, or never painted) is retried once after a short wait. Failed runs cost nothing, so the retry does not add spend. A run that still fails is listed in the details with its page, device and reason, and a page that failed because the server answered with an error becomes a high finding: a site that intermittently returns server errors is a real problem a visitor would hit, not a gap in the audit.
+
+### Pictures
+
+The details carry pictures where they show a finding better than words: a crop of the element with too little contrast, and a small thumbnail of each heavy image and of images without alt text. The crop is cut from the full-page screenshot Lighthouse already returns, which is kept only when the page has contrast errors. Pictures are made with Cloudflare Images, outside the worker's memory, stored next to the audit and named from a hash of their source, so two reads give the same names. Each item in the details names its picture, or none.
+
+- Pictures are optional. A deployment without the Images binding, or a source that cannot be fetched safely, gives items without pictures and the report reads the same without them.
+- Taking new screenshots with a browser was rejected: Lighthouse already took one, and a second browser run would add cost and time.
+- Linking to the original image on the client's site was rejected: the report would break when the site changes, and the CRM would have to fetch from a third party.
+
+### Backlink profile
+
+The link texts come from a sample: the strongest link of each linking domain, up to 100 domains. A full anchor breakdown is a separate paid endpoint with its own row pricing, and for a sales report the strongest links show the mix well enough; the report says it is a sample. Competitors are compared on referring domains, the count search engines weigh most, for the first three only, so the comparison stays a fixed price. The findings flag a site with under half the competitors' average referring domains, a year that lost more referring domains than it gained, a high spam score and links to pages that no longer exist. The thresholds are fixed so two reads give the same rows.
+
+### Internal linking
+
+When a crawl finishes, the link graph it kept for broken-link and orphan checks also gives each page the number of other crawled pages that link to it, stored with the page. It is counted when the crawl stopped at its page limit too, since it counts links between the pages read; it is left empty only when the crawl's storage budget cut the link graph short. Older audits have no count and the report says "not checked".
+
+The architecture part lists pages by clicks from the start page, pages with Google traffic in the audit's keyword data that have at most two links from other pages, the other weakly linked pages, and the most linked pages. Pages nothing links to are already the crawl's orphan pages and are not listed again. Keeping the whole link graph after the crawl was rejected: it is large, and the report needs only a count per page.
+
+### Cannibalization
+
+Pages are grouped as competing for one phrase on three signals, in this order: two or more pages rank for the phrase or a close variant of it in the audit's ranked keywords; a page ranks for a phrase and another page's H1 or the first part of its title is exactly that phrase; or pages share the same H1. Phrases are compared as sets of word stems, so Polish inflections and word order match. Pagination pages, pages canonicalized to another URL and one-word phrases are left out, and the same pages found by two signals count once. A product page that adds a model name to the phrase does not count, so a shop's catalogue is not reported as competing with its category page.
+
+- Google Search Console data was rejected: it is the best source, but a prospect has not given access.
+- Comparing page text was rejected: it needs every page fetched again, and the duplicate-content check already covers identical text.
+- The groups are signals, not proof, and the report says so.
 
 ### Links to redirecting pages
 
@@ -98,7 +131,8 @@ The audit writes prompts for the site (one topic per seed keyword, at most two t
 - **The tracker is saved paused.** A normal tracker starts with a weekly schedule. An audit is a one-time look at a prospect, so the tracker is created with no schedule in the same write, with no moment in which a weekly check exists. Turning monitoring on later is the person's decision. The audit's check is recorded as the tracker's baseline, so turning the schedule on does not buy a second one.
 - **Engines.** ChatGPT, Google AI Overviews and Google AI Mode, minus any that cannot collect in the project's country. The dropped engines are named in the estimate, and the tracker never falls back to another market.
 - **Competitors.** Answers are matched against the project's competitors. If the project has none, the audit saves the competitor domains it was given, or else the top search competitors, to the project context first.
-- **When it is skipped.** The part is left out, with the reason in the estimate, when the project's website is not the audited site (answers are matched against the project's brand), when the project already tracks AI visibility (an existing client's tracker is not touched), or when the server has no AI model or search data key. The rest of the audit still runs.
+- **A project that already tracks AI visibility.** The audit checks the tracker's own active prompts once more, priced in the estimate, and a brand analysis follows as usual. The tracker's prompts, engines and schedule are not changed. If a check of that tracker is already collecting answers, the audit uses it instead of starting a second one. Reading the tracker's latest finished check instead was rejected: a tracker whose check never finished, or was only just saved, left the report with an empty AI section, and an old check gave a client report stale answers. Audits made before this change still read the latest finished check.
+- **When it is skipped.** The part is left out, with the reason in the estimate, when the project's website is not the audited site (answers are matched against the project's brand), when the project's tracker has no active prompts, or when the server has no AI model or search data key. The rest of the audit still runs.
 
 ### Brand lookup removed
 
@@ -118,7 +152,10 @@ Prompt Intelligence is included when at least one prompt has been rated. Brand A
 
 The `prospect-audit` skill writes the report in Polish from the three parts. Every number is copied from a tool result; "not checked" and "no data" are written as such, never as zero.
 
-- The summary opens with a table of findings ranked critical, high, medium and low with the number of occurrences. The ranking comes from a fixed mapping in the skill, because its inputs span all three parts and security. A ranking computed by a model would differ between runs.
+- The summary opens with a table of findings ranked critical, high, medium and low with the number of occurrences. The rows, their severity and their counts come from the findings part, so the chart, the summary line and the table cannot disagree. The scorecard takes each area's status from the same part. Leaving the ranking to the skill was rejected: the first reports gave the same metric two different severities and counted one problem twice.
+- Pictures are referenced from the Markdown as `images/<name>`. When the report is saved, a referenced picture that does not belong to the audit is refused, and the pictures are embedded in the rendered page.
+- Saving a website audit report is refused when the summary line, the findings table and the front matter counts disagree, when a placeholder is left in, or when a table shows a raw internal value instead of a word. The error names what to fix.
+- A 30, 60 or 90 day stage with no items is left out rather than written empty.
 - A user experience and AI-friendliness section is an expert assessment from the pages the agent read before spending anything. It is labelled as qualitative.
 - Weekly AI monitoring is proposed as a workstream in the scope of work. The audit does not turn it on.
 - The front matter is machine-readable and carries the website audit id, so an agent reading the Markdown later can find the stored audit.

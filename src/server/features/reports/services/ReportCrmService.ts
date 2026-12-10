@@ -4,6 +4,14 @@ import { getCrmConfig } from "@/server/features/reports/crmConfig";
 import { postCrmAudit } from "@/server/features/reports/services/crmClient";
 import { parseReportFrontMatter } from "@/server/features/reports/services/markdownReport";
 import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
+import {
+  findReportImageNames,
+  REPORT_IMAGE_DIR,
+} from "@/server/features/website-audit/services/auditReportMarkdown";
+import {
+  readReportImages,
+  reportImagesPrefix,
+} from "@/server/features/website-audit/services/reportImages";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { AppError } from "@/server/lib/errors";
 import { runAfterResponse } from "@/server/lib/background";
@@ -74,11 +82,11 @@ async function sendReportToCrm(p: SendParams): Promise<SendReportToCrmResult> {
     p.projectId,
     p.reportId,
   );
-  const site =
-    auditedSite ??
-    (p.projectDomain
+  const site = auditedSite
+    ? { host: auditedSite.host, url: auditedSite.url }
+    : p.projectDomain
       ? { host: p.projectDomain, url: `https://${p.projectDomain}/` }
-      : null);
+      : null;
   if (!site) {
     throw new AppError(
       "VALIDATION_ERROR",
@@ -87,6 +95,16 @@ async function sendReportToCrm(p: SendParams): Promise<SendReportToCrmResult> {
   }
 
   const meta = parseReportFrontMatter(source.markdown);
+  // The pictures the Markdown shows, sent with it: the CRM fetches nothing
+  // from OpenSEO, so the PDF can only show what the request carries.
+  const imageNames = findReportImageNames(source.markdown);
+  const images =
+    imageNames.length > 0 && auditedSite?.siteAuditId
+      ? await readReportImages(
+          reportImagesPrefix(p.projectId, auditedSite.siteAuditId),
+          imageNames,
+        )
+      : [];
   const [sender] = await AuthRepository.getHostedUserNames([p.userId]);
   const deliveryId = crypto.randomUUID();
   const body: CrmAuditDelivery = {
@@ -117,12 +135,21 @@ async function sendReportToCrm(p: SendParams): Promise<SendReportToCrmResult> {
       ),
       markdown: source.markdown,
       meta,
+      images: images.map((image) => ({
+        path: `${REPORT_IMAGE_DIR}${image.name}`,
+        contentType: image.contentType,
+        data: Buffer.from(image.bytes).toString("base64"),
+      })),
     },
   };
 
-  if (
-    new TextEncoder().encode(JSON.stringify(body)).length > MAX_REQUEST_BYTES
-  ) {
+  // Pictures are extras: drop them from the end until the request fits, so
+  // a report with many pictures still arrives with its full text.
+  const bodyBytes = () => new TextEncoder().encode(JSON.stringify(body)).length;
+  while (bodyBytes() > MAX_REQUEST_BYTES && body.report.images.length > 0) {
+    body.report.images.pop();
+  }
+  if (bodyBytes() > MAX_REQUEST_BYTES) {
     return {
       ok: false,
       error: {

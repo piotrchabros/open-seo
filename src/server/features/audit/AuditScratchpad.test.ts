@@ -10,6 +10,7 @@ import {
   BROKEN_LINKS_SQL,
   FRONTIER_CLAIM_SQL,
   FRONTIER_DISCOVER_SQL,
+  INBOUND_LINK_COUNTS_SQL,
   ORPHAN_PAGES_SQL,
   REDIRECT_LINKS_SQL,
   SCRATCHPAD_SCHEMA_SQL,
@@ -205,6 +206,34 @@ describe("orphan pages", () => {
     expect(orphanPages()).toEqual([
       { page_id: "p3", url: "https://site.test/self" },
     ]);
+  });
+});
+
+describe("inbound link counts", () => {
+  it("counts each other linking page once, across both edge layouts", () => {
+    addPage("home", START);
+    addPage("a", "https://site.test/a");
+    addPage("b", "https://site.test/b");
+    addPage("gone", "https://site.test/gone", { status: 404 });
+    // Home links to /a twice, /a links to itself, /b reaches /a the old way.
+    addLinks("home", START, [
+      "https://site.test/a",
+      "https://site.test/a",
+      "https://site.test/gone",
+    ]);
+    addLinks("a", "https://site.test/a", ["https://site.test/a", START]);
+    addLegacyLinks("b", "https://site.test/b", ["https://site.test/a"]);
+
+    const counts = db.prepare(INBOUND_LINK_COUNTS_SQL).all();
+
+    expect(counts).toEqual(
+      expect.arrayContaining([
+        { page_id: "home", inbound: 1 },
+        { page_id: "a", inbound: 2 },
+        { page_id: "b", inbound: 0 },
+      ]),
+    );
+    expect(counts).toHaveLength(3);
   });
 });
 

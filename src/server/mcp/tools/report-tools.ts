@@ -4,6 +4,7 @@ import { ReportRepository } from "@/server/features/reports/repositories/ReportR
 import { ReportService } from "@/server/features/reports/services/ReportService";
 import { ReportTemplateService } from "@/server/features/reports/services/ReportTemplateService";
 import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
+import { prepareMarkdownReport } from "@/server/features/website-audit/services/prepareMarkdownReport";
 import { AppError } from "@/server/lib/errors";
 import { captureServerEvent } from "@/server/lib/posthog";
 import { runAfterResponse } from "@/server/lib/background";
@@ -172,13 +173,22 @@ export async function saveAndRespond(
   },
 ) {
   // Checked before the save, so an id from another project saves nothing.
-  if (
-    websiteAuditId &&
-    !(await WebsiteAuditRepository.get(args.projectId, websiteAuditId))
-  )
+  const audit = websiteAuditId
+    ? await WebsiteAuditRepository.get(args.projectId, websiteAuditId)
+    : null;
+  if (websiteAuditId && !audit)
     throw new AppError("NOT_FOUND", "No website audit found in this project.");
+  const images =
+    args.markdown === undefined
+      ? []
+      : await prepareMarkdownReport({
+          projectId: args.projectId,
+          markdown: args.markdown,
+          siteAuditId: audit?.siteAuditId ?? null,
+        });
   const saved = await ReportService.saveReport({
     ...args,
+    images,
     organizationId: context.auth.organizationId,
     // Never taken from the model: the label the transport derived from the
     // request.

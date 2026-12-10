@@ -94,6 +94,12 @@ describe("isAuditablePageUrl", () => {
     ["https://example.com/discount/SAVE10", undefined, true],
     ["https://example.com/en/collections/all?page=2", "shopify", true],
     ["https://example.com/cdn-cgi/l/email-protection", undefined, false],
+    ["https://example.com/?elementskit_template=footer", undefined, false],
+    [
+      "https://example.com/elementskit-content/dynamic-content-widget-1/",
+      undefined,
+      false,
+    ],
   ] as const)("isAuditablePageUrl(%s, %s) is %s", (url, platform, expected) => {
     expect(isAuditablePageUrl(url, platform)).toBe(expected);
   });

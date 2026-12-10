@@ -7,6 +7,10 @@ import type {
 } from "@/types/schemas/websiteAuditContent";
 import type { WebsiteSecurity } from "@/types/schemas/websiteAuditSecurity";
 import type { WebsiteAuditAiStart } from "@/types/schemas/websiteAuditVisibility";
+import type {
+  BacklinkCounts,
+  WebsiteAuditBacklinks,
+} from "./websiteAuditBacklinks";
 
 // Shared vocabulary for the website audit: the start tool's input and the
 // result shapes of its estimate, start and digest reads. Result shapes are
@@ -18,6 +22,8 @@ export const WEBSITE_AUDIT_PARTS = [
   "details",
   "visibility",
   "pages",
+  "architecture",
+  "findings",
 ] as const;
 
 export type RankBuckets = {
@@ -143,11 +149,7 @@ export type WebsiteAuditStartResult = {
         url: string | null;
       }[];
     } | null;
-    backlinks: {
-      backlinks: number | null;
-      referringDomains: number | null;
-      rank: number | null;
-    } | null;
+    backlinks: WebsiteAuditBacklinks | null;
     /** At most 30. */
     rankedKeywords:
       | {
@@ -165,6 +167,8 @@ export type WebsiteAuditStartResult = {
           avgPosition: number | null;
           sharedKeywords: number | null;
           organicKeywords: number | null;
+          /** Null beyond the first 3 competitors. */
+          backlinks: BacklinkCounts | null;
           // Rank buckets are null beyond the first 5 competitors.
         } & RankBuckets)[]
       | null;
@@ -308,6 +312,16 @@ export type WebsiteAuditDetails = {
       failing: CwvFailing[];
       field: CruxMetrics | null;
     }[];
+    /**
+     * Checks that produced no result after one retry. `page_error`: the page
+     * answered with an error page (often a 5xx) or did not answer.
+     */
+    failedRuns: {
+      url: string;
+      strategy: "mobile" | "desktop";
+      reason: "page_error" | "timeout" | "other";
+      message: string;
+    }[];
   } | null;
   images: {
     pagesChecked: number;
@@ -327,6 +341,8 @@ export type WebsiteAuditDetails = {
         | "offscreen-images"
         | "image-delivery-insight";
       fix: string;
+      /** A thumbnail for the report, as `images/<name>`; null without one. */
+      image: string | null;
     }[];
   } | null;
   contentPages: {
@@ -358,12 +374,22 @@ export type WebsiteAuditDetails = {
         required: number | null;
         selector: string | null;
         fix: string;
+        /** The element cropped from the page screenshot, as `images/<name>`. */
+        image: string | null;
       }[];
     };
     imagesWithoutAlt: {
       count: number;
+      /** Pages with at least one such image. */
+      pages: number;
       /** At most 20. */
-      items: { pageUrl: string; src: string; fix: string }[];
+      items: {
+        pageUrl: string;
+        src: string;
+        fix: string;
+        /** A thumbnail for the report, as `images/<name>`. */
+        image: string | null;
+      }[];
     };
     unnamedControls: {
       count: number;
@@ -382,4 +408,42 @@ export type WebsiteAuditDetails = {
     type: string;
     examplePages: { pageUrl: string; detail: string | null }[];
   }[];
+};
+
+type FindingArea =
+  | "Techniczne SEO"
+  | "Meta dane"
+  | "Linkowanie"
+  | "Profil linków"
+  | "Indeksacja"
+  | "Wydajność"
+  | "Treść"
+  | "Dostępność"
+  | "Bezpieczeństwo"
+  | "Widoczność w AI";
+
+/**
+ * The report's findings (section 1.2), counted on the server: the rows in
+ * order, the counts per severity and the summary line built from them.
+ */
+export type WebsiteAuditFindings = {
+  websiteAuditId: string | null;
+  siteAuditId: string;
+  state: "running" | "ready";
+  progress: string | null;
+  counts: { critical: number; high: number; medium: number; low: number };
+  /** "Znalezione błędy: 0 krytycznych, 5 wysokich, …", for the report as is. */
+  line: string;
+  rows: {
+    severity: "critical" | "high" | "medium" | "low";
+    /** The severity in the report's words. */
+    label: "krytyczny" | "wysoki" | "średni" | "niski";
+    area: FindingArea;
+    problem: string;
+    count: number;
+    /** The count with its unit, in the report's words. */
+    occurrences: string;
+  }[];
+  /** The most severe finding per area; an area with no finding is absent. */
+  areas: Partial<Record<FindingArea, "critical" | "high" | "medium" | "low">>;
 };

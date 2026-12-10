@@ -66,7 +66,43 @@ const startData = {
       top50: 30,
     },
     aiOverview: null,
-    backlinks: null,
+    backlinks: {
+      backlinks: 900,
+      referringDomains: 40,
+      rank: 30,
+      referringPages: 300,
+      brokenBacklinks: 4,
+      spamScore: 12,
+      year: {
+        referringDomainsYearAgo: 30,
+        newReferringDomains: 15,
+        lostReferringDomains: 5,
+      },
+      topReferringDomains: [
+        {
+          domain: "news.com",
+          backlinks: 3,
+          rank: 60,
+          spamScore: 1,
+          firstSeen: "2025-01-02",
+        },
+        {
+          domain: "blog.com",
+          backlinks: 1,
+          rank: 20,
+          spamScore: null,
+          firstSeen: null,
+        },
+      ],
+      anchorSample: {
+        domains: 40,
+        dofollowDomains: 30,
+        anchors: [
+          { anchor: "example", domains: 20, dofollowDomains: 18 },
+          { anchor: "", domains: 5, dofollowDomains: 1 },
+        ],
+      },
+    },
     rankedKeywords: [
       { keyword: "b", position: 2, searchVolume: 10, url: "/b", etv: 1 },
       { keyword: "a", position: 1, searchVolume: 20, url: "/a", etv: 2 },
@@ -77,6 +113,7 @@ const startData = {
         avgPosition: 4,
         sharedKeywords: 9,
         organicKeywords: 90,
+        backlinks: { backlinks: 2000, referringDomains: 120, rank: 45 },
         top3: 1,
         top10: 5,
         top50: 20,
@@ -86,6 +123,7 @@ const startData = {
         avgPosition: 7,
         sharedKeywords: 3,
         organicKeywords: 50,
+        backlinks: null,
         top3: null,
         top10: null,
         top50: null,
@@ -124,6 +162,9 @@ const startData = {
       debugLogExposed: false,
     },
   },
+  rankedMore: [
+    { keyword: "c", position: 30, searchVolume: 5, url: "/c", etv: null },
+  ],
   errors: [{ section: "backlinks", message: "boom" }],
 };
 
@@ -160,6 +201,7 @@ describe("WebsiteAuditRepository", () => {
       "seo tips",
       "b",
       "a",
+      "c",
     ]);
     expect(record?.plugins.map((p) => p.slug)).toEqual(["akismet"]);
     expect(record?.errors).toEqual(startData.errors);
