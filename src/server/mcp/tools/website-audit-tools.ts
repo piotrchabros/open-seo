@@ -27,7 +27,10 @@ function aiVisibilityLine(ai: WebsiteAuditAiStart | null): string {
   if (!ai) return "";
   if (ai.status !== "started")
     return `\n\nAI visibility ${ai.status === "failed" ? "failed" : "was skipped"}: ${ai.note ?? "no reason given"}`;
-  return `\n\nAI visibility: checking ${ai.prompts.length} prompts once in ${aiEngineList(ai.engines)} (run ${ai.runId})${ai.brandAnalysisPlanned ? ", then a brand analysis" : ""}. The prompts are saved as a paused tracker: no weekly checks run until the user turns them on.`;
+  const checking = `\n\nAI visibility: checking ${ai.prompts.length} prompts once in ${aiEngineList(ai.engines)} (run ${ai.runId})${ai.brandAnalysisPlanned ? ", then a brand analysis" : ""}.`;
+  return ai.note
+    ? `${checking} ${ai.note}`
+    : `${checking} The prompts are saved as a paused tracker: no weekly checks run until the user turns them on.`;
 }
 
 /**

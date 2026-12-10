@@ -2,6 +2,8 @@ import { uniqueBy } from "remeda";
 import type { BillingCustomerContext } from "@/server/billing/subscription";
 import { AiVisibilityRepository } from "@/server/features/ai-visibility/repositories/AiVisibilityRepository";
 import { generateAiPrompts } from "@/server/features/ai-visibility/services/aiPromptSuggestions";
+import { aiScope } from "@/server/features/ai-visibility/services/aiVisibilityConfiguration";
+import { AiVisibilityError } from "@/server/features/ai-visibility/services/aiVisibilityErrors";
 import { startRun } from "@/server/features/ai-visibility/services/aiVisibilityRuns";
 import { saveTracker } from "@/server/features/ai-visibility/services/aiVisibilitySetup";
 import { ProjectContextRepository } from "@/server/features/project-context/repositories/ProjectContextRepository";
@@ -51,6 +53,42 @@ async function ensureCompetitors(input: Input) {
   );
 }
 
+/**
+ * One more check of the project's own Prompt Tracking prompts. A check that
+ * is already collecting answers is the audit's check: starting a second one
+ * would be refused anyway.
+ */
+async function checkTrackedPrompts(
+  input: Input,
+  billing: BillingCustomerContext,
+): Promise<WebsiteAuditAiStart> {
+  const config = await AiVisibilityRepository.getConfiguration(input.projectId);
+  if (!config)
+    throw new Error(
+      "The project's Prompt Tracking was removed after the estimate.",
+    );
+  let runId: string;
+  try {
+    runId = (await startRun(config, "manual", billing)).id;
+  } catch (error) {
+    if (!(error instanceof AiVisibilityError) || !error.runId) throw error;
+    runId = error.runId;
+  }
+  await WebsiteAuditRepository.setAiRun(input.websiteAuditId, {
+    aiRunId: runId,
+    brandAnalysisPlanned: input.plan.brandAnalysis,
+  });
+  return {
+    status: "started",
+    note: "The project's saved Prompt Tracking prompts are checked once more.",
+    trackerId: config.tracker.id,
+    runId,
+    engines: input.plan.engines,
+    prompts: aiScope(config).prompts.map((prompt) => prompt.text),
+    brandAnalysisPlanned: input.plan.brandAnalysis,
+  };
+}
+
 export async function startAuditAiVisibility(
   input: Input,
   billing: BillingCustomerContext,
@@ -66,6 +104,7 @@ export async function startAuditAiVisibility(
     brandAnalysisPlanned: false,
   };
   try {
+    if (plan.existingTracker) return await checkTrackedPrompts(input, billing);
     // The estimate saw no tracker; one saved since is not the audit's to edit.
     if (await AiVisibilityRepository.getTracker(projectId))
       return {
