@@ -7,24 +7,26 @@
  * content structure).
  */
 import { sortBy } from "remeda";
-import { CRAWL_ROWS, NOT_FINDINGS } from "./websiteAuditFindingLabels";
+import {
+  CRAWL_ROWS,
+  links,
+  NOT_FINDINGS,
+  pages,
+  plural,
+  row,
+} from "./websiteAuditFindingLabels";
+import { backlinkRows, linkingRows } from "./websiteAuditFindingsLinks";
 import type {
   WebsiteAuditDetails,
   WebsiteAuditDigest,
   WebsiteAuditFindings,
 } from "@/types/schemas/websiteAudit";
+import type { WebsiteAuditArchitecture } from "@/types/schemas/websiteAuditArchitecture";
 import type { WebsiteAuditVisibility } from "@/types/schemas/websiteAuditVisibility";
 
 type Severity = WebsiteAuditFindings["rows"][number]["severity"];
 type Row = WebsiteAuditFindings["rows"][number];
-type Area = Row["area"];
 
-const SEVERITY_LABEL: Record<Severity, Row["label"]> = {
-  critical: "krytyczny",
-  high: "wysoki",
-  medium: "średni",
-  low: "niski",
-};
 const SEVERITY_RANK: Record<Severity, number> = {
   critical: 0,
   high: 1,
@@ -37,16 +39,6 @@ const CRAWL_SEVERITY: Record<string, Severity> = {
   info: "low",
 };
 
-/** Polish counting forms: 1 strona, 2–4 strony, 5+ stron (and 12–14 stron). */
-function plural(count: number, one: string, few: string, many: string) {
-  if (count === 1) return one;
-  const tens = count % 100;
-  const units = count % 10;
-  return units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many;
-}
-
-const pages = (n: number) => `${n} ${plural(n, "strona", "strony", "stron")}`;
-const links = (n: number) => `${n} ${plural(n, "link", "linki", "linków")}`;
 const elements = (n: number) =>
   `${n} ${plural(n, "element", "elementy", "elementów")}`;
 const images = (n: number) => `${n} ${plural(n, "obraz", "obrazy", "obrazów")}`;
@@ -80,23 +72,6 @@ function crawlRows(digest: WebsiteAuditDigest): Row[] {
       ),
     ];
   });
-}
-
-function row(
-  severity: Severity,
-  area: Area,
-  problem: string,
-  count: number,
-  occurrences: string,
-): Row {
-  return {
-    severity,
-    label: SEVERITY_LABEL[severity],
-    area,
-    problem,
-    count,
-    occurrences,
-  };
 }
 
 type Cwv = NonNullable<WebsiteAuditDetails["coreWebVitals"]>;
@@ -375,12 +350,15 @@ export function buildFindings(input: {
   digest: WebsiteAuditDigest;
   details: WebsiteAuditDetails;
   visibility: WebsiteAuditVisibility | null;
+  architecture: WebsiteAuditArchitecture | null;
 }): Pick<WebsiteAuditFindings, "counts" | "line" | "rows" | "areas"> {
   const rows = sortBy(
     [
       ...crawlRows(input.digest),
       ...performanceRows(input.details.coreWebVitals),
       ...contentRows(input.digest),
+      ...linkingRows(input.architecture),
+      ...backlinkRows(input.visibility),
       ...accessibilityRows(input.details),
       ...securityRows(input.digest),
       ...aiRows(input.visibility),

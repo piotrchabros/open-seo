@@ -300,6 +300,8 @@ export const {
   websiteAuditCompetitors,
   websiteAuditPlugins,
   websiteAuditErrors,
+  websiteAuditReferringDomains,
+  websiteAuditAnchors,
   monitoringProfiles,
   monitorSchedules,
   monitoredAssets,

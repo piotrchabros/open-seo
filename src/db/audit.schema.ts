@@ -123,6 +123,9 @@ export const auditPages = sqliteTable(
     // Crawl metadata
     // null depth = not reached via links (e.g. sitemap-seeded)
     crawlDepth: integer("crawl_depth"),
+    // Other crawled pages linking here; null = the audit predates the column or
+    // the link graph was cut short by the crawl's storage budget
+    inboundLinkCount: integer("inbound_link_count"),
     inSitemap: integer("in_sitemap", { mode: "boolean" })
       .notNull()
       .default(false),

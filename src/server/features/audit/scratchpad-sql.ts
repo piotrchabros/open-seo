@@ -152,3 +152,24 @@ export const ORPHAN_PAGES_SQL = `
       SELECT 1 FROM page_mirror r WHERE r.redirect_url = m.url
     )
 `;
+
+/**
+ * How many other crawled pages link to each live 2xx page, counting a source
+ * page once however often it links. Redirects into a page don't count: the
+ * report reads this as the links a page earns directly.
+ */
+export const INBOUND_LINK_COUNTS_SQL = `
+  SELECT m.page_id, COUNT(DISTINCT e.source_url) AS inbound FROM page_mirror m
+  LEFT JOIN (
+    SELECT p.url AS source_url, j.value AS target_url
+    FROM page_links p, json_each(p.targets_json) AS j
+    WHERE j.value != p.url
+    UNION ALL
+    SELECT l.source_url, l.target_url
+    FROM links l
+    WHERE l.target_url != l.source_url
+  ) e ON e.target_url = m.url
+  WHERE m.fetch_class = 'ok'
+    AND m.status_code >= 200 AND m.status_code < 300
+  GROUP BY m.page_id
+`;

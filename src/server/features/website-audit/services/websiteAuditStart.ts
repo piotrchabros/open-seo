@@ -1,13 +1,17 @@
 import { sortBy, uniqueBy } from "remeda";
 import { checkUsageCreditsDepleted } from "@/server/billing/subscription";
 import { AuditService } from "@/server/features/audit/services/AuditService";
-import { BacklinksService } from "@/server/features/backlinks/services/BacklinksService";
 import { mapKeywordItem } from "@/server/features/domain/services/domainKeywordMapper";
 import { KeywordResearchService } from "@/server/features/keywords/services/KeywordResearchService";
 import { ReadinessService } from "@/server/features/readiness/services/ReadinessService";
 import { WebsiteAuditRepository } from "@/server/features/website-audit/repositories/WebsiteAuditRepository";
 import { probeSiteSecurity } from "@/server/features/website-audit/services/siteSecurityProbe";
+import { wordStems } from "@/server/features/website-audit/services/wordStems";
 import { startAuditAiVisibility } from "@/server/features/website-audit/services/websiteAuditAiStart";
+import {
+  fetchBacklinkProfile,
+  withCompetitorBacklinks,
+} from "@/server/features/website-audit/services/websiteAuditBacklinks";
 import {
   COMPETITORS_FETCHED,
   COMPETITORS_LIMIT,
@@ -73,18 +77,6 @@ function pickRankedKeywords(rows: RankedKeyword[]) {
 
 const roundTo = (value: number, digits: number) =>
   Math.round(value * 10 ** digits) / 10 ** digits;
-
-/** Lowercased words without diacritics, cut to a stem-like prefix. */
-function wordStems(text: string): string[] {
-  return text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/ł/g, "l")
-    .split(/[^\p{L}\p{N}]+/u)
-    .filter((word) => word.length >= 3)
-    .map((word) => word.slice(0, 4));
-}
 
 /**
  * Keyword research also returns ideas that share one generic word with the
@@ -318,17 +310,13 @@ export async function startWebsiteAudit(
       urls: input.pageUrls?.length ? input.pageUrls : [q.url],
     }),
     fetchRankOverview(client, q.host, q.labsMarket),
-    BacklinksService.profileOverview({ target: q.host }, ctx.billing).then(
-      ({ overview: { summary } }) => ({
-        backlinks: summary.backlinks,
-        referringDomains: summary.referringDomains,
-        rank: summary.rank,
-      }),
-    ),
+    fetchBacklinkProfile(client, q.host, ctx.billing),
     rankedTask.then(pickRankedKeywords),
-    competitorsTask.then((rows) =>
-      withCompetitorRankings(client, rows, q.labsMarket, errors),
-    ),
+    competitorsTask
+      .then((rows) =>
+        withCompetitorRankings(client, rows, q.labsMarket, errors),
+      )
+      .then((rows) => withCompetitorBacklinks(client, rows, errors)),
     opportunitiesTask(),
     fetchAiOverviewCitations(client, q.host, q.labsMarket),
     aiVisibilityTask(),
@@ -352,12 +340,19 @@ export async function startWebsiteAudit(
     aiVisibility: settled("aiVisibility", aiVisibility),
   };
   const readinessAuditId = settled("readiness", readiness)?.auditId ?? null;
+  const shown = new Set(visibility.rankedKeywords ?? []);
+  // The ranked keywords the visibility part leaves out, kept for the
+  // cannibalization check; a failed lookup was already reported above.
+  const rankedMore = (await rankedTask.catch((): RankedKeyword[] => [])).filter(
+    (row) => !shown.has(row),
+  );
   const security = settled("security", securityProbe);
 
   try {
     await WebsiteAuditRepository.saveStartData(websiteAuditId, {
       readinessAuditId,
       visibility,
+      rankedMore,
       security,
       // The errors table holds one row per section.
       errors: uniqueBy(errors, (error) => error.section),

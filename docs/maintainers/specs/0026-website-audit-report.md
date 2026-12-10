@@ -17,6 +17,7 @@ Every source is fixed and bounded, so the price is known before anything runs.
 - **Crawl with Lighthouse.** The site audit's issues, plus Lighthouse on a sample of pages, mobile and desktop. The crawl reads the start page before it queues anything else, so the site's navigation leads the queue rather than sitemap order, and it skips WordPress attachment sitemaps and `?attachment_id=` links: those pages redirect to media files, and on a shop they used up most of a 100-page budget before any product page was reached. Elementor and ElementsKit header, footer and popup templates are skipped too: SEO plugins list them in the sitemap, but they are page fragments, and counting them as pages added orphaned pages and thin content that no visitor sees.
 - **AI readiness** on at most 10 URLs.
 - **Organic visibility.** Estimated traffic and keyword count, how many keywords rank in the top 3, 10 and 50, backlinks, ranked keywords, search competitors with the same rank counts for the first five, keyword ideas from at most 3 seed keywords, and the keywords for which Google's AI Overview cites the site. Marketplaces, directories, social and video sites rank for almost every product search without competing as a business, so they are dropped from the search competitors; keyword ideas that share fewer than two words with their seed are dropped too, because the research also returns ideas that only share a generic word such as "machine".
+- **Backlink profile.** The backlinks overview the app already shows (counts, spam score, broken backlinks, a year of history), the 10 strongest referring domains, the link texts of the strongest link from each of up to 100 linking domains, and the backlink counts of the first three search competitors.
 - **AI visibility.** Up to 10 buyer prompts written for the site and asked once in ChatGPT, Google AI Overviews and Google AI Mode, followed by a brand analysis.
 - **Security.** Passive checks of HTTPS, the certificate and, on WordPress sites, the public version and plugin information.
 
@@ -40,13 +41,14 @@ The first version returned the organic data only in the start result. An agent t
 - `list_site_audits` shows the `websiteAuditId` next to each crawl that was part of a website audit. A separate listing tool was rejected: the crawl list already is the list of audits.
 - `save_report` accepts a `websiteAuditId` and links the report to the audit. The id is checked against the project before anything is saved.
 
-## Reading the audit in five parts
+## Reading the audit in six parts
 
 `get_website_audit` is free, never starts paid work, and can be called repeatedly while the audit finishes. A part that is still being collected returns a running state with its progress.
 
 - **summary**: crawl totals, the top issues with how to fix them, Lighthouse and Core Web Vitals medians, AI readiness, structured data coverage, the checked content sample, content-rating and content-structure counts, security, and the failed sections.
 - **details**: the long lists, described below.
 - **visibility**: the stored organic data, the AI answers, Prompt Intelligence and Brand Analysis.
+- **architecture**: internal linking and cannibalization, described below.
 - **findings**: the ranked finding rows for the report summary, computed on the server from the other parts, with the count per severity, a ready summary line and the worst severity per area. Described below.
 - **pages**: every indexable page's content structure, with the problems found, a hundred pages per read with an offset for the next. It is its own part because one list for every page cannot share a part with the other details under the AI Agent's tool-output limit, and a list cut to fit would hide pages without saying so.
 
@@ -83,6 +85,24 @@ The details carry pictures where they show a finding better than words: a crop o
 - Pictures are optional. A deployment without the Images binding, or a source that cannot be fetched safely, gives items without pictures and the report reads the same without them.
 - Taking new screenshots with a browser was rejected: Lighthouse already took one, and a second browser run would add cost and time.
 - Linking to the original image on the client's site was rejected: the report would break when the site changes, and the CRM would have to fetch from a third party.
+
+### Backlink profile
+
+The link texts come from a sample: the strongest link of each linking domain, up to 100 domains. A full anchor breakdown is a separate paid endpoint with its own row pricing, and for a sales report the strongest links show the mix well enough; the report says it is a sample. Competitors are compared on referring domains, the count search engines weigh most, for the first three only, so the comparison stays a fixed price. The findings flag a site with under half the competitors' average referring domains, a year that lost more referring domains than it gained, a high spam score and links to pages that no longer exist. The thresholds are fixed so two reads give the same rows.
+
+### Internal linking
+
+When a crawl finishes, the link graph it kept for broken-link and orphan checks also gives each page the number of other crawled pages that link to it, stored with the page. It is counted when the crawl stopped at its page limit too, since it counts links between the pages read; it is left empty only when the crawl's storage budget cut the link graph short. Older audits have no count and the report says "not checked".
+
+The architecture part lists pages by clicks from the start page, pages with Google traffic in the audit's keyword data that have at most two links from other pages, the other weakly linked pages, and the most linked pages. Pages nothing links to are already the crawl's orphan pages and are not listed again. Keeping the whole link graph after the crawl was rejected: it is large, and the report needs only a count per page.
+
+### Cannibalization
+
+Pages are grouped as competing for one phrase on three signals, in this order: two or more pages rank for the phrase or a close variant of it in the audit's ranked keywords; a page ranks for a phrase and another page's H1 or the first part of its title is exactly that phrase; or pages share the same H1. Phrases are compared as sets of word stems, so Polish inflections and word order match. Pagination pages, pages canonicalized to another URL and one-word phrases are left out, and the same pages found by two signals count once. A product page that adds a model name to the phrase does not count, so a shop's catalogue is not reported as competing with its category page.
+
+- Google Search Console data was rejected: it is the best source, but a prospect has not given access.
+- Comparing page text was rejected: it needs every page fetched again, and the duplicate-content check already covers identical text.
+- The groups are signals, not proof, and the report says so.
 
 ### Links to redirecting pages
 

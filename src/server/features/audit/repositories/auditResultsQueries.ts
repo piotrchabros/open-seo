@@ -338,6 +338,26 @@ export function listArticleCandidatePages(auditId: string) {
     .limit(CONTENT_PAGES_LIMIT);
 }
 
+/**
+ * 2xx indexable pages with the fields the internal-linking and
+ * cannibalization checks read. At most 2,000, like the content pages.
+ */
+export function listLinkedPages(auditId: string) {
+  return db
+    .select({
+      url: auditPages.url,
+      title: auditPages.title,
+      h1Text: auditPages.h1Text,
+      canonicalUrl: auditPages.canonicalUrl,
+      crawlDepth: auditPages.crawlDepth,
+      inboundLinkCount: auditPages.inboundLinkCount,
+    })
+    .from(auditPages)
+    .where(and(okPage(auditId), eq(auditPages.isIndexable, true)))
+    .orderBy(asc(auditPages.url))
+    .limit(CONTENT_PAGES_LIMIT);
+}
+
 /** Images without an alt attribute across the audit's 2xx pages. */
 export async function sumImagesMissingAlt(
   auditId: string,

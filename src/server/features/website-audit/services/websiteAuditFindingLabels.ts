@@ -1,12 +1,52 @@
 /**
- * Crawl issue types in the report's words, with the report area each belongs
- * to. Crawl stops and crawler-side notes describe how the crawl went, not the
+ * The finding rows' shared wording: severity labels, Polish counting forms,
+ * and crawl issue types in the report's words, with the report area each
+ * belongs to. Crawl stops and crawler-side notes describe how the crawl went, not the
  * site, and give no finding.
  */
 import { CRAWL_STOP_ISSUE_TYPES } from "@/shared/audit-issues";
 import type { WebsiteAuditFindings } from "@/types/schemas/websiteAudit";
 
-type Area = WebsiteAuditFindings["rows"][number]["area"];
+type Row = WebsiteAuditFindings["rows"][number];
+type Area = Row["area"];
+type Severity = Row["severity"];
+
+const SEVERITY_LABEL: Record<Severity, Row["label"]> = {
+  critical: "krytyczny",
+  high: "wysoki",
+  medium: "średni",
+  low: "niski",
+};
+
+export function row(
+  severity: Severity,
+  area: Area,
+  problem: string,
+  count: number,
+  occurrences: string,
+): Row {
+  return {
+    severity,
+    label: SEVERITY_LABEL[severity],
+    area,
+    problem,
+    count,
+    occurrences,
+  };
+}
+
+/** Polish counting forms: 1 strona, 2–4 strony, 5+ stron (and 12–14 stron). */
+export function plural(count: number, one: string, few: string, many: string) {
+  if (count === 1) return one;
+  const tens = count % 100;
+  const units = count % 10;
+  return units >= 2 && units <= 4 && (tens < 12 || tens > 14) ? few : many;
+}
+
+export const pages = (n: number) =>
+  `${n} ${plural(n, "strona", "strony", "stron")}`;
+export const links = (n: number) =>
+  `${n} ${plural(n, "link", "linki", "linków")}`;
 
 // Crawl issues in the report's words. Crawl stops and crawler-side notes are
 // facts about the crawl, not the site, and give no row.

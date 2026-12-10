@@ -49,6 +49,11 @@ export const RESEARCH_RESULT_LIMIT = 150;
 // rankings are read; quoted at these sizes as upper bounds.
 export const AI_OVERVIEW_KEYWORDS = 10;
 export const COMPETITOR_RANKINGS = 5;
+// The backlink profile: strongest referring domains, the anchor sample (the
+// strongest link of each linking domain) and competitors compared.
+export const TOP_REFERRING_DOMAINS = 10;
+export const ANCHOR_SAMPLE_DOMAINS = 100;
+export const COMPETITOR_BACKLINKS = 3;
 
 /** The site to audit: the given URL, else the project's website. */
 function resolveSite(url: string | undefined, project: Project) {
@@ -148,6 +153,20 @@ export async function quoteWebsiteAudit(
           target: host,
           ...backlinksHistoryRange(),
         }),
+    },
+    {
+      label: `Backlink profile: top ${TOP_REFERRING_DOMAINS} referring domains, link texts of ${ANCHOR_SAMPLE_DOMAINS} linking domains, ${COMPETITOR_BACKLINKS} competitors compared`,
+      usd:
+        dataforseoPricing.backlinks.referringDomains({
+          target: host,
+          limit: TOP_REFERRING_DOMAINS,
+        }) +
+        dataforseoPricing.backlinks.rows({
+          target: host,
+          limit: ANCHOR_SAMPLE_DOMAINS,
+        }) +
+        COMPETITOR_BACKLINKS *
+          dataforseoPricing.backlinks.summary({ target: host }),
     },
     {
       label: `Top ${RANKED_KEYWORDS_FETCHED} ranked keywords`,
