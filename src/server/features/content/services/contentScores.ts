@@ -63,6 +63,7 @@ export async function checkItemMarkdown(
     language: ctx.language,
     projectDomain: ctx.projectDomain,
     usedKeyphrases,
+    cornerstone: item.cornerstone,
   });
 }
 
@@ -101,6 +102,7 @@ export async function checkProjectText(
     metaDescription?: string;
     slug?: string;
     language?: string;
+    cornerstone?: boolean;
   },
 ): Promise<ArticleCheck> {
   const ctx = await projectSeoContext(projectId);
@@ -117,6 +119,7 @@ export async function checkProjectText(
     usedKeyphrases: keyphrase
       ? await repo.listSameKeyphrase(projectId, keyphrase)
       : [],
+    cornerstone: input.cornerstone,
   });
 }
 

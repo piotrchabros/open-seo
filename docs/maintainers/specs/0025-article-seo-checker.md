@@ -83,3 +83,15 @@ A free-text revision of the Markdown was rejected: it would lose the source refe
 `check_article` runs the checker on an article by id, with its stored fields, or on Markdown passed in with an optional keyphrase, synonyms, title, meta description, slug and language. It is free and saves nothing; stored scores change only when the article is saved. With an id, the text-only fields are refused rather than ignored, so an agent can't believe it checked a keyphrase it never saved. In text mode, "previously used keyphrase" still compares against the project's articles.
 
 `update_content_item` sets the five SEO fields, alone or with a new body or a status change, validating everything before it writes anything. It returns the fields with both scores. `generate_article` takes a suggested title with its `topicId` and `keyword`: the article is linked to the topic, gets its brief, and the keyword becomes its focus keyphrase. `suggest_article_titles` returns the rule titles for free; with polish it previews the cost and runs only with an explicit confirmation. The in-app AI Agent can check articles and suggest titles without approval, and asks for approval before a paid polish.
+
+## Editor additions: preview, cornerstone, advanced fields
+
+The editor's SEO panel also covers what writers expect from a WordPress SEO plugin's post box.
+
+A Google preview shows the SEO title, the URL built from the project domain and slug, and the meta description as a result card, on desktop or mobile. It cuts the title near 600 px of Google's title font and the description near 156 characters on desktop and 120 on mobile. Without a meta description it shows the article's opening paragraph, as Google often does. Two bars under the card use the same bands as the length rules, so the bar and the rule never disagree.
+
+An article can be marked as cornerstone content, one of the site's most important pages. The checker then asks for at least 900 words instead of 300 and turns a missing outbound link red instead of orange. The flag is stored on the article, so the stored scores follow it.
+
+Two advanced fields, noindex and a canonical URL, are stored with the article. OpenSEO doesn't publish to a CMS, so they are not applied anywhere by OpenSEO itself: the editor and `get_content_item` hand them to whoever publishes the article. The preview warns when an article is set to noindex.
+
+An insights block lists words, reading time at 200 words a minute, paragraphs, images, links and keyphrase uses from the checker's stats. A Flesch reading-ease score was left out: the formula is tuned for English and has no agreed Polish version.

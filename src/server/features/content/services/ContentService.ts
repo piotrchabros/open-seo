@@ -793,17 +793,25 @@ async function saveSeo(
   // An empty string clears the field.
   const fields: Partial<
     Record<
-      "focusKeyphrase" | "seoTitle" | "metaDescription" | "slug",
+      | "focusKeyphrase"
+      | "seoTitle"
+      | "metaDescription"
+      | "slug"
+      | "canonicalUrl",
       string | null
-    >
+    > &
+      Record<"cornerstone" | "noindex", boolean>
   > = {};
   for (const key of [
     "focusKeyphrase",
     "seoTitle",
     "metaDescription",
     "slug",
+    "canonicalUrl",
   ] as const)
     if (input[key] !== undefined) fields[key] = input[key] || null;
+  if (input.cornerstone !== undefined) fields.cornerstone = input.cornerstone;
+  if (input.noindex !== undefined) fields.noindex = input.noindex;
   const seen = new Set<string>();
   const synonyms = input.synonyms?.filter((s) => {
     const key = s.toLocaleLowerCase();
@@ -855,6 +863,9 @@ function seoView(
     seoTitle: item.seoTitle,
     metaDescription: item.metaDescription,
     slug: item.slug,
+    cornerstone: item.cornerstone,
+    noindex: item.noindex,
+    canonicalUrl: item.canonicalUrl,
     seoScore: item.seoScore,
     readabilityScore: item.readabilityScore,
   };

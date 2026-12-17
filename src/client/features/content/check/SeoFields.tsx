@@ -11,6 +11,9 @@ export type SeoFormValues = {
   seoTitle: string;
   metaDescription: string;
   slug: string;
+  cornerstone: boolean;
+  noindex: boolean;
+  canonicalUrl: string;
 };
 
 export function splitSynonyms(value: string) {
@@ -27,6 +30,9 @@ export function seoFormValues(seo: ContentItemView["seo"]): SeoFormValues {
     seoTitle: seo.seoTitle ?? "",
     metaDescription: seo.metaDescription ?? "",
     slug: seo.slug ?? "",
+    cornerstone: seo.cornerstone,
+    noindex: seo.noindex,
+    canonicalUrl: seo.canonicalUrl ?? "",
   };
 }
 
@@ -61,6 +67,7 @@ export function SeoFields({
     onSubmit: async ({ value }) => {
       await save.mutateAsync({
         ...value,
+        canonicalUrl: value.canonicalUrl.trim(),
         synonyms: splitSynonyms(value.synonyms),
       });
     },
@@ -160,6 +167,45 @@ export function SeoFields({
             }
           </form.Subscribe>
         </div>
+        <form.AppField name="cornerstone">
+          {(field) => (
+            <field.SwitchField
+              label="Cornerstone content"
+              description="One of your most important articles. The check asks for at least 900 words and an outbound link."
+            />
+          )}
+        </form.AppField>
+        <details className="space-y-3">
+          <summary className="cursor-pointer text-sm font-medium">
+            Advanced
+          </summary>
+          <div className="space-y-4 pt-3">
+            <form.AppField name="noindex">
+              {(field) => (
+                <field.SwitchField
+                  label="Hide from search results (noindex)"
+                  description="Apply it as a robots noindex tag when you publish, for pages such as thank-you or policy pages."
+                />
+              )}
+            </form.AppField>
+            <form.AppField
+              name="canonicalUrl"
+              validators={{
+                onChange: ({ value }) =>
+                  value === "" || /^https?:\/\/\S+$/.test(value.trim())
+                    ? undefined
+                    : "Use a full http or https URL.",
+              }}
+            >
+              {(field) => (
+                <field.TextField
+                  label="Canonical URL"
+                  description="Only when another page is the original. Leave empty to use the article's own URL."
+                />
+              )}
+            </form.AppField>
+          </div>
+        </details>
         <form.SubmitButton>Save SEO settings</form.SubmitButton>
       </form.Form>
     </form.AppForm>

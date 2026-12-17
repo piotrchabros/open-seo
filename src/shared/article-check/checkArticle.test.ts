@@ -76,6 +76,18 @@ describe("checkArticle", () => {
     );
   });
 
+  it("asks cornerstone content for 900 words and an outbound link", () => {
+    const markdown = filler("en", 500);
+    expect(colorOf({ markdown }, "text_length")).toBe("green");
+    expect(colorOf({ markdown, cornerstone: true }, "text_length")).toBe(
+      "orange",
+    );
+    expect(colorOf({ markdown }, "outbound_links")).toBe("orange");
+    expect(colorOf({ markdown, cornerstone: true }, "outbound_links")).toBe(
+      "red",
+    );
+  });
+
   it("does not check an unsaved keyphrase against other articles", () => {
     expect(
       colorOf(
