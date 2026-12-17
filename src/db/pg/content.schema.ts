@@ -83,6 +83,12 @@ export const contentItems = pgTable(
     metaDescription: text("meta_description"),
     // Null means "derived from the title".
     slug: text("slug"),
+    // Cornerstone content: the site's most important articles, checked with stricter rules.
+    cornerstone: boolean("cornerstone").notNull().default(false),
+    // Asks search engines not to index the published page.
+    noindex: boolean("noindex").notNull().default(false),
+    // Null means "the page's own URL".
+    canonicalUrl: text("canonical_url"),
     seoScore: text("seo_score", { enum: CONTENT_SCORES }),
     readabilityScore: text("readability_score", { enum: CONTENT_SCORES }),
     // The version the scores belong to. No FK, to avoid a cycle with content_versions.

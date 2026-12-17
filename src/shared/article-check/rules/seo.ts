@@ -175,11 +175,15 @@ function seoTitleLength(ctx: SeoContext): RuleOutcome {
   return outcome("seo_title_length", color, length, target);
 }
 
+// Cornerstone articles are the site's most important pages, so they need more text.
 function textLength(ctx: SeoContext): RuleOutcome {
-  const target = "at least 300 words";
   const words = ctx.model.words;
+  if (ctx.input.cornerstone) {
+    const color = words >= 900 ? "green" : words >= 300 ? "orange" : "red";
+    return outcome("text_length", color, words, "at least 900 words");
+  }
   const color = words >= 300 ? "green" : words >= 200 ? "orange" : "red";
-  return outcome("text_length", color, words, target);
+  return outcome("text_length", color, words, "at least 300 words");
 }
 
 function imageAlt(ctx: SeoContext): RuleOutcome {
@@ -219,9 +223,10 @@ function internalLinks(ctx: SeoContext): RuleOutcome {
 function outboundLinks(ctx: SeoContext): RuleOutcome {
   const target = "at least 1 outbound link";
   const count = ctx.model.links.filter((l) => l.kind === "outbound").length;
+  const missing = ctx.input.cornerstone ? "red" : "orange";
   return outcome(
     "outbound_links",
-    count > 0 ? "green" : "orange",
+    count > 0 ? "green" : missing,
     count,
     target,
   );

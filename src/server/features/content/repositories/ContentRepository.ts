@@ -54,7 +54,16 @@ import type { ReadinessCheck } from "@/types/schemas/readiness";
 
 type ItemRow = typeof contentItems.$inferSelect;
 type SeoPatch = Partial<
-  Pick<ItemRow, "focusKeyphrase" | "seoTitle" | "metaDescription" | "slug">
+  Pick<
+    ItemRow,
+    | "focusKeyphrase"
+    | "seoTitle"
+    | "metaDescription"
+    | "slug"
+    | "cornerstone"
+    | "noindex"
+    | "canonicalUrl"
+  >
 >;
 type ItemPatch = Partial<
   Pick<

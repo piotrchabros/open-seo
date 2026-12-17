@@ -5,6 +5,7 @@ import { Button } from "@/client/components/ui/button";
 import { useDebouncedValue } from "@/client/hooks/useDebouncedValue";
 import { checkArticle } from "@/shared/article-check";
 import type {
+  ArticleCheck,
   ArticleCheckInput,
   RuleId,
   RuleResult,
@@ -201,6 +202,46 @@ function RuleGroupSection({
   );
 }
 
+// An average adult reads about 200 words a minute.
+const WORDS_PER_MINUTE = 200;
+
+function Insights({
+  stats,
+  hasKeyphrase,
+}: {
+  stats: ArticleCheck["stats"];
+  hasKeyphrase: boolean;
+}) {
+  const minutes = Math.max(1, Math.round(stats.words / WORDS_PER_MINUTE));
+  const items: [string, string | number][] = [
+    ["Words", stats.words],
+    ["Reading time", `${minutes} min`],
+    ["Paragraphs", stats.paragraphs],
+    ["Images", stats.images],
+    ["Internal links", stats.internalLinks],
+    ["Outbound links", stats.outboundLinks],
+    ...(hasKeyphrase
+      ? [
+          ["Keyphrase uses", stats.keyphraseCount] as [string, number],
+          ["Keyphrase density", `${stats.density}%`] as [string, string],
+        ]
+      : []),
+  ];
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold">Insights</h3>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-1">
+        {items.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-2">
+            <dt className="text-muted-foreground">{label}</dt>
+            <dd className="font-medium tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 function ScoreRow({ name, score }: { name: string; score: ContentScore }) {
   return (
     <div className="flex items-center gap-2">
@@ -225,7 +266,12 @@ export function CheckPanel({
   item: ContentItemView;
   seo: Pick<
     ArticleCheckInput,
-    "title" | "metaDescription" | "slug" | "keyphrase" | "synonyms"
+    | "title"
+    | "metaDescription"
+    | "slug"
+    | "keyphrase"
+    | "synonyms"
+    | "cornerstone"
   >;
   markdown: string;
   onLocate: (paragraph: number) => void;
@@ -276,6 +322,7 @@ export function CheckPanel({
         <ScoreRow name="SEO" score={check.seo.score} />
         <ScoreRow name="Readability" score={check.readability.score} />
       </div>
+      <Insights stats={check.stats} hasKeyphrase={!!seo.keyphrase} />
       <RuleGroupSection
         title="SEO"
         rules={check.seo.rules}

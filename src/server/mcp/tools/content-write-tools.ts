@@ -171,6 +171,25 @@ const updateInputSchema = {
     .describe(
       "URL slug, up to 100 characters of letters, digits and single hyphens. An empty string clears it; omit to keep it.",
     ),
+  cornerstone: z
+    .boolean()
+    .optional()
+    .describe(
+      "Marks the article as cornerstone content, one of the site's most important pages; the check then asks for at least 900 words and an outbound link. Omit to keep it.",
+    ),
+  noindex: z
+    .boolean()
+    .optional()
+    .describe(
+      "True asks search engines not to index the published page (apply it as robots noindex when publishing). Omit to keep it.",
+    ),
+  canonicalUrl: z
+    .string()
+    .max(2048)
+    .optional()
+    .describe(
+      "Canonical URL (http or https) when another page is the original. An empty string clears it; omit to keep it.",
+    ),
 } as const;
 
 type UpdateArgs = z.infer<z.ZodObject<typeof updateInputSchema>>;
@@ -180,7 +199,7 @@ export const updateContentItemTool = {
   config: {
     title: "Update content item",
     description:
-      "Edit a content item: save a new article body (kept as a new version), change its status to draft, ready or published, and/or set its SEO fields (focusKeyphrase, synonyms, seoTitle, metaDescription, slug). Pass at most one of bodyMarkdown or status; SEO fields can go alone or with either. Publishing needs publicationUrl. Saving rescores the article. Returns the compact item with its seo block (fields and SEO and readability scores), not the body. Use check_article for the rule-by-rule check.",
+      "Edit a content item: save a new article body (kept as a new version), change its status to draft, ready or published, and/or set its SEO fields (focusKeyphrase, synonyms, seoTitle, metaDescription, slug, cornerstone, noindex, canonicalUrl). Pass at most one of bodyMarkdown or status; SEO fields can go alone or with either. Publishing needs publicationUrl. Saving rescores the article. Returns the compact item with its seo block (fields and SEO and readability scores), not the body. Use check_article for the rule-by-rule check.",
     inputSchema: updateInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),

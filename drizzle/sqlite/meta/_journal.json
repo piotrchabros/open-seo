@@ -799,6 +799,13 @@
       "when": 1796881738992,
       "tag": "0113_classy_magik",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "6",
+      "when": 1797495559486,
+      "tag": "0114_lethal_gargoyle",
+      "breakpoints": true
     }
   ]
 }

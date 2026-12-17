@@ -90,6 +90,7 @@ const HINTS: Record<RuleId, Templates> = {
   outbound_links: {
     green: "The article links to other sites.",
     orange: "Link to at least one trusted external source.",
+    red: "Cornerstone content needs at least one link to a trusted external source.",
   },
   links_per_paragraph: {
     green: "No paragraph has too many links.",

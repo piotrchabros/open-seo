@@ -45,6 +45,12 @@ const inputSchema = {
     .optional()
     .describe("Meta description to check. Text mode only."),
   slug: z.string().max(100).optional().describe("URL slug. Text mode only."),
+  cornerstone: z
+    .boolean()
+    .optional()
+    .describe(
+      "Check as cornerstone content (stricter text length and outbound link rules). Text mode only.",
+    ),
   language: z
     .string()
     .regex(/^[a-z]{2}$/)
@@ -82,7 +88,7 @@ export const checkArticleTool = {
     if (itemId && Object.values(rest).some((value) => value !== undefined)) {
       throw new AppError(
         "VALIDATION_ERROR",
-        "keyphrase, synonyms, title, metaDescription, slug and language apply only with text; use update_content_item to change an item's SEO fields.",
+        "keyphrase, synonyms, title, metaDescription, slug, cornerstone and language apply only with text; use update_content_item to change an item's SEO fields.",
       );
     }
     const check = itemId

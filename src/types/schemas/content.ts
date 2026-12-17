@@ -226,6 +226,9 @@ export const saveContentSeoSchema = contentItemRefSchema.extend({
         .regex(SLUG_RE, "Use letters, digits and single hyphens."),
     )
     .optional(),
+  cornerstone: z.boolean().optional(),
+  noindex: z.boolean().optional(),
+  canonicalUrl: z.union([z.literal(""), url]).optional(),
 });
 
 export const contentVersionRefSchema = contentItemRefSchema.extend({
@@ -274,6 +277,9 @@ export type ContentSeoView = {
   seoTitle: string | null;
   metaDescription: string | null;
   slug: string | null;
+  cornerstone: boolean;
+  noindex: boolean;
+  canonicalUrl: string | null;
   seoScore: ContentScore | null;
   readabilityScore: ContentScore | null;
 };

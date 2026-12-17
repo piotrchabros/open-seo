@@ -255,6 +255,9 @@ export const contentSeoOutputSchema = z.looseObject({
   seoTitle: z.string().nullable(),
   metaDescription: z.string().nullable(),
   slug: z.string().nullable(),
+  cornerstone: z.boolean(),
+  noindex: z.boolean(),
+  canonicalUrl: z.string().nullable(),
   seoScore: z.enum(CONTENT_SCORES).nullable(),
   readabilityScore: z.enum(CONTENT_SCORES).nullable(),
 });
@@ -266,7 +269,7 @@ export const getContentItemTool = {
   config: {
     title: "Get content item",
     description:
-      "Read a content item: status, generation progress, citation count, the latest article body in Markdown and the sources it used. Also returns the SEO fields (focus keyphrase, synonyms, SEO title, meta description, slug) and the stored SEO and readability scores (green, orange or red; null until the article has text); use check_article for the rule-by-rule check and update_content_item to change the fields. generationStatus is null once generation has finished; failed means it did not complete, and generationError then holds the reason code. Unverified paragraphs are wrapped in <mark data-unverified>.",
+      "Read a content item: status, generation progress, citation count, the latest article body in Markdown and the sources it used. Also returns the SEO fields (focus keyphrase, synonyms, SEO title, meta description, slug, cornerstone, and the noindex and canonical URL to apply when publishing) and the stored SEO and readability scores (green, orange or red; null until the article has text); use check_article for the rule-by-rule check and update_content_item to change the fields. generationStatus is null once generation has finished; failed means it did not complete, and generationError then holds the reason code. Unverified paragraphs are wrapped in <mark data-unverified>.",
     inputSchema: itemInputSchema,
     outputSchema: z.looseObject({
       id: z.string(),
