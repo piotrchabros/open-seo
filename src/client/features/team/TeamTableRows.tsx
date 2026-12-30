@@ -1,4 +1,4 @@
-import { Crown, Send, Trash2 } from "lucide-react";
+import { Crown, KeyRound, Send, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { ConfirmDialog } from "@/client/components/ConfirmDialog";
 import { RowActionsMenu } from "@/client/components/RowActionsMenu";
@@ -42,6 +42,9 @@ export function MemberRow({
   isRemoving,
   onRemove,
   onTransferOwnership,
+  canResetPassword,
+  isResettingPassword,
+  onResetPassword,
 }: {
   member: Member;
   isSelf: boolean;
@@ -50,6 +53,9 @@ export function MemberRow({
   isRemoving: boolean;
   onRemove: () => void;
   onTransferOwnership: () => void;
+  canResetPassword: boolean;
+  isResettingPassword: boolean;
+  onResetPassword: () => void;
 }) {
   const memberIsOwner = hasOrgPermission(member.role, {
     billing: ["manage"],
@@ -59,7 +65,11 @@ export function MemberRow({
   const canRemove = canManageTeam && !isSelf && (!memberIsOwner || isOwner);
   // Owners can always remove, so this only ever adds to the remove menu.
   const canTransferOwnership = isOwner && !isSelf && !memberIsOwner;
+  // Owner-only too (canResetPassword implies isOwner), so it also lands in
+  // the menu canRemove already shows.
+  const showResetPassword = canResetPassword && !isSelf;
   const [isConfirmingRemove, setIsConfirmingRemove] = useState(false);
+  const [isConfirmingReset, setIsConfirmingReset] = useState(false);
 
   return (
     <TableRow>
@@ -87,6 +97,15 @@ export function MemberRow({
                 Transfer ownership
               </DropdownMenuItem>
             ) : null}
+            {showResetPassword ? (
+              <DropdownMenuItem
+                disabled={isResettingPassword}
+                onClick={() => setIsConfirmingReset(true)}
+              >
+                <KeyRound />
+                Reset password
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               variant="destructive"
               disabled={isRemoving}
@@ -110,6 +129,21 @@ export function MemberRow({
           >
             They lose access immediately. Search Console and Google Analytics
             connections made with their Google account are disconnected.
+          </ConfirmDialog>
+        ) : null}
+        {isConfirmingReset ? (
+          <ConfirmDialog
+            title={`Reset the password for ${member.user.email}?`}
+            confirmLabel="Reset password"
+            onClose={() => setIsConfirmingReset(false)}
+            onConfirm={() => {
+              setIsConfirmingReset(false);
+              onResetPassword();
+            }}
+          >
+            OpenSEO sets a new random password, copies it to your clipboard, and
+            signs them out everywhere. Pass it on to them; they can sign in with
+            it right away.
           </ConfirmDialog>
         ) : null}
       </TableCell>

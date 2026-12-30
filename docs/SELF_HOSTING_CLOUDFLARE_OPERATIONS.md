@@ -45,7 +45,7 @@ printf '%s\n' "$password" | OPENSEO_URL=https://YOUR_WORKER_HOSTNAME pnpm selfho
 unset password
 ```
 
-A reset signs that user out everywhere. `pnpm selfhost:admin create-user you@example.com 'Your name'` creates an account the same way, for example to create the administrator's account from the terminal before anyone opens the URL. `OPENSEO_URL` can also live in `.env.selfhost`.
+A reset signs that user out everywhere. The organization's owner can also reset a teammate's password in the app: **Settings → Organization**, the member's row menu, **Reset password**. OpenSEO generates a new password, copies it to the owner's clipboard and signs the teammate out. This only works for accounts that belong to that one organization. `pnpm selfhost:admin create-user you@example.com 'Your name'` creates an account the same way, for example to create the administrator's account from the terminal before anyone opens the URL. `OPENSEO_URL` can also live in `.env.selfhost`.
 
 ### Switching from Cloudflare Access to password accounts
 
