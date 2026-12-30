@@ -41,7 +41,7 @@ printf '%s\n' "$password" | pnpm standalone:admin reset-password you@example.com
 unset password
 ```
 
-`create-user you@example.com 'Your name'` creates an account the same way. A reset signs that user out everywhere. Without pnpm, run `docker compose exec -T runtime node /opt/standalone/admin.mjs ...` instead.
+`create-user you@example.com 'Your name'` creates an account the same way. A reset signs that user out everywhere. The organization's owner can also reset a teammate's password in the app: **Settings → Organization**, the member's row menu, **Reset password**. OpenSEO generates a new password, copies it to the owner's clipboard and signs the teammate out. This only works for accounts that belong to that one organization. Without pnpm, run `docker compose exec -T runtime node /opt/standalone/admin.mjs ...` instead.
 
 ### Without sign-in (advanced)
 

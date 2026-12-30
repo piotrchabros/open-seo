@@ -31,14 +31,58 @@ import {
   type Member,
 } from "@/client/features/team/TeamTableRows";
 import { TransferOwnershipModal } from "@/client/features/team/TransferOwnershipModal";
+import { getErrorCode } from "@/client/lib/error-messages";
 import { captureClientEvent } from "@/client/lib/posthog";
 import { authClient, useSession } from "@/lib/auth-client";
 import { hasOrgPermission } from "@/lib/org-permissions";
-import { getTeam, sendTeamInvitation } from "@/serverFunctions/organization";
+import { getClientAuthMode } from "@/lib/auth-mode";
+import {
+  getTeam,
+  resetTeamMemberPassword,
+  sendTeamInvitation,
+} from "@/serverFunctions/organization";
 
 const RESEND_KEY = ["team", "resend-invitation"];
 const REMOVE_KEY = ["team", "remove-member"];
 const CANCEL_KEY = ["team", "cancel-invitation"];
+const RESET_PASSWORD_KEY = ["team", "reset-password"];
+
+function copyNewPassword(email: string, password: string) {
+  const showPassword = () =>
+    toast.success(`New password for ${email}`, {
+      description: password,
+      duration: Infinity,
+      closeButton: true,
+      // A click is a fresh user gesture, so this copy works where the
+      // automatic one after the request was refused (Safari).
+      action: {
+        label: "Copy",
+        onClick: () => void navigator.clipboard.writeText(password),
+      },
+    });
+  void (
+    navigator.clipboard?.writeText(password) ?? Promise.reject(new Error())
+  ).then(
+    () =>
+      toast.success(`New password for ${email} copied to your clipboard`, {
+        description: "They were signed out everywhere.",
+      }),
+    showPassword,
+  );
+}
+
+function resetPasswordErrorMessage(error: Error) {
+  switch (getErrorCode(error)) {
+    case "CONFLICT":
+      return "This account also belongs to another organization. Reset it with the operator command instead.";
+    case "NOT_FOUND":
+      return "This member is no longer in the organization.";
+    case "FORBIDDEN":
+      return "Only the owner can reset passwords.";
+    default:
+      return "We couldn't reset the password. It didn't change.";
+  }
+}
 
 // Every in-flight call for one action, so each row stays disabled while its
 // own request runs even when another row starts the same action.
@@ -120,15 +164,29 @@ export function TeamSettings() {
     },
   });
 
+  const resetPasswordMutation = useMutation({
+    mutationKey: RESET_PASSWORD_KEY,
+    mutationFn: (memberId: string) =>
+      resetTeamMemberPassword({ data: { memberId } }),
+    onError: (error: Error) => {
+      toast.error(resetPasswordErrorMessage(error));
+      void refreshTeam();
+    },
+  });
+
   const pendingResends = usePendingVariables(RESEND_KEY);
   const pendingRemovals = usePendingVariables(REMOVE_KEY);
   const pendingCancels = usePendingVariables(CANCEL_KEY);
+  const pendingPasswordResets = usePendingVariables(RESET_PASSWORD_KEY);
 
   const role = orgContextQuery.data?.role ?? "member";
   const canManageTeam = hasOrgPermission(role, { invitation: ["create"] });
   // billing:manage is the owner-only statement (organization:delete is
   // disabled app-wide, so it would read as a dead capability).
   const isOwner = hasOrgPermission(role, { billing: ["manage"] });
+  // Hosted accounts reset by email; only self-hosted password mode, which
+  // sends no email, needs the owner to do it.
+  const canResetPasswords = isOwner && getClientAuthMode() === "password";
 
   const members = teamQuery.data?.members ?? [];
   const pendingInvitations = teamQuery.data?.pendingInvitations ?? [];
@@ -194,6 +252,16 @@ export function TeamSettings() {
                   isRemoving={pendingRemovals.includes(member.id)}
                   onRemove={() => removeMemberMutation.mutate(member.id)}
                   onTransferOwnership={() => setTransferTarget(member)}
+                  canResetPassword={canResetPasswords}
+                  isResettingPassword={pendingPasswordResets.includes(
+                    member.id,
+                  )}
+                  onResetPassword={() =>
+                    resetPasswordMutation.mutate(member.id, {
+                      onSuccess: ({ password }) =>
+                        copyNewPassword(member.user.email, password),
+                    })
+                  }
                 />
               ))}
               {pendingInvitations.map((invitation) => (

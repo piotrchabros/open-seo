@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { member, organization, user } from "@/db/schema";
 import { z } from "zod";
 import { getAuth } from "@/lib/auth";
+import { setUserPasswordAndSignOut } from "@/server/auth/set-user-password";
 import { usesBetterAuthServer } from "@/server/lib/runtime-env";
 import { isOperatorRequest } from "./operator-auth";
 
@@ -120,23 +121,10 @@ export async function handleOperatorRequest(
         .where(eq(user.id, existing.id));
     }
 
-    const found = await context.internalAdapter.findUserByEmail(command.email, {
-      includeAccounts: true,
-    });
+    const found = await context.internalAdapter.findUserByEmail(command.email);
     if (!found)
       return Response.json({ error: "Account not found" }, { status: 404 });
-    const password = await context.password.hash(command.password);
-    if (found.accounts.some((account) => account.providerId === "credential")) {
-      await context.internalAdapter.updatePassword(found.user.id, password);
-    } else {
-      await context.internalAdapter.createAccount({
-        userId: found.user.id,
-        providerId: "credential",
-        accountId: found.user.id,
-        password,
-      });
-    }
-    await context.internalAdapter.deleteUserSessions(found.user.id);
+    await setUserPasswordAndSignOut(found.user.id, command.password);
     return Response.json({ id: found.user.id, email: found.user.email });
   } catch (error) {
     console.error("[account-admin] Account command failed", error);

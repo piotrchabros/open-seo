@@ -4,10 +4,15 @@ import { APIError } from "better-auth/api";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { getAuth, getHostedBaseUrl } from "@/lib/auth";
-import { isEveryAppAuthMode, isHostedAuthMode } from "@/lib/auth-mode";
+import {
+  getAuthMode,
+  isEveryAppAuthMode,
+  isHostedAuthMode,
+} from "@/lib/auth-mode";
 import { hasOrgPermission } from "@/lib/org-permissions";
 import { consumeInvitationSendBudget } from "@/server/auth/invitation-send-limit";
 import { requireOrgPermission } from "@/server/auth/org-gate";
+import { resetMemberPassword } from "@/server/auth/member-password-reset";
 import { transferOrganizationOwnership } from "@/server/auth/ownership-transfer";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { sendHostedInvitationEmail } from "@/server/email/loops";
@@ -230,4 +235,20 @@ export const transferOwnership = createServerFn({ method: "POST" })
     refuseBehindEveryAppGateway();
     await transferOrganizationOwnership(context, data.memberId);
     return { memberId: data.memberId };
+  });
+
+const resetMemberPasswordSchema = z.object({ memberId: z.string().min(1) });
+
+// Self-hosted password mode has no email transport, so a teammate who forgot
+// their password can't reset it themselves: the owner sets a new one and
+// passes it on. Hosted accounts reset by email; Every App owns identity.
+export const resetTeamMemberPassword = createServerFn({ method: "POST" })
+  .middleware(requireAuthenticatedContext)
+  .validator(resetMemberPasswordSchema)
+  .handler(async ({ data, context }) => {
+    if (getAuthMode(env.AUTH_MODE) !== "password") {
+      throw new AppError("NOT_FOUND");
+    }
+    const password = await resetMemberPassword(context, data.memberId);
+    return { password };
   });
